@@ -4070,8 +4070,8 @@ if ("serviceWorker" in navigator) {
 // ============================================================
 // 20. MODULES 01-04 WIREFRAME ENGINE, WSOR & MONDAY PTW SYNC
 // ============================================================
-const MASTER_GSHEET_URL = "https://google.com";
-const MASTER_GSCRIPT_URL = "https://google.com";
+const MASTER_GSHEET_URL = "https://docs.google.com/spreadsheets/d/1BkkZK7JnggFVSjQgMhS84MZafcm7_4urQZqg_J88Lyc/edit?gid=759507455#gid=759507455";
+const MASTER_GSCRIPT_URL = "https://script.google.com/macros/s/AKfycbywel5ABnKWZJyeUVVs3XEiXa5eUcA5Q9_-4XN_sDr_vBseRWKcsNweXAy-JSro8ERiyg/exec";
 const VENDOR_CHOICES = ["Maersk Internal", "PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS", "KTC RESCUE", "KODUS RESCUE", "3rd Party / Contractor"];
 
 const MOD_01_04_WIREFRAMES = {
@@ -4865,6 +4865,53 @@ saveWireframeMod01To04 = async function() {
     }
   }
 };
+// ============================================================
+// 22. UNIVERSAL PORTAL -> GOOGLE SHEET & DRIVE SYNC
+// ============================================================
+(function attachUniversalGoogleSync() {
+  if (!sb || !sb.from) return;
+  const _origFrom = sb.from.bind(sb);
+  sb.from = function(tableName) {
+    const queryBuilder = _origFrom(tableName);
+    if (tableName === "hsse_logs" && queryBuilder && queryBuilder.insert) {
+      const _origInsert = queryBuilder.insert.bind(queryBuilder);
+      queryBuilder.insert = function(rows, options) {
+        try {
+          const list = Array.isArray(rows) ? rows : [rows];
+          list.forEach(function(item) {
+            if (item && item._alreadySyncedToGoogle) return;
+            const wbCode = (LEGACY_TO_MASTER_MAP[item.control_no] || item.control_no || "MFI-DVO-HSSE-GENERAL").replace(/^MFI-DVO-HSS-/, "MFI-DVO-HSSE-");
+            const modCode = item.module_code || "00";
+            const autoSeries = getAutoSystemSeriesNo(wbCode);
+
+            fetch(MASTER_GSCRIPT_URL, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({
+                seriesNo: autoSeries,
+                timestamp: new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }),
+                moduleCode: modCode,
+                moduleName: "MOD " + modCode,
+                workbookCode: wbCode,
+                tabTitle: item.report_name || wbCode,
+                docTitle: item.report_name || wbCode,
+                details: item.remarks || item.report_name || "",
+                location: item.depot_location || "Depot 1 & 2",
+                status: item.status || "Complied",
+                remarks: item.remarks || "",
+                submittedBy: currentUser && currentUser.email ? currentUser.email : "Portal User",
+                fileUrl: item.file_url || MASTER_GSHEET_URL
+              })
+            }).catch(function() {});
+          });
+        } catch (syncErr) {}
+        return _origInsert(rows, options);
+      };
+    }
+    return queryBuilder;
+  };
+})();
 
 </script>
 </body>
