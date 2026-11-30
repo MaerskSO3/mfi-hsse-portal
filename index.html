@@ -5126,7 +5126,78 @@ if (_roleBadgeEl && typeof MutationObserver !== "undefined") {
     }
   }).observe(_roleBadgeEl, { childList: true, characterData: true, subtree: true });
 }
+// ============================================================
+// 25. MONDAY 00:01 AM DATE & PERMIT RESET + PERSISTENT JO COUNTS
+// ============================================================
+function getActiveMondayCycleInfo() {
+  // Get current date/time in Philippine Time (Asia/Manila)
+  const nowStr = new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" });
+  const phNow = new Date(nowStr);
+  const dayOfWeek = phNow.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  const minsSinceMidnight = phNow.getHours() * 60 + phNow.getMinutes();
 
+  // Calculate how many days back to Monday (if Monday at 00:00 before 00:01 AM, stay on previous Monday)
+  let diffToMonday = dayOfWeek === 0 ? 6 : (dayOfWeek - 1);
+  if (dayOfWeek === 1 && minsSinceMidnight < 1) {
+    diffToMonday = 7;
+  }
+
+  const mondayDate = new Date(phNow.getFullYear(), phNow.getMonth(), phNow.getDate() - diffToMonday);
+  const monthsShort = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
+  const formattedLabel = monthsShort.at(mondayDate.getMonth()) + " " + mondayDate.getDate() + ", " + mondayDate.getFullYear();
+  const cycleKey = mondayDate.getFullYear() + "-" + String(mondayDate.getMonth() + 1).padStart(2, "0") + "-" + String(mondayDate.getDate()).padStart(2, "0");
+
+  return { cycleKey: cycleKey, formattedLabel: formattedLabel };
+}
+
+function syncMondayPtwScheduleAndJoCounts() {
+  const info = getActiveMondayCycleInfo();
+  const savedCycle = localStorage.getItem("mfi_active_monday_cycle_v1");
+
+  // 1. If a new Monday (>= 00:01 AM) has started, reset all 6 vendors' D1 & D2 permits to Non-Compliant
+  if (savedCycle !== info.cycleKey) {
+    localStorage.setItem("mfi_active_monday_cycle_v1", info.cycleKey);
+    if (typeof dualDepotPtw !== "undefined" && dualDepotPtw) {
+      Object.keys(dualDepotPtw).forEach(function(v) {
+        dualDepotPtw[v] = { d1: "Pending", d2: "Pending" };
+      });
+      if (typeof saveDualPtwLocal === "function") saveDualPtwLocal();
+      if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    }
+  }
+
+  // 2. Update the "WEEK OF ..." header text to "MONDAY OF Nov. 30, 2026"
+  const cardEl = document.getElementById("ptwVendorBody") ? document.getElementById("ptwVendorBody").closest(".card, div") : null;
+  const searchScope = cardEl ? cardEl.parentElement || cardEl : document.body;
+  searchScope.querySelectorAll("span, div, small, strong").forEach(function(el) {
+    if (el.children.length === 0 && /^WEEK OF\s+\d{4}-\d{2}-\d{2}|^MONDAY OF\s+/i.test(el.textContent.trim())) {
+      el.textContent = "MONDAY OF " + info.formattedLabel;
+    }
+  });
+
+  // 3. Restore persistent cumulative Rescue Job Order counts (0), (1), (2)...
+  const ktcSaved = parseInt(localStorage.getItem("mfi_ktc_rescue_jo_total") || "0", 10);
+  const kodusSaved = parseInt(localStorage.getItem("mfi_kodus_rescue_jo_total") || "0", 10);
+  const kEl = document.getElementById("ktcJoCount");
+  const dEl = document.getElementById("kodusJoCount");
+  if (kEl && ktcSaved > (parseInt(kEl.textContent, 10) || 0)) kEl.textContent = String(ktcSaved);
+  if (dEl && kodusSaved > (parseInt(dEl.textContent, 10) || 0)) dEl.textContent = String(kodusSaved);
+}
+
+// Persist Rescue JO counts whenever they increment so they remain cumulative
+const _joBadgeObserver = new MutationObserver(function() {
+  const kEl = document.getElementById("ktcJoCount");
+  const dEl = document.getElementById("kodusJoCount");
+  if (kEl) localStorage.setItem("mfi_ktc_rescue_jo_total", String(parseInt(kEl.textContent, 10) || 0));
+  if (dEl) localStorage.setItem("mfi_kodus_rescue_jo_total", String(parseInt(dEl.textContent, 10) || 0));
+});
+if (document.getElementById("ktcJoCount")) _joBadgeObserver.observe(document.getElementById("ktcJoCount"), { childList: true, characterData: true, subtree: true });
+if (document.getElementById("kodusJoCount")) _joBadgeObserver.observe(document.getElementById("kodusJoCount"), { childList: true, characterData: true, subtree: true });
+
+// Run immediately on load, after dashboard render, and check every 30 seconds so Monday 00:01 AM resets automatically live
+syncMondayPtwScheduleAndJoCounts();
+setTimeout(syncMondayPtwScheduleAndJoCounts, 500);
+setInterval(syncMondayPtwScheduleAndJoCounts, 30000);
 </script>
 </body>
 </html>
