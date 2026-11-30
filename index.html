@@ -4479,11 +4479,12 @@ const MOD_01_04_WIREFRAMES = {
 
 let wfEntriesStore = JSON.parse(localStorage.getItem("mfi_wf_entries_v1") || "{}");
 let allLogsSeriesCache = [];
-
 function getAutoSystemSeriesNo(regCode) {
   const year = new Date().getFullYear();
-  const prefix = regCode + "-" + year + "-";
+  const shortType = regCode.replace(/^MFI-DVO-HSS-/, "").replace(/-\d+$/, "");
+  const prefix = "MFI-HSSE-" + shortType + "-" + year + "-";
   let maxNum = 0;
+
   Object.keys(wfEntriesStore).forEach(function(k) {
     if (k.startsWith(regCode + "__")) {
       (wfEntriesStore[k] || []).forEach(function(item) {
