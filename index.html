@@ -640,11 +640,21 @@ async function loadUserSession(user) {
 
 
   document.getElementById("authScreen").style.display = "none";
-  document.getElementById("userRoleBadge").textContent = currentRole.replace("_", " ");
-  document.getElementById("statUser").textContent = (profile && profile.full_name) ? profile.full_name : user.email;
-  document.getElementById("adminUsersBtn").style.display = currentRole === "safety_officer" ? "inline-block" : "none";
-  document.getElementById("settingsBtn").style.display = currentRole === "safety_officer" ? "inline-block" : "none";
-
+ const isHsseOwner = user && user.email === "maerskhsse.s03@gmail.com";
+const roleLabelsMap = {
+  safety_officer: "SAFETY OFFICER",
+  safety_champion: "SAFETY CHAMPION",
+  management: "MANAGEMENT",
+  clinic_nurse: "NURSE / FIRST-AIDER",
+  operations: "OPERATIONS",
+  viewer: "VIEWER"
+};
+document.getElementById("userRoleBadge").textContent = isHsseOwner ? "HSSE OFFICER (OWNER)" : (roleLabelsMap[currentRole] || currentRole.replace(/_/g, " ").toUpperCase());
+document.getElementById("statUser").textContent = (profile && profile.full_name) ? profile.full_name : user.email;
+document.getElementById("adminUsersBtn").style.display = isHsseOwner ? "inline-block" : "none";
+document.getElementById("adminUsersBtn").innerHTML = "👥 Manage Roles (HSSE Officer)";
+document.getElementById("adminUsersBtn").onclick = function() { openSettingsModal("users"); };
+document.getElementById("settingsBtn").style.display = isHsseOwner ? "inline-block" : "none";
   const allowedMods = ROLE_SCOPES[currentRole] || ["NONE"];
   document.querySelectorAll("#quickEntryBar button").forEach(function(btn) {
     const mod = btn.getAttribute("data-mod");
@@ -5062,7 +5072,7 @@ function syncHeaderRoleAndManageRolesUI() {
   const isOwner = email === "maerskhsse.s03@gmail.com";
   const badge = document.getElementById("userRoleBadge");
   if (badge) {
-    badge.textContent = getRoleDisplayLabel(email, currentUserRole);
+  badge.textContent = getRoleDisplayLabel(email, currentRole);
   }
   const manageBtn = document.getElementById("adminUsersBtn");
   if (manageBtn) {
@@ -5091,7 +5101,7 @@ if (typeof adminChangeUserRole === "function") {
   adminChangeUserRole = async function(userId, newRole) {
     await _origAdminChangeUserRole(userId, newRole);
     if (currentUser && currentUser.id === userId) {
-      currentUserRole = newRole;
+    currentRole = newRole;
     }
     syncHeaderRoleAndManageRolesUI();
   };
@@ -5110,7 +5120,7 @@ if (sb && sb.auth && sb.auth.onAuthStateChange) {
 const _roleBadgeEl = document.getElementById("userRoleBadge");
 if (_roleBadgeEl && typeof MutationObserver !== "undefined") {
   new MutationObserver(function() {
-    const expected = getRoleDisplayLabel(currentUser && currentUser.email ? currentUser.email : "", currentUserRole);
+  const expected = getRoleDisplayLabel(currentUser && currentUser.email ? currentUser.email : "", currentRole);
     if (_roleBadgeEl.textContent !== expected) {
       syncHeaderRoleAndManageRolesUI();
     }
