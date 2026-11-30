@@ -4067,6 +4067,749 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
 }
+// ============================================================
+// 20. MODULES 01-04 WIREFRAME ENGINE, WSOR & MONDAY PTW SYNC
+// ============================================================
+const MASTER_GSHEET_URL = "https://google.com";
+const MASTER_GSCRIPT_URL = "https://google.com";
+const VENDOR_CHOICES = ["Maersk Internal", "PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS", "KTC RESCUE", "KODUS RESCUE", "3rd Party / Contractor"];
+
+// Exact Wireframe Schemas for MOD 01 - MOD 04
+const MOD_01_04_WIREFRAMES = {
+  "MFI-DVO-HSS-REG-01": {
+    moduleTitle: "Governance & System",
+    workbookTitle: "Document Control, Master Compliance & Objectives Workbook",
+    tabs: [
+      {
+        id: "1.1",
+        title: "HSSE Doc Master List & Revision/Distribution Log",
+        docOptions: [
+          "HSSE Policy Statement (ISO 45001 Cl. 5.2 / RA 11058)",
+          "HSSE Management System Manual (ISO 45001 Cl. 7.5)",
+          "Document & Record Control Procedure (MFI-DVO-HSS-SOP-01)",
+          "Safe Work Procedures (SWP) Master List"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Doc ID / Code", "Document Title", "Revision No.", "Effective Date", "Owner / Approver", "Distribution List", "Retention / Status", "Google Drive File Link"]
+      },
+      {
+        id: "1.2",
+        title: "Master OSH & ISO 45001 Compliance Checklist",
+        docOptions: [
+          "RA 11058 / DO 198-18 Approved OSH Program",
+          "DOLE Rule 1030 Accredited Safety Officer Designation",
+          "DOLE Rule 1040 Health & Safety Committee (HSC) Organization",
+          "ISO 45001 Clause 4–10 Full System Compliance Audit"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Clause / Legal Ref", "Requirement Description", "Verification Method", "Frequency", "Compliance Status", "Evidence Location / Remarks", "Google Drive File Link"]
+      },
+      {
+        id: "1.3",
+        title: "HSSE Objectives & Targets Tracker",
+        docOptions: [
+          "OBJ-01: Zero Lost Time Injury (LTI) & Fatalities",
+          "OBJ-02: 100% Daily Pre-Use Inspection & PTW Compliance",
+          "OBJ-03: 100% Mandatory OSH Training & Daily BP Fit-to-Work",
+          "OBJ-04: 100% Timely DOLE & DENR Statutory Reporting"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Objective ID", "Specific HSSE Objective", "Measurable KPI / Target", "Baseline Data", "Action Plan / Resources", "Responsible Person", "Progress % / Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-AUD-02": {
+    moduleTitle: "Governance & System",
+    workbookTitle: "Internal Audit Master Workbook",
+    tabs: [
+      {
+        id: "2.1",
+        title: "HSSE Annual Audit Plan",
+        docOptions: [
+          "Q1 Internal Audit — Governance, Legal & Document Control",
+          "Q2 Internal Audit — Yard Operations, Heavy Equipment & Traffic",
+          "Q3 Internal Audit — Contractor Management, PTW & Emergency",
+          "Q4 Internal Audit — Occupational Health, PCO/Env & Security"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Audit ID", "Audit Scope & Criteria", "Audited Dept / Process", "Scheduled Date", "Lead Auditor & Team", "Audit Method / Status", "Google Drive File Link"]
+      },
+      {
+        id: "2.2",
+        title: "ISO 19011 Internal Audit Checklist & Findings Log",
+        docOptions: [
+          "ISO 45001 Cl. 4–6 Context, Leadership & HIRAC Audit",
+          "ISO 45001 Cl. 7–8 Support, Training, PTW & Operational Control Audit",
+          "ISO 45001 Cl. 9–10 Performance Evaluation, Audit & CAPA Review"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Audit Date", "ISO 45001 Clause / Req.", "Objective Evidence Observed", "Finding Class", "CAR Reference", "Auditor / Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-REP-03": {
+    moduleTitle: "Governance & System",
+    workbookTitle: "HSSE Accomplishment & Annual Performance Workbook",
+    tabs: [
+      {
+        id: "3.1",
+        title: "HSSE Monthly Accomplishment Report",
+        docOptions: [
+          "Monthly HSSE Accomplishment Report (DO 252-25)",
+          "Monthly Maersk Country / Global HSSE KPI Submission"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Reporting Month/Year", "Safe Man-Hours Worked", "LTI / MTC / FAC / Near-Miss Count", "Trainings & TBT Conducted", "Inspections & Hazards Closed", "DOLE Submission Proof / Remarks", "Google Drive File Link"]
+      },
+      {
+        id: "3.2",
+        title: "HSSE Annual Performance Report & DOLE Annual Summary",
+        docOptions: [
+          "Annual HSSE Performance & Management Evaluation Report (Cl. 9.1)",
+          "Annual DOLE Statutory Compliance Summary"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Evaluation Year", "Annual DIFR / DISR", "YoY Incident Trend Summary", "Legal Compliance Eval (Cl. 9.1.2)", "Annual Training & Medical Summary", "Approved By / Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-MTG-04": {
+    moduleTitle: "Governance & System",
+    workbookTitle: "Management Review & OSH Committee Minutes Workbook",
+    tabs: [
+      {
+        id: "4.1",
+        title: "Management Review Input & Output Register",
+        docOptions: [
+          "Semi-Annual Top Management Review (ISO 45001 Cl. 9.3 a–e)",
+          "Annual Policy, Resource & Objective Review Sign-Off"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Review Date", "ISO 9.3 Input Category (a–e)", "Summary of Input Data", "Management Decision / Output", "Resource Needs / Policy Action", "Target Date / Top Mgmt Sign-Off", "Google Drive File Link"]
+      },
+      {
+        id: "4.2",
+        title: "HSSE Management / OSH Committee Meeting Minutes",
+        docOptions: [
+          "Monthly Health & Safety Committee (HSC) Meeting (DOLE Rule 1040)",
+          "Special / Emergency OSH Committee Meeting"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Meeting Date & Venue", "Attendees (Mgmt + Worker Reps Rule 1040)", "Agenda / Unresolved Hazards Discussed", "Action Item Agreed", "Responsible Person", "Deadline & Sign-Off Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-LEG-01": {
+    moduleTitle: "Legal & Regulatory",
+    workbookTitle: "OSH Legal Compliance & Statutory Permits Workbook",
+    tabs: [
+      {
+        id: "1.1",
+        title: "OSH Legal Compliance Register",
+        docOptions: [
+          "RA 11058 & DO 252-25 — Occupational Safety & Health Standards Law",
+          "DOLE OSHS Rule 1030 & 1040 — Safety Officer & HSC Compliance",
+          "DOLE DO 136-14 — GHS Chemical Safety Program",
+          "DOLE Labor Advisory 08-23 — Heat Stress Prevention in the Workplace"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Reg ID", "Law / Standard", "Applicable Requirement", "Depot Application", "Compliance Status", "Evidence / Next Review Date", "Google Drive File Link"]
+      },
+      {
+        id: "1.2",
+        title: "Statutory Permits & Registrations Tracker",
+        docOptions: [
+          "DOLE Rule 1020 — Registration of Establishment",
+          "BFP Fire Safety Inspection Certificate (FSIC) — RA 9514",
+          "DOLE PTO — Air Receiver / Compressor (Rule 1160)",
+          "DOLE PTO — Standby Generator Set & Electrical Wiring Cert (Rule 1210)"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Permit / Cert Type", "Permit / Control No.", "Equipment / Facility Covered", "Issue Date", "Expiry / Renewal Date", "Agency & Compliance Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-DOL-02": {
+    moduleTitle: "Legal & Regulatory",
+    workbookTitle: "DOLE Mandatory Statutory Reports Workbook",
+    tabs: [
+      {
+        id: "2.1",
+        title: "DOLE Monthly WAIR Filing Log",
+        docOptions: [
+          "DOLE Monthly WAIR — Zero Accident / Illness Declaration (Due <= 30th Monthly per DO 252-25)",
+          "DOLE Monthly WAIR — Reportable Work Accident / Illness Filing"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Reporting Month/Year", "Incident / Zero-Accident Declaration", "Date Submitted to DOLE", "DOLE Reference / Receiving No.", "Submitted By", "Status", "Google Drive File Link"]
+      },
+      {
+        id: "2.2",
+        title: "DOLE Annual Reports Log (AEDR IP-6b & AMR IP-47)",
+        docOptions: [
+          "DOLE AEDR (IP-6b) — Annual Exposure Data Report (Due Jan 30)",
+          "DOLE AMR (IP-47) — Annual Medical Report (Due Mar 31, Rule 1960)"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Report Type", "Calendar Year Covered", "Total Exposure Hours / Headcount", "Date Submitted", "DOLE Receiving Ref", "Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-WEM-03": {
+    moduleTitle: "Legal & Regulatory",
+    workbookTitle: "Work Environment Measurement (WEM) Master File",
+    tabs: [
+      {
+        id: "3.1",
+        title: "Work Environment Measurement (WEM) Monitoring & Action Log",
+        docOptions: [
+          "DOLE Rule 1070 WEM — Illumination & Noise Level Survey",
+          "DOLE Rule 1070 WEM — Heat Stress (WBGT), Dust & Welding Fume Survey"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Measurement Date", "Work Area / Zone", "Parameter Tested", "Measured Value vs. DOLE TLV", "Corrective Action / Engineering Control", "DOLE Accredited Provider / Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-RSK-01": {
+    moduleTitle: "Risk & Operational Safety",
+    workbookTitle: "HIRAC, Job Hazard Analysis (JHA) & SWP Master Workbook",
+    tabs: [
+      {
+        id: "1.1",
+        title: "HIRAC Master Register & Hierarchy of Controls",
+        docOptions: [
+          "HIRAC — Container Yard Stacking, Reach Stacker & Side Lifter Ops",
+          "HIRAC — M&R Container Repair, Welding, Grinding & Painting",
+          "HIRAC — Reefer Plugging, Unplugging & PTI Electrical Inspection",
+          "HIRAC — Gatehouse Traffic, Pedestrians & Truck Marshalling"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "HIRAC ID", "Activity / Process", "Hazard & Potential Consequence", "Initial Risk Rating", "Control Measures", "Residual Risk & Review Date", "Google Drive File Link"]
+      },
+      {
+        id: "1.2",
+        title: "Job Hazard Analysis (JHA) & Safe Work Procedure (SWP) Register",
+        docOptions: [
+          "Job Hazard Analysis (JHA) — Reach Stacker & Side Lifter Container Handling",
+          "Job Hazard Analysis (JHA) — Hot Work (Welding / Oxy-Acetylene Cutting)",
+          "Job Hazard Analysis (JHA) — Working at Height (Container Roof / Ladder)",
+          "Safe Work Procedure (SWP) — Reefer Electrical Isolation & LOTO"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "JHA / SWP Code", "Task / Activity Title", "Job Steps & Key Hazards", "Required Controls & PPE", "Prepared / Approved By", "Effective / Review Date", "Google Drive File Link"]
+      }
+    ]
+  },
+  // OBS-02 and INS-01 route directly to your 2-Stage WSOR Walkthrough Tracker (same as + WSOR Walkthrough button)
+  "MFI-DVO-HSS-OBS-02": { useWsorTracker: true },
+  "MFI-DVO-HSS-INS-01": { useWsorTracker: true },
+  "MFI-DVO-HSS-MOC-03": {
+    moduleTitle: "Risk & Operational Safety",
+    workbookTitle: "Management of Change (MOC) & Critical Risk Control Workbook",
+    tabs: [
+      {
+        id: "3.1",
+        title: "Management of Change (MOC) Register",
+        docOptions: [
+          "MOC — New Heavy Equipment / Machinery Introduction",
+          "MOC — Yard Traffic Flow / Stacking Layout Modification",
+          "MOC — New Contractor / Process / Chemical Introduction"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_implDate", label: "Implementation Date", type: "date" },
+          { id: "wf_changeReason", label: "Change Description: REASON", type: "text", placeholder: "Enter change description and reason..." }
+        ],
+        sheetCols: ["System Series Control No.", "system auto MOC No.", "Change Description", "Reason for Change", "HIRAC / Pre-Startup Safety Review", "Approved By", "Implementation Date & Status", "Google Drive File Link"]
+      },
+      {
+        id: "3.2",
+        title: "Critical Risk Control Verification Checklist",
+        docOptions: [
+          "Critical Risk Check — Heavy Lifting & Container Stacking Exclusion Zone",
+          "Critical Risk Check — Pedestrian & Mobile Plant Segregation",
+          "Critical Risk Check — Electrical LOTO & Working at Height Controls"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [],
+        sheetCols: ["System Series Control No.", "Verification Date & Shift", "Critical Risk Activity", "Critical Controls Verified", "Deficiencies Noted", "Verified By", "Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-PTW-04": {
+    moduleTitle: "Risk & Operational Safety",
+    workbookTitle: "Unified Permit-to-Work (PTW), LOTO & Gas Testing Workbook",
+    tabs: [
+      {
+        id: "4.1",
+        title: "Unified PTW, LOTO & Gas Testing Register",
+        docLabel: "Type of PTW",
+        docOptions: [
+          "PTW — Hot Work Permit (Welding / Cutting / Grinding)",
+          "PTW — Working at Height Permit (DO 128-13)",
+          "PTW — Confined Space Entry & Gas Testing Certificate",
+          "PTW — Electrical Isolation & Lockout/Tagout (LOTO) Certificate",
+          "PTW — Critical Lifting & Excavation Permit",
+          "PTW — Master Permit to work"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES },
+          { id: "wf_dateStart", label: "Date filed / Start", type: "date" },
+          { id: "wf_dateEnd", label: "Date filed / End", type: "date" },
+          { id: "wf_applicant", label: "Permit Applicant", type: "text", placeholder: "Full name of Permit Applicant..." }
+        ],
+        sheetCols: ["System Series Control No.", "PTW Control No.", "Permit Type", "Contractor / Work Area", "LOTO Tag No. & Gas Test Reading", "Issued & Valid Window", "Close-Out Verified By / Status", "Google Drive File Link"]
+      },
+      {
+        id: "4.2",
+        title: "PTW Compliance Audit Log",
+        docOptions: [
+          "Weekly Active PTW Field Verification & JHA/PPE Audit",
+          "PTW Shift Handover & Close-Out Audit"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor (Dropdown)", type: "select", options: VENDOR_CHOICES },
+          { id: "wf_auditFindings", label: "Audit findings", type: "text", placeholder: "Enter audit findings..." },
+          { id: "wf_correctiveAction", label: "corrective action", type: "text", placeholder: "Enter corrective action..." },
+          { id: "wf_auditReportFile", label: "Audit Report (Upload File)", type: "file" }
+        ],
+        sheetCols: ["System Series Control No.", "Verification Date & Shift", "Critical Risk Activity", "Critical Controls Verified", "Deficiencies Noted", "Verified By", "Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-YRD-02": {
+    moduleTitle: "Workplace Inspection",
+    workbookTitle: "Container Depot & Welfare Facilities Inspection Workbook",
+    tabs: [
+      {
+        id: "2.1",
+        title: "Container Yard, Stacking, Workshop, Repair, Washing & Reefer Inspection",
+        docOptions: [
+          "Container Yard Ground, Pavement & Stacking Alignment Inspection",
+          "M&R Repair Bay, Welding Booth & Container Washing Area Inspection",
+          "Reefer Rack, Power Outlets & Grounding Inspection"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor (Dropdown)", type: "select", options: VENDOR_CHOICES }
+        ],
+        sheetCols: ["System Series Control No.", "Inspection Date", "Zone Inspected", "Safety & Housekeeping Findings", "Corrective Action", "Responsible PIC", "Status", "Google Drive File Link"]
+      },
+      {
+        id: "2.2",
+        title: "Office, Canteen, Welfare & Bunkhouse Inspection",
+        docOptions: [
+          "Admin Office & Clinic Sanitation / Ergonomics Inspection",
+          "Canteen, Drinking Water Station, Restrooms & Bunkhouse Inspection"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor (Dropdown)", type: "select", options: VENDOR_CHOICES }
+        ],
+        sheetCols: ["System Series Control No.", "Inspection Date", "Facility Inspected", "Sanitation, Ventilation & Safety Check", "Findings / Action Needed", "Inspected By", "Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-EQP-03": {
+    moduleTitle: "Workplace Inspection",
+    workbookTitle: "Heavy Equipment, Lifting Gear & Safety Devices Workbook",
+    tabs: [
+      {
+        id: "3.1",
+        title: "Equipment & Machinery Master Inventory",
+        docOptions: [
+          "Heavy Equipment — Reach Stacker / Empty Container Handler",
+          "Heavy Equipment — Side Lifter / Forklift / Yard Tractor",
+          "Stationary Plant — Air Compressor / Standby Generator Set"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor (Dropdown)", type: "select", options: VENDOR_CHOICES }
+        ],
+        sheetCols: ["System Series Control No.", "Asset / Unit ID", "Equipment Type", "Make / Model & Capacity", "DOLE PTO / Cert Expiry", "Assigned Depot", "Operational Status", "Google Drive File Link"]
+      },
+      {
+        id: "3.2",
+        title: "Daily Heavy Equipment Pre-Use Log (Reach Stacker, Side Lifter, Forklift)",
+        subBanner: "WEEKLY SUBMISSION",
+        docOptions: [
+          "Daily Pre-Use Checklist — Reach Stacker",
+          "Daily Pre-Use Checklist — Side Lifter",
+          "Daily Pre-Use Checklist — Forklift"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor (Dropdown)", type: "select", options: VENDOR_CHOICES }
+        ],
+        sheetCols: ["System Series Control No.", "Date & Shift", "Equipment Unit ID", "Operator Name", "Critical Safety Checks", "Defects Noted", "Cleared for Operation (Yes/No)", "Google Drive File Link"]
+      },
+      {
+        id: "3.3",
+        title: "Lifting Gear, Full Body Harness, Portable Tools & Safety Devices",
+        subBanner: "WEEKLY / MONTHLY SUBMISSION",
+        docOptions: [
+          "Quarterly Color-Code Inspection — Wire Rope Slings, Shackles & Spreader",
+          "Monthly Inspection — Full Body Harnesses & Double Lanyards",
+          "Monthly Inspection — Portable Power Tools, Grinders & Welding Machines"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor (Dropdown)", type: "select", options: VENDOR_CHOICES }
+        ],
+        sheetCols: ["System Series Control No.", "Inspection Date", "Item ID & Category", "SWL / Rating", "Physical Condition & Color Code", "Inspected By", "Pass / Quarantine Status", "Google Drive File Link"]
+      }
+    ]
+  },
+  "MFI-DVO-HSS-MNT-04": {
+    moduleTitle: "Workplace Inspection",
+    workbookTitle: "Preventive Maintenance, Breakdown & Release-to-Service Workbook",
+    tabs: [
+      {
+        id: "4.1",
+        title: "Unified Preventive Maintenance, Breakdown/Defect & Release-to-Service Register",
+        docOptions: [
+          "Scheduled Preventive Maintenance (PM) — Heavy Equipment",
+          "Equipment Breakdown / Safety Defect Tag-Out & Repair",
+          "Post-Repair Inspection & Release-to-Service Certificate"
+        ],
+        statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A", "OPEN", "CLOSED"],
+        extraFields: [
+          { id: "wf_vendor", label: "Vendor (Dropdown)", type: "select", options: VENDOR_CHOICES },
+          { id: "wf_dateBreakdown", label: "Date of Breakdown", type: "date" },
+          { id: "wf_timeBreakdown", label: "Breakdown Time", type: "time" },
+          { id: "wf_dateRepaired", label: "date Repaired", type: "date" },
+          { id: "wf_breakdownDesc", label: "Breakdown Description", type: "text", placeholder: "Describe breakdown / repair scope..." }
+        ],
+        sheetCols: ["System Series Control No.", "Work Order (WO) No.", "Equipment ID & Name", "Type (PM / Breakdown / Defect)", "Issue / Scope of Repair", "Technician / Vendor", "Release-to-Service Sign-Off & Date", "Google Drive File Link"]
+      }
+    ]
+  }
+};
+
+let wfEntriesStore = JSON.parse(localStorage.getItem("mfi_wf_entries_v1") || "{}");
+let allLogsSeriesCache = [];
+
+function getAutoSystemSeriesNo(regCode) {
+  const year = new Date().getFullYear();
+  const prefix = regCode + "-" + year + "-";
+  let maxNum = 0;
+  Object.keys(wfEntriesStore).forEach(function(k) {
+    if (k.startsWith(regCode + "__")) {
+      (wfEntriesStore[k] || []).forEach(function(item) {
+        if (item.seriesNo && item.seriesNo.startsWith(prefix)) {
+          const n = parseInt(item.seriesNo.replace(prefix, ""), 10);
+          if (!isNaN(n) && n > maxNum) maxNum = n;
+        }
+      });
+    }
+  });
+  (allLogsSeriesCache || []).forEach(function(log) {
+    if (log.control_no === regCode && log.remarks) {
+      const m = log.remarks.match(new RegExp(prefix.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&") + "(\\d+)"));
+      if (m && m) {
+        const n = parseInt(m, 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+    }
+  });
+  return prefix + String(maxNum + 1).padStart(3, "0");
+}
+
+// Bridge legacy control_no logs from Supabase to the Consolidated Master Workbooks
+const _origSyncLogsWf = syncLogsFromSupabase;
+syncLogsFromSupabase = async function() {
+  if (!sb) return;
+  const res = await sb.from("hsse_logs").select("*").order("created_at", { ascending: false });
+  if (res.data && res.data.length) {
+    allLogsSeriesCache = res.data;
+    res.data.forEach(function(log) {
+      const mappedCode = LEGACY_TO_MASTER_MAP[log.control_no] || log.control_no;
+      const idx = registers.findIndex(function(r) { return r.code === mappedCode; });
+      if (idx > -1) {
+        registers[idx].status = log.status;
+        registers[idx].location = log.depot_location;
+        if (log.file_url) registers[idx].fileUrl = log.file_url;
+      }
+    });
+  }
+};
+
+// Open Exact Wireframe Modal for Modules 01 - 04 (and fallback for 05-12)
+const _prevOpenUpdateModal = openUpdateModal;
+openUpdateModal = function(code, canEditExisting, selectedTabId) {
+  const resolvedCode = LEGACY_TO_MASTER_MAP[code] || code;
+  const reg = registers.find(function(r) { return r.code === resolvedCode; });
+  if (!reg) return;
+
+  const wf = MOD_01_04_WIREFRAMES[reg.code];
+  if (!wf) {
+    return _prevOpenUpdateModal(resolvedCode, canEditExisting);
+  }
+
+  // OBS-02 and INS-01 open the exact same 2-Stage WSOR Walkthrough Tracker as + WSOR Walkthrough button
+  if (wf.useWsorTracker) {
+    return openEntryModal("WSOR");
+  }
+
+  const activeTab = wf.tabs.find(function(t) { return t.id === selectedTabId; }) || wf.tabs;
+  const nextSeries = getAutoSystemSeriesNo(reg.code);
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+
+  currentModalContext = {
+    type: "WIREFRAME_MOD_01_04",
+    code: reg.code,
+    modCode: reg.modCode,
+    moduleName: wf.moduleTitle,
+    workbookTitle: wf.workbookTitle,
+    tabId: activeTab.id,
+    canEditExisting: canEditExisting
+  };
+
+  document.getElementById("modalTitle").textContent = wf.moduleTitle + " — " + wf.workbookTitle;
+  document.getElementById("saveEntryBtn").style.display = "none";
+
+  const tabSwitcherHtml = '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;background:#020617;padding:6px;border-radius:6px;border:1px solid #1e293b">' +
+    wf.tabs.map(function(t) {
+      const isAct = t.id === activeTab.id;
+      return '<button type="button" class="btn ' + (isAct ? "btn-sky" : "btn-dark") + '" style="font-size:11px;padding:5px 10px" onclick="openUpdateModal(\'' + reg.code + '\',' + (!!canEditExisting) + ',\'' + t.id + '\')">— ' + t.title + '</button>';
+    }).join("") +
+  '</div>';
+
+  const subBannerHtml = activeTab.subBanner
+    ? '<div style="text-align:center;font-size:11px;font-weight:800;color:#fcd34d;background:rgba(245,158,11,0.15);border:1px solid #f59e0b;border-radius:5px;padding:4px;margin-bottom:8px">' + activeTab.subBanner + '</div>'
+    : "";
+
+  const docDropdownHtml = '<div class="field"><label>' + (activeTab.docLabel || "Document name") + '</label>' +
+    '<select id="wf_docName">' +
+      activeTab.docOptions.map(function(opt) { return '<option value="' + opt.replace(/"/g, "&quot;") + '">' + opt + '</option>'; }).join("") +
+    '</select></div>';
+
+  const depotDropdownHtml = '<div class="field"><label>Depot Location</label>' +
+    '<select id="wf_depotLoc">' +
+      '<option value="Depot 1" ' + (reg.location === "Depot 1" ? "selected" : "") + '>Depot 1</option>' +
+      '<option value="Depot 2" ' + (reg.location === "Depot 2" ? "selected" : "") + '>Depot 2</option>' +
+      '<option value="Depot 1 & 2" ' + (reg.location === "Depot 1 & 2" ? "selected" : "") + '>Depot 1 &amp; 2</option>' +
+    '</select></div>';
+
+  const statusDropdownHtml = '<div class="field"><label>Status</label>' +
+    '<select id="wf_status" ' + (canEditExisting ? "" : "disabled") + '>' +
+      activeTab.statusOptions.map(function(st) { return '<option value="' + st + '">' + st + '</option>'; }).join("") +
+    '</select></div>';
+
+  const extraFieldsHtml = (activeTab.extraFields || []).map(function(ef) {
+    if (ef.type === "select") {
+      return '<div class="field"><label>' + ef.label + '</label><select id="' + ef.id + '">' +
+        ef.options.map(function(o) { return '<option value="' + o + '">' + o + '</option>'; }).join("") +
+      '</select></div>';
+    }
+    if (ef.type === "file") {
+      return '<div class="field"><label>' + ef.label + '</label><input id="' + ef.id + '" type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx" /></div>';
+    }
+    const defVal = ef.type === "date" ? todayStr : "";
+    return '<div class="field"><label>' + ef.label + '</label><input id="' + ef.id + '" type="' + ef.type + '" value="' + defVal + '" placeholder="' + (ef.placeholder || "") + '" /></div>';
+  }).join("");
+
+  document.getElementById("modalBody").innerHTML =
+    tabSwitcherHtml +
+    subBannerHtml +
+    '<div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:12px">' +
+      '<div class="field"><label style="color:#38bdf8;font-weight:700">🔒 System Series Control No. (Auto-Generated / Non-Repeating)</label>' +
+        '<input id="wf_seriesNo" value="' + nextSeries + '" readonly style="font-family:monospace;font-weight:800;color:#6ee7b7;background:#090d16;border-color:#10b981;cursor:not-allowed" /></div>' +
+      '<div class="grid-2">' +
+        '<div>' + docDropdownHtml + depotDropdownHtml + '</div>' +
+        '<div>' + statusDropdownHtml + extraFieldsHtml + '</div>' +
+      '</div>' +
+      '<div class="field"><label>Upload file:</label><input id="wf_uploadFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.docx,.doc,.csv" /></div>' +
+      '<div class="field"><label>Paste GoogleDrive Link</label><input id="wf_driveLink" type="url" placeholder="https://google.com..." /></div>' +
+      '<div class="field"><label>Remarks:</label><textarea id="wf_remarks" rows="2" placeholder="Enter remarks / details..."></textarea></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #1e293b">' +
+        '<a href="' + MASTER_GSHEET_URL + '" target="_blank" class="btn btn-dark" style="text-decoration:none;border-color:#10b981;color:#6ee7b7" title="Open Master Google Sheet & Drive Folder to see all old and new records">📁 google link folder</a>' +
+        '<div style="display:flex;gap:8px">' +
+          '<button type="button" class="btn btn-dark" onclick="closeModal(\'entryModal\')">Cancel</button>' +
+          '<button type="button" id="wfSubmitBtn" class="btn btn-sky" onclick="saveWireframeMod01To04()">Upload &amp; save Record</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  document.getElementById("entryModal").classList.add("open");
+};
+
+function wfFileToBase64(file) {
+  return new Promise(function(resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function() { resolve(String(reader.result).split(",")); };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function saveWireframeMod01To04() {
+  if (!currentModalContext) return;
+  const btn = document.getElementById("wfSubmitBtn");
+  if (btn) { btn.textContent = "Saving & Syncing..."; btn.disabled = true; }
+
+  const regCode = currentModalContext.code;
+  const tabId = currentModalContext.tabId;
+  const wf = MOD_01_04_WIREFRAMES[regCode];
+  const activeTab = wf.tabs.find(function(t) { return t.id === tabId; }) || wf.tabs;
+
+  const seriesNo = getAutoSystemSeriesNo(regCode);
+  const docName = document.getElementById("wf_docName").value;
+  const depotLoc = document.getElementById("wf_depotLoc").value;
+  const statusVal = document.getElementById("wf_status").value;
+  const remarksVal = document.getElementById("wf_remarks").value.trim();
+  let finalFileUrl = document.getElementById("wf_driveLink").value.trim();
+
+  // Collect extra wireframe fields
+  const extraSummary = [];
+  let selectedVendor = "";
+  let ptwStart = "";
+  let ptwEnd = "";
+  let ptwApplicant = "";
+
+  (activeTab.extraFields || []).forEach(function(ef) {
+    const el = document.getElementById(ef.id);
+    if (el && ef.type !== "file" && el.value) {
+      extraSummary.push(ef.label + ": " + el.value);
+      if (ef.id === "wf_vendor") selectedVendor = el.value;
+      if (ef.id === "wf_dateStart") ptwStart = el.value;
+      if (ef.id === "wf_dateEnd") ptwEnd = el.value;
+      if (ef.id === "wf_applicant") ptwApplicant = el.value;
+    }
+  });
+
+  // Upload primary file to Supabase & prepare Base64 for Google Drive auto-filing
+  let fileBase64 = "";
+  let fileName = "";
+  let fileMime = "";
+  const fileEl = document.getElementById("wf_uploadFile");
+  if (fileEl && fileEl.files && fileEl.files.length > 0) {
+    const f = fileEl.files;
+    fileName = f.name;
+    fileMime = f.type || "application/octet-stream";
+    try { fileBase64 = await wfFileToBase64(f); } catch (e) {}
+    if (sb) {
+      const fPath = currentModalContext.modCode + "/" + seriesNo + "_" + f.name;
+      const up = await sb.storage.from("hsse-evidence").upload(fPath, f);
+      if (!up.error && !finalFileUrl) {
+        finalFileUrl = sb.storage.from("hsse-evidence").getPublicUrl(fPath).data.publicUrl;
+      }
+    }
+  }
+
+  // Also upload Audit Report file if present (PTW Tab 4.2)
+  const auditFileEl = document.getElementById("wf_auditReportFile");
+  if (auditFileEl && auditFileEl.files && auditFileEl.files.length > 0 && sb) {
+    const af = auditFileEl.files;
+    const afPath = currentModalContext.modCode + "/" + seriesNo + "_AUDIT_" + af.name;
+    const aUp = await sb.storage.from("hsse-evidence").upload(afPath, af);
+    if (!aUp.error) {
+      const aUrl = sb.storage.from("hsse-evidence").getPublicUrl(afPath).data.publicUrl;
+      extraSummary.push("Audit Report: " + aUrl);
+    }
+  }
+
+  const fullDetails = "[" + seriesNo + "] " + docName +
+    (extraSummary.length ? " | " + extraSummary.join(" | ") : "") +
+    (remarksVal ? " | Remarks: " + remarksVal : "");
+
+  // 1. Interconnect PTW Master Permit to Work with Dashboard MONDAY PTW & WEEKLY RESCUE COUNTER
+  if (regCode === "MFI-DVO-HSS-PTW-04" && docName.includes("Master Permit to work") && selectedVendor && typeof ptwTracker !== "undefined") {
+    const vKey = selectedVendor.toUpperCase();
+    const dKey = depotLoc === "Depot 2" ? "d2" : "d1";
+    if (ptwTracker.vendors && ptwTracker.vendors[vKey]) {
+      ptwTracker.vendors[vKey][dKey] = "Complied";
+      if (depotLoc === "Depot 1 & 2") {
+        ptwTracker.vendors[vKey].d1 = "Complied";
+        ptwTracker.vendors[vKey].d2 = "Complied";
+      }
+      if (typeof savePtwTracker === "function") savePtwTracker();
+      if (typeof renderPtwWidget === "function") renderPtwWidget();
+    }
+  }
+
+  // 2. Push to Master Google Sheet & Organized Google Drive Folder
+  try {
+    await fetch(MASTER_GSCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        seriesNo: seriesNo,
+        timestamp: new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }),
+        moduleCode: currentModalContext.modCode,
+        moduleName: currentModalContext.moduleName,
+        workbookCode: regCode,
+        tabTitle: activeTab.title,
+        docTitle: docName,
+        details: fullDetails,
+        location: depotLoc,
+        status: statusVal,
+        submittedBy: currentUser && currentUser.email ? currentUser.email : "Safety Officer",
+        fileUrl: finalFileUrl || MASTER_GSHEET_URL,
+        fileBase64: fileBase64,
+        fileName: fileName,
+        fileMime: fileMime
+      })
+    });
+  } catch (err) {}
+
+  // 3. Save locally so sequence number increments immediately
+  const storeKey = regCode + "__" + tabId;
+  wfEntriesStore[storeKey] = wfEntriesStore[storeKey] || [];
+  wfEntriesStore[storeKey].unshift({
+    seriesNo: seriesNo,
+    docName: docName,
+    depotLoc: depotLoc,
+    status: statusVal,
+    details: fullDetails,
+    fileUrl: finalFileUrl || MASTER_GSHEET_URL,
+    timestamp: new Date().toISOString()
+  });
+  localStorage.setItem("mfi_wf_entries_v1", JSON.stringify(wfEntriesStore));
+
+  // 4. Save to Supabase hsse_logs
+  const mappedDbStatus = (statusVal === "Complied / submitted" || statusVal === "CLOSED") ? "Complied" : (statusVal === "Due Soon" ? "Due Soon" : "URGENT");
+  if (sb && currentUser) {
+    const dbRes = await sb.from("hsse_logs").insert([{
+      control_no: regCode,
+      module_code: currentModalContext.modCode,
+      report_name: seriesNo + " — " + activeTab.title,
+      depot_location: depotLoc,
+      status: mappedDbStatus,
+      file_url: finalFileUrl || MASTER_GSHEET_URL,
+      remarks: fullDetails,
+      submitted_by: currentUser.id
+    }]);
+    if (dbRes.error) {
+      alert("Supabase sync notice: " + dbRes.error.message);
+    }
+  }
+
+  await syncLogsFromSupabase();
+  if (typeof syncLiveChartData === "function") await syncLiveChartData();
+  renderTable();
+  closeModal("entryModal");
+}
 
 </script>
 </body>
