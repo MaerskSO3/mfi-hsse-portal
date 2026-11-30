@@ -2339,7 +2339,6 @@ async function openSettingsModal(tab) {
       '<div class="field"><label>Operations Allowed Modules</label><input id="set_mod_ops" value="' + portalSettings.roleModules.operations.join(", ") + '" /></div>' +
       '<div class="field"><label>Viewer Allowed Modules</label><input value="NONE (View-Only Across All Registers & Dashboard)" readonly style="color:#94a3b8" /></div>' +
       '<button type="button" class="btn btn-sky" style="width:100%;padding:9px" onclick="saveRoleRestrictions()">Save Role Restrictions</button>';
-  }
 } else if (activeTab === "series") {
     bodyHtml +=
       '<div class="grid-2">' +
