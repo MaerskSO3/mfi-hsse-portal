@@ -5165,15 +5165,12 @@ function syncMondayPtwScheduleAndJoCounts() {
       if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
     }
   }
-
-  // 2. Update the "WEEK OF ..." header text to "MONDAY OF Nov. 30, 2026"
-  const cardEl = document.getElementById("ptwVendorBody") ? document.getElementById("ptwVendorBody").closest(".card, div") : null;
-  const searchScope = cardEl ? cardEl.parentElement || cardEl : document.body;
-  searchScope.querySelectorAll("span, div, small, strong").forEach(function(el) {
-    if (el.children.length === 0 && /^WEEK OF\s+\d{4}-\d{2}-\d{2}|^MONDAY OF\s+/i.test(el.textContent.trim())) {
-      el.textContent = "MONDAY OF " + info.formattedLabel;
-    }
-  });
+// 2. Update the "WEEK OF ..." header text to "MONDAY OF Nov. 30, 2026"
+document.querySelectorAll("span, div, small, strong, p, h3, h4").forEach(function(el) {
+  if (el.children.length === 0 && /^WEEK OF\s+\d{4}-\d{2}-\d{2}|^MONDAY OF\s+/i.test(el.textContent.trim())) {
+    el.textContent = "MONDAY OF " + info.formattedLabel;
+  }
+});
 
   // 3. Restore persistent cumulative Rescue Job Order counts (0), (1), (2)...
   const ktcSaved = parseInt(localStorage.getItem("mfi_ktc_rescue_jo_total") || "0", 10);
@@ -5196,6 +5193,10 @@ if (document.getElementById("kodusJoCount")) _joBadgeObserver.observe(document.g
 
 // Run immediately on load, after dashboard render, and check every 30 seconds so Monday 00:01 AM resets automatically live
 syncMondayPtwScheduleAndJoCounts();
+  if (typeof renderExecDashboard === "function") {
+  const _origDashForMonday = renderExecDashboard;
+  renderExecDashboard = function() { _origDashForMonday(); syncMondayPtwScheduleAndJoCounts(); };
+}
 setTimeout(syncMondayPtwScheduleAndJoCounts, 500);
 setInterval(syncMondayPtwScheduleAndJoCounts, 30000);
 </script>
