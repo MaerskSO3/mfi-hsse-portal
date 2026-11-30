@@ -5098,6 +5098,24 @@ if (typeof adminChangeUserRole === "function") {
 }
 
 syncHeaderRoleAndManageRolesUI();
+if (sb && sb.auth && sb.auth.onAuthStateChange) {
+  sb.auth.onAuthStateChange(function(_ev, session) {
+    if (session && session.user) {
+      currentUser = session.user;
+      setTimeout(syncHeaderRoleAndManageRolesUI, 150);
+      setTimeout(syncHeaderRoleAndManageRolesUI, 600);
+    }
+  });
+}
+const _roleBadgeEl = document.getElementById("userRoleBadge");
+if (_roleBadgeEl && typeof MutationObserver !== "undefined") {
+  new MutationObserver(function() {
+    const expected = getRoleDisplayLabel(currentUser && currentUser.email ? currentUser.email : "", currentUserRole);
+    if (_roleBadgeEl.textContent !== expected) {
+      syncHeaderRoleAndManageRolesUI();
+    }
+  }).observe(_roleBadgeEl, { childList: true, characterData: true, subtree: true });
+}
 
 </script>
 </body>
