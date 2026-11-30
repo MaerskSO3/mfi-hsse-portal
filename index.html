@@ -5041,6 +5041,63 @@ async function saveEditedMistakenEntry(logId, controlNo, modCode) {
   closeModal("entryModal");
   alert("Entry corrected and Google Sheet update synced!");
 }
+// ============================================================
+// 24. SYNC TOP ROLE BADGE, MANAGE ROLES & SETTINGS ASSIGNMENTS
+// ============================================================
+function getRoleDisplayLabel(email, roleKey) {
+  if (email === "maerskhsse.s03@gmail.com") return "HSSE OFFICER (OWNER)";
+  const map = {
+    safety_officer: "SAFETY OFFICER",
+    safety_champion: "SAFETY CHAMPION",
+    management: "MANAGEMENT",
+    clinic_nurse: "NURSE / FIRST-AIDER",
+    operations: "OPERATIONS",
+    viewer: "VIEWER"
+  };
+  return map[roleKey] || (roleKey || "VIEWER").replace(/_/g, " ").toUpperCase();
+}
+
+function syncHeaderRoleAndManageRolesUI() {
+  const email = currentUser && currentUser.email ? currentUser.email : "";
+  const isOwner = email === "maerskhsse.s03@gmail.com";
+  const badge = document.getElementById("userRoleBadge");
+  if (badge) {
+    badge.textContent = getRoleDisplayLabel(email, currentUserRole);
+  }
+  const manageBtn = document.getElementById("adminUsersBtn");
+  if (manageBtn) {
+    manageBtn.style.display = isOwner ? "inline-flex" : "none";
+    manageBtn.innerHTML = "👥 Manage Roles (HSSE Officer)";
+    manageBtn.onclick = function() { openSettingsModal("users"); };
+  }
+  const setBtn = document.getElementById("settingsBtn");
+  if (setBtn) {
+    setBtn.style.display = isOwner ? "inline-flex" : "none";
+  }
+}
+
+// Wrap applyRoleUI so header badge & Manage Roles always stay synchronized
+if (typeof applyRoleUI === "function") {
+  const _origApplyRoleUI = applyRoleUI;
+  applyRoleUI = function() {
+    _origApplyRoleUI();
+    syncHeaderRoleAndManageRolesUI();
+  };
+}
+
+// Also sync immediately whenever HSSE Officer updates a user's role in Settings
+if (typeof adminChangeUserRole === "function") {
+  const _origAdminChangeUserRole = adminChangeUserRole;
+  adminChangeUserRole = async function(userId, newRole) {
+    await _origAdminChangeUserRole(userId, newRole);
+    if (currentUser && currentUser.id === userId) {
+      currentUserRole = newRole;
+    }
+    syncHeaderRoleAndManageRolesUI();
+  };
+}
+
+syncHeaderRoleAndManageRolesUI();
 
 </script>
 </body>
