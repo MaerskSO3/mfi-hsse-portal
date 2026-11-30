@@ -4496,7 +4496,8 @@ function getAutoSystemSeriesNo(regCode) {
   let maxNum = 0;
   Object.keys(wfEntriesStore).forEach(function(k) {
     if (k.startsWith(regCode + "__")) {
-      (wfEntriesStore[k] ||).forEach(function(item) {
+      const list = wfEntriesStore[k] || new Array();
+      list.forEach(function(item) {
         if (item.seriesNo) {
           const tail = item.seriesNo.split("-").pop();
           const n = parseInt(tail, 10);
@@ -4505,11 +4506,12 @@ function getAutoSystemSeriesNo(regCode) {
       });
     }
   });
-  (allLogsSeriesCache ||).forEach(function(log) {
+  const logsList = allLogsSeriesCache || new Array();
+  logsList.forEach(function(log) {
     if (log.control_no === regCode && log.remarks) {
       const m = log.remarks.match(new RegExp(shortType + "-" + year + "-(\\d+)"));
-      if (m && m) {
-        const n = parseInt(m, 10);
+      if (m && m.at(1)) {
+        const n = parseInt(m.at(1), 10);
         if (!isNaN(n) && n > maxNum) maxNum = n;
       }
     }
