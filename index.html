@@ -4767,6 +4767,90 @@ async function saveWireframeMod01To04() {
   closeModal("entryModal");
 }
 
+// ============================================================
+// 21. SYNCHRONIZE MONDAY PTW, RESCUE JO & MASTER PTW FORM
+// ============================================================
+// Keep modal body comfortably sized so bottom action buttons are always visible
+(function adjustModalScrollHeight() {
+  const mb = document.getElementById("modalBody");
+  if (mb) mb.style.maxHeight = "78vh";
+})();
+
+// Helper to open MFI-DVO-HSS-PTW-04 pre-filled with Vendor, Depot, and "PTW — Master Permit to work"
+function openMasterPtwPrefilled(vendorName, depotLabel, isRescueJo) {
+  openUpdateModal("MFI-DVO-HSS-PTW-04", true, "4.1");
+  currentModalContext.isRescueJo = !!isRescueJo;
+  currentModalContext.presetVendor = vendorName || "";
+  currentModalContext.presetDepot = depotLabel || "Depot 1 & 2";
+
+  const docSel = document.getElementById("wf_docName");
+  if (docSel) docSel.value = "PTW — Master Permit to work";
+
+  const depSel = document.getElementById("wf_depotLoc");
+  if (depSel && depotLabel) depSel.value = depotLabel;
+
+  const venSel = document.getElementById("wf_vendor");
+  if (venSel && vendorName) {
+    const matchOpt = Array.from(venSel.options).find(function(o) {
+      return o.value.toUpperCase() === vendorName.toUpperCase();
+    });
+    if (matchOpt) venSel.value = matchOpt.value;
+  }
+
+  const titleEl = document.getElementById("modalTitle");
+  if (titleEl && vendorName) {
+    titleEl.textContent = "Master Permit to Work (PTW) — " + vendorName + (depotLabel ? " (" + depotLabel + ")" : "");
+  }
+}
+
+// 1. Redirect "Action... -> Upload PTW" in Monday PTW widget to Master PTW Form
+openDualPtwUploadModal = function(vendor, depotLabel) {
+  openMasterPtwPrefilled(vendor, depotLabel, false);
+};
+
+// 2. Redirect "+ KTC Rescue JO" & "+ Kodus Rescue JO" buttons to the same Master PTW Form
+logRescueJobOrder = function(vendorName) {
+  openMasterPtwPrefilled(vendorName, "Depot 1", true);
+};
+
+// 3. Extend saveWireframeMod01To04 so submitting Master PTW updates BOTH Monday PTW status & Rescue JO counters
+const _baseSaveWireframeMod01To04 = saveWireframeMod01To04;
+saveWireframeMod01To04 = async function() {
+  const ctx = currentModalContext ? Object.assign({}, currentModalContext) : null;
+  const docName = document.getElementById("wf_docName") ? document.getElementById("wf_docName").value : "";
+  const depotLoc = document.getElementById("wf_depotLoc") ? document.getElementById("wf_depotLoc").value : "Depot 1 & 2";
+  const selectedVendor = document.getElementById("wf_vendor") ? document.getElementById("wf_vendor").value : "";
+
+  await _baseSaveWireframeMod01To04();
+
+  if (ctx && ctx.code === "MFI-DVO-HSS-PTW-04" && docName === "PTW — Master Permit to work" && selectedVendor) {
+    const vUpper = selectedVendor.toUpperCase();
+    const baseVendor = vUpper.replace(" RESCUE", "").replace("KODUS", "KUDOS");
+
+    // Update Monday PTW D1 / D2 compliance badge immediately
+    if (typeof dualDepotPtw !== "undefined" && dualDepotPtw[baseVendor]) {
+      if (depotLoc === "Depot 1") dualDepotPtw[baseVendor].d1 = "Uploaded";
+      else if (depotLoc === "Depot 2") dualDepotPtw[baseVendor].d2 = "Uploaded";
+      else {
+        dualDepotPtw[baseVendor].d1 = "Uploaded";
+        dualDepotPtw[baseVendor].d2 = "Uploaded";
+      }
+      if (typeof saveDualPtwLocal === "function") saveDualPtwLocal();
+      if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    }
+
+    // Increment Weekly Rescue JO counter if KTC / KUDOS Rescue JO
+    if (ctx.isRescueJo || vUpper.includes("RESCUE") || baseVendor === "KTC" || baseVendor === "KUDOS") {
+      if (baseVendor === "KTC") {
+        const kEl = document.getElementById("ktcJoCount");
+        if (kEl) kEl.textContent = String((parseInt(kEl.textContent, 10) || 0) + 1);
+      } else if (baseVendor === "KUDOS") {
+        const dEl = document.getElementById("kodusJoCount");
+        if (dEl) dEl.textContent = String((parseInt(dEl.textContent, 10) || 0) + 1);
+      }
+    }
+  }
+};
 
 </script>
 </body>
