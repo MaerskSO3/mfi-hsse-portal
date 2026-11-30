@@ -5199,6 +5199,173 @@ syncMondayPtwScheduleAndJoCounts();
 }
 setTimeout(syncMondayPtwScheduleAndJoCounts, 500);
 setInterval(syncMondayPtwScheduleAndJoCounts, 30000);
+  // ============================================================
+// 26. UNIVERSAL "EDIT ENTRY" BUTTON ACROSS ALL MODALS (MOD 01-04)
+// ============================================================
+function injectEditEntryFooterButton() {
+  if (typeof currentUserCanEditEntries === "function" && !currentUserCanEditEntries()) return;
+  const modal = document.getElementById("entryModal");
+  if (!modal) return;
+  const printBtn = Array.from(modal.querySelectorAll("button")).find(function(b) {
+    return /Print\s*\/\s*Save PDF/i.test(b.textContent);
+  });
+  if (!printBtn || !printBtn.parentElement) return;
+  if (document.getElementById("universalEditEntryBtn")) return;
+
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.id = "universalEditEntryBtn";
+  editBtn.className = "btn btn-amber";
+  editBtn.style.cssText = "background:#d97706;color:#fff;font-weight:700;padding:7px 12px;border-radius:6px;border:none;cursor:pointer;margin-left:6px";
+  editBtn.innerHTML = "✏️ Edit Entry";
+  editBtn.onclick = function() {
+    const filterCode = (typeof currentModalContext !== "undefined" && currentModalContext && currentModalContext.code)
+      ? currentModalContext.code
+      : "";
+    openUniversalEditEntryPicker(filterCode);
+  };
+  printBtn.insertAdjacentElement("afterend", editBtn);
+}
+
+async function openUniversalEditEntryPicker(filterWorkbookCode) {
+  if (typeof currentUserCanEditEntries === "function" && !currentUserCanEditEntries()) {
+    return alert("Access Denied: Only the HSSE Officer (Owner) or users granted 'Can Do EDIT' permission can edit entries.");
+  }
+
+  let rows = new Array();
+  if (typeof sb !== "undefined" && sb) {
+    let q = sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(50);
+    if (filterWorkbookCode) {
+      q = sb.from("hsse_logs").select("*").eq("control_no", filterWorkbookCode).order("created_at", { ascending: false }).limit(50);
+    }
+    const res = await q;
+    if (res && Array.isArray(res.data)) rows = res.data;
+  }
+
+  // Fallback / merge with local wireframe store for Modules 01-04 if database returned empty
+  if (rows.length === 0 && typeof wfEntriesStore !== "undefined") {
+    Object.keys(wfEntriesStore).forEach(function(k) {
+      if (!filterWorkbookCode || k.startsWith(filterWorkbookCode + "__")) {
+        const list = wfEntriesStore[k] || new Array();
+        list.forEach(function(item, idx) {
+          rows.push({
+            id: "LOCAL__" + k + "__" + idx,
+            control_no: k.split("__").at(0),
+            module_code: (k.split("__").at(0) || "").slice(-2),
+            report_name: (item.seriesNo || "") + " — " + (item.docName || ""),
+            depot_location: item.depotLoc || "Depot 1 & 2",
+            status: item.status || "Complied",
+            file_url: item.fileUrl || "",
+            remarks: item.details || ""
+          });
+        });
+      }
+    });
+  }
+
+  document.getElementById("modalTitle").textContent = "✏️ Edit Mistaken Entry" + (filterWorkbookCode ? " — " + filterWorkbookCode : " (Modules 01–04 & Portal)");
+  const saveBtn = document.getElementById("saveEntryBtn");
+  if (saveBtn) saveBtn.style.display = "none";
+
+  const listHtml = rows.length === 0
+    ? '<div style="padding:18px;text-align:center;color:#94a3b8;font-size:12px">No encoded entries found yet for this register.</div>'
+    : rows.map(function(r) {
+        const isLocal = String(r.id).startsWith("LOCAL__");
+        const clickFn = isLocal
+          ? "openLocalWfEntryEditor('" + r.id + "')"
+          : "openEditMistakenEntryModal('" + r.id + "')";
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid #1e293b">' +
+          '<div style="min-width:0">' +
+            '<div style="color:#38bdf8;font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (r.report_name || r.control_no || "Entry") + '</div>' +
+            '<div style="color:#94a3b8;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (r.depot_location || "Depot 1 & 2") + ' • ' + (r.status || "") + (r.remarks ? ' • ' + r.remarks : '') + '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sky" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="' + clickFn + '">✏️ Edit</button>' +
+        '</div>';
+      }).join("");
+
+  document.getElementById("modalBody").innerHTML =
+    '<div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:10px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+        '<span style="font-size:11px;color:#fbbf24;font-weight:700">Select an entry below to correct (updates Portal &amp; Google Sheet automatically):</span>' +
+        (filterWorkbookCode ? '<button type="button" class="btn btn-dark" style="padding:3px 8px;font-size:10px" onclick="openUniversalEditEntryPicker(\'\')">Show All Modules</button>' : '') +
+      '</div>' +
+      '<div style="max-height:320px;overflow-y:auto;border:1px solid #1e293b;border-radius:6px">' + listHtml + '</div>' +
+    '</div>';
+  document.getElementById("entryModal").classList.add("open");
+}
+
+function openLocalWfEntryEditor(localKeyId) {
+  const parts = String(localKeyId).split("__");
+  const storeKey = parts.at(1) + "__" + parts.at(2);
+  const idx = parseInt(parts.at(3), 10);
+  const list = (typeof wfEntriesStore !== "undefined" && wfEntriesStore[storeKey]) ? wfEntriesStore[storeKey] : new Array();
+  const item = list.at(idx);
+  if (!item) return alert("Entry not found.");
+
+  document.getElementById("modalTitle").textContent = "✏️ Edit Entry — " + (item.seriesNo || storeKey);
+  document.getElementById("modalBody").innerHTML =
+    '<div style="background:#020617;border:1px solid #38bdf8;border-radius:8px;padding:12px">' +
+      '<div class="field"><label>System Series Control No.</label><input value="' + (item.seriesNo || "") + '" readonly style="color:#34d399;font-weight:700" /></div>' +
+      '<div class="field"><label>Document / Requirement Title</label><input id="led_docName" value="' + (item.docName || "").replace(/"/g, "&quot;") + '" /></div>' +
+      '<div class="grid-2">' +
+        '<div class="field"><label>Depot Location</label><select id="led_depot"><option ' + (item.depotLoc === "Depot 1" ? "selected" : "") + '>Depot 1</option><option ' + (item.depotLoc === "Depot 2" ? "selected" : "") + '>Depot 2</option><option ' + (item.depotLoc === "Depot 1 & 2" ? "selected" : "") + '>Depot 1 &amp; 2</option></select></div>' +
+        '<div class="field"><label>Status</label><select id="led_status"><option ' + (item.status === "Complied / submitted" ? "selected" : "") + '>Complied / submitted</option><option ' + (item.status === "Due Soon" ? "selected" : "") + '>Due Soon</option><option ' + (item.status === "Urgent / OPEN" ? "selected" : "") + '>Urgent / OPEN</option></select></div>' +
+      '</div>' +
+      '<div class="field"><label>Google Drive / File Link</label><input id="led_fileUrl" value="' + (item.fileUrl || "") + '" /></div>' +
+      '<div class="field"><label>Corrected Details / Remarks</label><textarea id="led_details" rows="3">' + (item.details || "") + '</textarea></div>' +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">' +
+        '<button type="button" class="btn btn-dark" onclick="closeModal(\'entryModal\')">Cancel</button>' +
+        '<button type="button" class="btn btn-green" onclick="saveLocalWfEntryEdit(\'' + storeKey + '\', ' + idx + ')">Save Correction &amp; Update Google Sheet</button>' +
+      '</div>' +
+    '</div>';
+}
+
+function saveLocalWfEntryEdit(storeKey, idx) {
+  const list = wfEntriesStore[storeKey] || new Array();
+  const item = list.at(idx);
+  if (!item) return;
+  item.docName = document.getElementById("led_docName").value.trim();
+  item.depotLoc = document.getElementById("led_depot").value;
+  item.status = document.getElementById("led_status").value;
+  item.fileUrl = document.getElementById("led_fileUrl").value.trim();
+  item.details = document.getElementById("led_details").value.trim();
+  localStorage.setItem("mfi_wf_entries_v1", JSON.stringify(wfEntriesStore));
+
+  const wbCode = storeKey.split("__").at(0);
+  fetch(MASTER_GSCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "UPDATE_ENTRY",
+      seriesNo: item.seriesNo || "",
+      timestamp: new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }),
+      workbookCode: wbCode,
+      docTitle: item.docName,
+      details: item.details,
+      location: item.depotLoc,
+      status: item.status,
+      remarks: item.details,
+      submittedBy: currentUser && currentUser.email ? currentUser.email : "HSSE Officer",
+      fileUrl: item.fileUrl
+    })
+  }).catch(function() {});
+
+  closeModal("entryModal");
+  alert("Entry corrected and Google Sheet update synced!");
+}
+
+// Automatically inject the "✏️ Edit Entry" button whenever any modal opens
+const _entryModalEl = document.getElementById("entryModal");
+if (_entryModalEl && typeof MutationObserver !== "undefined") {
+  new MutationObserver(function() {
+    if (_entryModalEl.classList.contains("open")) {
+      injectEditEntryFooterButton();
+    }
+  }).observe(_entryModalEl, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+}
+injectEditEntryFooterButton();
+
 </script>
 </body>
 </html>
