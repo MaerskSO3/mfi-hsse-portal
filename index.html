@@ -5365,6 +5365,98 @@ if (_entryModalEl && typeof MutationObserver !== "undefined") {
   }).observe(_entryModalEl, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
 }
 injectEditEntryFooterButton();
+// ============================================================
+// 27. SYNC MONDAY PTW BADGES AUTOMATICALLY WITH COMPLIED UPLOADS
+// ============================================================
+function syncMondayPtwFromCompliedRecords() {
+  if (typeof dualDepotPtw === "undefined" || !dualDepotPtw) return;
+  const activeMonday = typeof getActiveMondayCycleInfo === "function" ? getActiveMondayCycleInfo().cycleKey : "";
+  let changed = false;
+
+  // 1. Check all saved wireframe entries for MFI-DVO-HSSE-PTW-04
+  const ptwList = (typeof wfEntriesStore !== "undefined" && wfEntriesStore["MFI-DVO-HSSE-PTW-04__4.1"])
+    ? wfEntriesStore["MFI-DVO-HSSE-PTW-04__4.1"]
+    : new Array();
+
+  ptwList.forEach(function(item) {
+    const isComplied = /complied|submitted|uploaded/i.test(item.status || "");
+    const det = (item.details || "").toUpperCase();
+    const loc = item.depotLoc || "Depot 1 & 2";
+    Object.keys(dualDepotPtw).forEach(function(vendor) {
+      if (det.includes("VENDOR: " + vendor) || det.includes("— " + vendor)) {
+        if (isComplied) {
+          if ((loc === "Depot 1" || loc === "Depot 1 & 2") && dualDepotPtw[vendor].d1 !== "Uploaded") {
+            dualDepotPtw[vendor].d1 = "Uploaded";
+            changed = true;
+          }
+          if ((loc === "Depot 2" || loc === "Depot 1 & 2") && dualDepotPtw[vendor].d2 !== "Uploaded") {
+            dualDepotPtw[vendor].d2 = "Uploaded";
+            changed = true;
+          }
+        }
+      }
+    });
+  });
+
+  // 2. Also check Supabase logs cache for current active Monday week PTW entries
+  const logs = (typeof allLogsSeriesCache !== "undefined" && Array.isArray(allLogsSeriesCache)) ? allLogsSeriesCache : new Array();
+  logs.forEach(function(log) {
+    if ((log.control_no === "MFI-DVO-HSSE-PTW-04" || log.control_no === "MFI-DVO-HSS-PTW-04" || log.control_no === "MFI-DVO-HSSE-03-004") && log.status === "Complied") {
+      if (activeMonday && log.created_at && log.created_at.slice(0, 10) < activeMonday) return;
+      const rem = (log.remarks || log.report_name || "").toUpperCase();
+      const loc = log.depot_location || "Depot 1 & 2";
+      Object.keys(dualDepotPtw).forEach(function(vendor) {
+        if (rem.includes("VENDOR: " + vendor) || rem.includes("[" + vendor)) {
+          if ((loc === "Depot 1" || loc === "Depot 1 & 2") && dualDepotPtw[vendor].d1 !== "Uploaded") {
+            dualDepotPtw[vendor].d1 = "Uploaded";
+            changed = true;
+          }
+          if ((loc === "Depot 2" || loc === "Depot 1 & 2") && dualDepotPtw[vendor].d2 !== "Uploaded") {
+            dualDepotPtw[vendor].d2 = "Uploaded";
+            changed = true;
+          }
+        }
+      });
+    }
+  });
+
+  if (changed && typeof saveDualPtwLocal === "function") saveDualPtwLocal();
+  if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+
+  // Display green pills as "Complied" (or "N/A") so status matches portal terminology
+  const bodyEl = document.getElementById("ptwVendorBody");
+  if (bodyEl) {
+    bodyEl.querySelectorAll(".pill-comp").forEach(function(pill) {
+      if (pill.textContent.trim() === "Uploaded") pill.textContent = "Complied";
+    });
+  }
+}
+
+// Re-sync whenever Monday PTW list renders, after saving/editing, and on load
+if (typeof renderDualDepotPtwList === "function") {
+  const _origRenderDualPtw = renderDualDepotPtwList;
+  renderDualDepotPtwList = function() {
+    _origRenderDualPtw();
+    const bodyEl = document.getElementById("ptwVendorBody");
+    if (bodyEl) {
+      bodyEl.querySelectorAll(".pill-comp").forEach(function(pill) {
+        if (pill.textContent.trim() === "Uploaded") pill.textContent = "Complied";
+      });
+    }
+  };
+}
+
+if (typeof saveEditedMistakenEntry === "function") {
+  const _origSaveEdited = saveEditedMistakenEntry;
+  saveEditedMistakenEntry = async function(logId, controlNo, modCode) {
+    await _origSaveEdited(logId, controlNo, modCode);
+    syncMondayPtwFromCompliedRecords();
+  };
+}
+
+syncMondayPtwFromCompliedRecords();
+setTimeout(syncMondayPtwFromCompliedRecords, 800);
+setTimeout(syncMondayPtwFromCompliedRecords, 2000);
 
 </script>
 </body>
