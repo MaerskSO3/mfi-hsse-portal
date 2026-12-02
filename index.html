@@ -6960,6 +6960,136 @@ function exportDailyManpowerCsv() {
   a.download = "MFI-DVO-HSSE-Daily-Manpower-Safe-ManHours-" + new Date().toISOString().slice(0, 10) + ".csv";
   a.click();
 }
+// ============================================================
+// 34. REAL-TIME CROSS-USER & GOOGLE SHEET SYNC (GO-LIVE: DEC 1, 2026+)
+// ============================================================
+const PORTAL_GOLIVE_START_ISO = "2026-12-01T00:00:00+08:00"; // Dec 1, 2026 (PHT)
+let _isCrossUserSyncRunning = false;
+
+async function runFullCrossUserSync() {
+  if (_isCrossUserSyncRunning) return;
+  _isCrossUserSyncRunning = true;
+
+  try {
+    // 1. Pull latest cloud state (Monday PTW, User Contractor Scopes, Settings)
+    if (typeof loadPortalSettingsFromCloud === "function") {
+      await loadPortalSettingsFromCloud();
+      if (portalSettings && portalSettings.userContractors) {
+        localStorage.setItem("mfi_user_contractor_map_v1", JSON.stringify(portalSettings.userContractors));
+      }
+    }
+
+    // 2. Pull all Supabase hsse_logs from December 1, 2026 onward
+    if (typeof sb !== "undefined" && sb) {
+      const res = await sb
+        .from("hsse_logs")
+        .select("*")
+        .gte("created_at", PORTAL_GOLIVE_START_ISO)
+        .order("created_at", { ascending: false });
+
+      if (res && Array.isArray(res.data)) {
+        // Rebuild Daily Manpower History across all users from Dec 1, 2026+
+        const syncedDaily = [];
+        const seenDailyKeys = new Set();
+
+        res.data.forEach(function(row) {
+          const rem = row.remarks || "";
+          if (row.control_no === "MFI-DVO-HSSE-06-001" && rem.includes("DATE=")) {
+            const dMatch = rem.match(/DATE=([0-9-]+)/);
+            const locMatch = rem.match(/DEPOT=([^|]+)/);
+            const sDate = dMatch ? dMatch[1].trim() : "";
+            const sDepot = locMatch ? locMatch[1].trim() : (row.depot_location || "Depot 1 & 2");
+            if (sDate && sDate >= "2026-12-01") {
+              const key = sDate + "__" + sDepot;
+              if (!seenDailyKeys.has(key)) {
+                seenDailyKeys.add(key);
+                const getNum = function(rx) { const m = rem.match(rx); return m ? Number(m[1]) || 0 : 0; };
+                const parsedRows = (typeof SUBJECT_VENDORS !== "undefined" ? SUBJECT_VENDORS : []).map(function(v) {
+                  const vRx = new RegExp(v + ":\\s*\\d+\\s*\\(Day:(\\d+),\\s*Night:(\\d+),\\s*DayOT:(\\d+)x([0-9.]+)h,\\s*NightOT:(\\d+)x([0-9.]+)h,\\s*ADJ:(-?[0-9.]+)h\\s*=\\s*(-?[0-9.]+)h\\s*\\[(Pending|Complied)\\]\\)");
+                  const vm = rem.match(vRx);
+                  return {
+                    shiftDate: sDate,
+                    depot: sDepot,
+                    contractor: v,
+                    status: vm ? vm[9] : "Pending",
+                    dayPax: vm ? Number(vm[1]) : 0,
+                    nightPax: vm ? Number(vm[2]) : 0,
+                    dayOtPax: vm ? Number(vm[3]) : 0,
+                    dayOtHrs: vm ? Number(vm[4]) : 0,
+                    nightOtPax: vm ? Number(vm[5]) : 0,
+                    nightOtHrs: vm ? Number(vm[6]) : 0,
+                    adjHrs: vm ? Number(vm[7]) : 0,
+                    totalHrs: vm ? Number(vm[8]) : 0
+                  };
+                });
+
+                syncedDaily.push({
+                  seriesNo: "MFI-DVO-HSSE-06-001-DAILY-" + sDate + "-" + sDepot.replace(/[^A-Za-z0-9]/g, ""),
+                  shiftDate: sDate,
+                  depot: sDepot,
+                  totalDayPax: getNum(/DAY_PAX=(\d+)/),
+                  totalNightPax: getNum(/NIGHT_PAX=(\d+)/),
+                  totalPax: getNum(/PAX=(\d+)/),
+                  totalDotHrs: getNum(/DAY_OT=([0-9.]+)/),
+                  totalNotHrs: getNum(/NIGHT_OT=([0-9.]+)/),
+                  totalAdjHrs: getNum(/ADJ=(-?[0-9.]+)/),
+                  totalHours: getNum(/HOURS=(-?[0-9.]+)/),
+                  rows: parsedRows
+                });
+              }
+            }
+          }
+        });
+
+        if (typeof dailyManpowerHistory !== "undefined") {
+          dailyManpowerHistory = syncedDaily;
+          if (typeof saveDailyMpHistoryLocal === "function") saveDailyMpHistoryLocal();
+        }
+      }
+    }
+
+    // 3. Re-sync all registers, KPIs, charts, Monday PTW & toolbar counters
+    if (typeof syncLogsFromSupabase === "function") await syncLogsFromSupabase();
+    if (typeof syncLiveChartData === "function") await syncLiveChartData();
+    if (typeof syncMondayPtwFromCompliedRecords === "function") syncMondayPtwFromCompliedRecords();
+    if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+    if (typeof renderTable === "function") renderTable();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+
+    // Update live sync indicator if present
+    const syncBadge = document.getElementById("statUser");
+    if (syncBadge && !syncBadge.dataset.liveTag) {
+      syncBadge.dataset.liveTag = "true";
+      syncBadge.title = "Real-Time Multi-User Sync Active (Dec 1, 2026+)";
+    }
+  } catch (err) {
+    console.warn("Cross-user sync tick:", err);
+  } finally {
+    _isCrossUserSyncRunning = false;
+  }
+}
+
+// 4. Instant Push Listener via Supabase Realtime (fires immediately when ANY user inserts/updates/deletes)
+if (typeof sb !== "undefined" && sb && typeof sb.channel === "function") {
+  sb.channel("mfi-hsse-global-sync-2026")
+    .on("postgres_changes", { event: "*", schema: "public", table: "hsse_logs" }, function() {
+      runFullCrossUserSync();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "portal_state" }, function() {
+      runFullCrossUserSync();
+    })
+    .subscribe();
+}
+
+// 5. Auto-refresh every 15 seconds + whenever user switches back to this browser tab
+setInterval(runFullCrossUserSync, 15000);
+document.addEventListener("visibilitychange", function() {
+  if (!document.hidden) runFullCrossUserSync();
+});
+
+// Run initial full sync right after login/startup
+setTimeout(runFullCrossUserSync, 1500);
 
 </script>
 </body>
