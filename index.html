@@ -5983,6 +5983,182 @@ function clearLocalAuditCache() {
   localStorage.removeItem("mfi_hsse_audit_logs_v1");
   openSettingsModal("audit");
 }
+// ============================================================
+// 29. USER CONTRACTOR ASSIGNMENT & TRANSACTION LOCK (ALL MODULES)
+// ============================================================
+const ALL_CONTRACTOR_SCOPES = ["ALL", "MAERSK", "PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS", "SHIELDS"];
+
+function getUserAssignedContractor(userId, email) {
+  if (email === "maerskhsse.s03@gmail.com") return "ALL";
+  const map = JSON.parse(localStorage.getItem("mfi_user_contractor_map_v1") || "{}");
+  return map[userId] || "ALL";
+}
+
+function getCurrentUserContractorScope() {
+  if (!currentUser) return "ALL";
+  return getUserAssignedContractor(currentUser.id, currentUser.email);
+}
+
+function adminSetUserContractor(userId, contractorVal) {
+  const map = JSON.parse(localStorage.getItem("mfi_user_contractor_map_v1") || "{}");
+  map[userId] = contractorVal;
+  localStorage.setItem("mfi_user_contractor_map_v1", JSON.stringify(map));
+
+  // Also sync to portalSettings so it persists in cloud state
+  portalSettings.userContractors = map;
+  if (typeof savePortalSettingsToCloud === "function") savePortalSettingsToCloud();
+
+  alert("✅ User contractor assignment updated to: " + contractorVal);
+}
+
+// 1. Add Contractor Dropdown inside Settings -> 1. Users & Registration
+const _origOpenSettingsForContractor = openSettingsModal;
+openSettingsModal = async function(tab) {
+  await _origOpenSettingsForContractor(tab);
+  const activeTab = tab || "users";
+  if (activeTab !== "users") return;
+
+  const modalBody = document.getElementById("modalBody");
+  if (!modalBody) return;
+
+  // A. Add "Assigned Contractor" field to the "Manually Register New Portal User" form
+  const depotField = document.getElementById("set_u_depot")?.closest(".field");
+  if (depotField && !document.getElementById("set_u_contractor")) {
+    const cField = document.createElement("div");
+    cField.className = "field";
+    cField.innerHTML =
+      '<label>Assigned Contractor Scope</label>' +
+      '<select id="set_u_contractor">' +
+        ALL_CONTRACTOR_SCOPES.map(function(c) {
+          return '<option value="' + c + '">' + (c === "ALL" ? "ALL Contractors (Unrestricted)" : c + " Only") + '</option>';
+        }).join("") +
+      '</select>';
+    depotField.insertAdjacentElement("afterend", cField);
+  }
+
+  // B. Add "Assigned Contractor" column to the existing Users Roster Table
+  const table = modalBody.querySelector("table");
+  if (table && !table.dataset.contractorColAdded) {
+    table.dataset.contractorColAdded = "true";
+    const headRow = table.querySelector("thead tr");
+    if (headRow) {
+      const th = document.createElement("th");
+      th.textContent = "Assigned Contractor";
+      // Insert before "Depot" column
+      headRow.insertBefore(th, headRow.children[4] || null);
+    }
+
+    const bodyRows = table.querySelectorAll("tbody tr");
+    bodyRows.forEach(function(tr) {
+      const emailCell = tr.children[1];
+      const emailTxt = emailCell ? emailCell.textContent.trim() : "";
+      const isOwner = emailTxt === "maerskhsse.s03@gmail.com";
+
+      // Extract userId from the existing role/delete select onchange attribute
+      const selEl = tr.querySelector("select[onchange*='adminChangeUserRole']");
+      const matchId = selEl ? selEl.getAttribute("onchange").match(/'([^']+)'/) : null;
+      const uId = matchId ? matchId[1] : emailTxt;
+      const curContractor = getUserAssignedContractor(uId, emailTxt);
+
+      const td = document.createElement("td");
+      if (isOwner) {
+        td.innerHTML = '<span class="pill-comp">ALL CONTRACTORS</span>';
+      } else {
+        td.innerHTML =
+          '<select style="padding:3px 6px;font-size:11px" onchange="adminSetUserContractor(\'' + uId + '\', this.value)">' +
+            ALL_CONTRACTOR_SCOPES.map(function(c) {
+              return '<option value="' + c + '" ' + (curContractor === c ? "selected" : "") + '>' + (c === "ALL" ? "ALL Contractors" : c + " Only") + '</option>';
+            }).join("") +
+          '</select>';
+      }
+      tr.insertBefore(td, tr.children[4] || null);
+    });
+  }
+};
+
+// Save contractor assignment when Admin registers a new user
+const _origAdminCreateUser = adminCreateUserAccount;
+adminCreateUserAccount = async function() {
+  const rawLogin = document.getElementById("set_u_email")?.value.trim().toLowerCase().replace(/\s+/g, "") || "";
+  const email = rawLogin.includes("@") ? rawLogin : (rawLogin + "@mfi-hsse.local");
+  const chosenContractor = document.getElementById("set_u_contractor")?.value || "ALL";
+
+  await _origAdminCreateUser();
+
+  // Look up newly created profile ID and save contractor mapping
+  if (sb && email) {
+    const res = await sb.from("profiles").select("id").eq("email", email).maybeSingle();
+    if (res && res.data && res.data.id) {
+      adminSetUserContractor(res.data.id, chosenContractor);
+    }
+  }
+};
+
+// 2. Enforce Contractor Lock Automatically Across ALL Modals & Forms
+function enforceContractorScopeOnModal() {
+  const assigned = getCurrentUserContractorScope();
+  if (!assigned || assigned === "ALL") return;
+
+  const modal = document.getElementById("entryModal");
+  if (!modal || !modal.classList.contains("open")) return;
+
+  // A. Lock any Vendor / Contractor <select> dropdowns (PTW, WSOR, BP, Modules 01-04, etc.)
+  ["wf_vendor", "w_vendor", "bp_vendor"].forEach(function(selId) {
+    const sel = document.getElementById(selId);
+    if (sel) {
+      Array.from(sel.options).forEach(function(opt) {
+        const valUp = opt.value.toUpperCase();
+        const isMatch = valUp === assigned || valUp.startsWith(assigned + " ");
+        opt.hidden = !isMatch;
+        opt.disabled = !isMatch;
+        if (isMatch) sel.value = opt.value;
+      });
+    }
+  });
+
+  // B. Filter Daily Manpower rows so the user ONLY sees & encodes their assigned contractor
+  const mpRows = modal.querySelectorAll("tr[data-vendor]");
+  if (mpRows.length > 0) {
+    mpRows.forEach(function(tr) {
+      const rowVendor = (tr.getAttribute("data-vendor") || "").toUpperCase();
+      if (rowVendor !== assigned) {
+        tr.style.display = "none";
+        // Clear other contractors' inputs so they aren't accidentally submitted
+        tr.querySelectorAll("input[type='number']").forEach(function(inp) { inp.value = "0"; });
+        const st = tr.querySelector("select");
+        if (st) { st.value = "Complied"; st.dataset.manual = "true"; }
+      }
+    });
+    if (typeof recalcDailyManhoursPreview === "function") recalcDailyManhoursPreview();
+  }
+}
+
+// Watch modal openings to apply contractor lock automatically
+if (_entryModalEl && typeof MutationObserver !== "undefined") {
+  new MutationObserver(function() {
+    if (_entryModalEl.classList.contains("open")) {
+      setTimeout(enforceContractorScopeOnModal, 30);
+    }
+  }).observe(_entryModalEl, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+}
+
+// 3. Also restrict Monday PTW widget rows on the main dashboard to the user's assigned contractor
+const _origRenderDualPtwScope = renderDualDepotPtwList;
+renderDualDepotPtwList = function() {
+  _origRenderDualPtwScope();
+  const assigned = getCurrentUserContractorScope();
+  if (!assigned || assigned === "ALL") return;
+
+  const bodyEl = document.getElementById("ptwVendorBody");
+  if (!bodyEl) return;
+  bodyEl.querySelectorAll("tr").forEach(function(tr) {
+    const firstCell = tr.querySelector("td");
+    const rowVendor = firstCell ? firstCell.textContent.trim().toUpperCase() : "";
+    if (rowVendor && rowVendor !== assigned) {
+      tr.style.display = "none";
+    }
+  });
+};
 
 </script>
 </body>
