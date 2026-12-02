@@ -6605,6 +6605,361 @@ if (typeof deleteMonthlyManpowerEntry === "function") {
 
 // Run immediately on load
 updateLiveManpowerButton();
+// ============================================================
+// 33. DAILY MANPOWER 2-TAB MODAL (DAILY INPUTS + SUMMARY & GOOGLE SHEET SYNC)
+// ============================================================
+let dailyManpowerHistory = JSON.parse(localStorage.getItem("mfi_daily_manpower_history_v1") || "[]");
+function saveDailyMpHistoryLocal() {
+  localStorage.setItem("mfi_daily_manpower_history_v1", JSON.stringify(dailyManpowerHistory));
+}
+
+openDailyManpowerModal = function(tab, prefillDate, prefillLoc) {
+  const mode = tab || "inputs";
+  const todayStr = prefillDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+  const chosenLoc = prefillLoc || "Depot 1 & 2";
+  const modalBox = document.querySelector("#entryModal .modal-box");
+  if (modalBox) modalBox.style.maxWidth = "1080px";
+
+  currentModalContext = {
+    type: "DAILY_MANPOWER",
+    code: "MFI-DVO-HSSE-06-001",
+    modCode: "06",
+    name: "Daily Manpower & Safe Man-Hours"
+  };
+
+  document.getElementById("modalTitle").textContent = "👷 Daily Manpower & Safe Man-Hours (8h + Day OT + Night OT + ADJ)";
+  document.getElementById("saveEntryBtn").style.display = "none";
+
+  const tabHeaderHtml =
+    '<div style="display:flex;gap:8px;margin-bottom:8px;background:#020617;padding:4px;border-radius:6px">' +
+      '<button type="button" class="btn ' + (mode === "inputs" ? "btn-sky" : "btn-dark") + '" style="flex:1;font-size:12px" onclick="openDailyManpowerModal(\'inputs\', document.getElementById(\'mp_date\')?.value || \'' + todayStr + '\', document.getElementById(\'mp_loc\')?.value || \'' + chosenLoc + '\')">1. ✏️ Daily Inputs</button>' +
+      '<button type="button" class="btn ' + (mode === "summary" ? "btn-green" : "btn-dark") + '" style="flex:1;font-size:12px" onclick="openDailyManpowerModal(\'summary\')">2. 📋 Daily Summary &amp; Safe Man-Hours Tracker (' + dailyManpowerHistory.length + ')</button>' +
+    '</div>';
+
+  if (mode === "inputs") {
+    // Check if an entry already exists for this Date + Depot so editing pre-populates all fields
+    const existingRecord = dailyManpowerHistory.find(function(r) {
+      return r.shiftDate === todayStr && r.depot === chosenLoc;
+    });
+
+    const rowsHtml = SUBJECT_VENDORS.map(function(v) {
+      const savedRow = existingRecord && existingRecord.rows ? existingRecord.rows.find(function(x) { return x.contractor === v; }) : null;
+      const dayVal   = savedRow ? savedRow.dayPax : 0;
+      const nightVal = savedRow ? savedRow.nightPax : 0;
+      const dotPax   = savedRow ? savedRow.dayOtPax : 0;
+      const dotHrs   = savedRow ? savedRow.dayOtHrs : 0;
+      const notPax   = savedRow ? savedRow.nightOtPax : 0;
+      const notHrs   = savedRow ? savedRow.nightOtHrs : 0;
+      const adjVal   = savedRow ? savedRow.adjHrs : 0;
+      const initStatus = savedRow ? savedRow.status : "Pending";
+      const statusBg = initStatus === "Complied" ? "#059669" : "#dc2626";
+
+      return '<tr data-vendor="' + v + '">' +
+        '<td style="font-weight:700;color:#fff;white-space:nowrap">' + v + '</td>' +
+        '<td>' +
+          '<select id="mp_st_' + v + '" data-manual="' + (savedRow ? "true" : "false") + '" onchange="this.dataset.manual=\'true\'; this.style.background=(this.value===\'Complied\'?\'#059669\':\'#dc2626\'); recalcDailyManhoursPreview();" ' +
+            'style="background:' + statusBg + ';color:#fff;font-weight:700;font-size:11px;border:none;border-radius:999px;padding:4px 10px;width:105px;text-align:center;cursor:pointer">' +
+            '<option value="Pending" ' + (initStatus === "Pending" ? "selected" : "") + '>Pending</option>' +
+            '<option value="Complied" ' + (initStatus === "Complied" ? "selected" : "") + '>Complied</option>' +
+          '</select>' +
+        '</td>' +
+        '<td><input type="number" min="0" id="mp_day_' + v + '" value="' + dayVal + '" style="text-align:center;width:68px" oninput="recalcDailyManhoursPreview()" /></td>' +
+        '<td><input type="number" min="0" id="mp_night_' + v + '" value="' + nightVal + '" style="text-align:center;width:68px" oninput="recalcDailyManhoursPreview()" /></td>' +
+        '<td style="background:rgba(56,189,248,0.06)"><input type="number" min="0" id="mp_dot_pax_' + v + '" value="' + dotPax + '" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+        '<td style="background:rgba(56,189,248,0.06)"><input type="number" min="0" step="0.5" id="mp_dot_hrs_' + v + '" value="' + dotHrs + '" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+        '<td style="background:rgba(167,139,250,0.06)"><input type="number" min="0" id="mp_not_pax_' + v + '" value="' + notPax + '" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+        '<td style="background:rgba(167,139,250,0.06)"><input type="number" min="0" step="0.5" id="mp_not_hrs_' + v + '" value="' + notHrs + '" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+        '<td><input type="number" step="0.5" id="mp_adj_' + v + '" value="' + adjVal + '" style="text-align:center;width:68px" oninput="recalcDailyManhoursPreview()" /></td>' +
+        '<td style="font-family:monospace;font-weight:700;color:#38bdf8;text-align:right;white-space:nowrap" id="mp_hrs_' + v + '">0 hrs</td>' +
+      '</tr>';
+    }).join("");
+
+    document.getElementById("modalBody").innerHTML =
+      tabHeaderHtml +
+      '<div class="grid-2">' +
+        '<div class="field"><label>Shift Date</label><input id="mp_date" type="date" value="' + todayStr + '" onchange="openDailyManpowerModal(\'inputs\', this.value, document.getElementById(\'mp_loc\').value)" /></div>' +
+        '<div class="field"><label>Depot Location</label><select id="mp_loc" onchange="openDailyManpowerModal(\'inputs\', document.getElementById(\'mp_date\').value, this.value)">' +
+          '<option ' + (chosenLoc === "Depot 1 & 2" ? "selected" : "") + '>Depot 1 &amp; 2</option>' +
+          '<option ' + (chosenLoc === "Depot 1" ? "selected" : "") + '>Depot 1</option>' +
+          '<option ' + (chosenLoc === "Depot 2" ? "selected" : "") + '>Depot 2</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div id="mpMissingWarn" style="font-size:11px;padding:6px 10px;border-radius:6px;background:rgba(245,158,11,0.18);border:1px solid #f59e0b;color:#fcd34d"></div>' +
+      '<div style="overflow-x:auto">' +
+        '<table style="min-width:880px">' +
+          '<thead>' +
+            '<tr>' +
+              '<th rowspan="2">CONTRACTOR</th>' +
+              '<th rowspan="2">STATUS</th>' +
+              '<th rowspan="2" style="text-align:center">DAY SHIFT<br><span style="font-size:9px;color:#64748b">(Pax)</span></th>' +
+              '<th rowspan="2" style="text-align:center">NIGHT SHIFT<br><span style="font-size:9px;color:#64748b">(Pax)</span></th>' +
+              '<th colspan="2" style="text-align:center;background:rgba(56,189,248,0.1);color:#7dd3fc">DAY OT</th>' +
+              '<th colspan="2" style="text-align:center;background:rgba(167,139,250,0.1);color:#c4b5fd">NIGHT OT</th>' +
+              '<th rowspan="2" style="text-align:center">ADJ<br><span style="font-size:9px;color:#64748b">(Hrs)</span></th>' +
+              '<th rowspan="2" style="text-align:right">TOTAL HRS</th>' +
+            '</tr>' +
+            '<tr>' +
+              '<th style="text-align:center;background:rgba(56,189,248,0.06);font-size:9px">No. of Workers</th>' +
+              '<th style="text-align:center;background:rgba(56,189,248,0.06);font-size:9px">Hrs</th>' +
+              '<th style="text-align:center;background:rgba(167,139,250,0.06);font-size:9px">No. of Workers</th>' +
+              '<th style="text-align:center;background:rgba(167,139,250,0.06);font-size:9px">Hrs</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody>' + rowsHtml + '</tbody>' +
+        '</table>' +
+      '</div>' +
+      '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#020617;padding:10px 12px;border:1px solid #1e293b;border-radius:6px">' +
+        '<span style="color:#cbd5e1;font-size:11px">Day Pax: <strong id="mpTotalDay" style="color:#fff">0</strong> | Night Pax: <strong id="mpTotalNight" style="color:#fff">0</strong> | Day OT: <strong id="mpTotalDot" style="color:#7dd3fc">0</strong>h | Night OT: <strong id="mpTotalNot" style="color:#c4b5fd">0</strong>h | ADJ: <strong id="mpTotalAdj" style="color:#fcd34d">0</strong>h</span>' +
+        '<div style="display:flex;align-items:center;gap:12px">' +
+          '<span style="color:#34d399;font-size:12px">Total Added: <strong id="mpTotalHrs" style="font-size:15px">0</strong> hrs</span>' +
+          '<button type="button" class="btn btn-green" onclick="saveDailyManpowerLog()">Save &amp; Accumulate</button>' +
+        '</div>' +
+      '</div>';
+
+    recalcDailyManhoursPreview();
+  } else {
+    // 2. DAILY SUMMARY & SAFE MAN-HOURS TRACKER TAB
+    let cumDayPax = 0, cumNightPax = 0, cumDot = 0, cumNot = 0, cumAdj = 0, cumSafeHours = 0;
+    const sorted = dailyManpowerHistory.slice().sort(function(a, b) {
+      return (b.shiftDate || "").localeCompare(a.shiftDate || "");
+    });
+
+    const summaryRows = sorted.map(function(rec) {
+      cumDayPax    += Number(rec.totalDayPax) || 0;
+      cumNightPax  += Number(rec.totalNightPax) || 0;
+      cumDot       += Number(rec.totalDotHrs) || 0;
+      cumNot       += Number(rec.totalNotHrs) || 0;
+      cumAdj       += Number(rec.totalAdjHrs) || 0;
+      cumSafeHours += Number(rec.totalHours) || 0;
+
+      const contractorBreakdown = (rec.rows || []).filter(function(r) { return r.totalHrs > 0 || r.dayPax > 0 || r.nightPax > 0; })
+        .map(function(r) { return r.contractor + ": " + r.totalHrs + "h"; }).join(", ") || "All 0h";
+
+      return '<tr>' +
+        '<td style="font-weight:700;color:#fff;white-space:nowrap">' + rec.shiftDate + '</td>' +
+        '<td style="white-space:nowrap">' + rec.depot + '</td>' +
+        '<td style="text-align:center">' + rec.totalDayPax + '</td>' +
+        '<td style="text-align:center">' + rec.totalNightPax + '</td>' +
+        '<td style="text-align:center;color:#7dd3fc">' + rec.totalDotHrs + 'h</td>' +
+        '<td style="text-align:center;color:#c4b5fd">' + rec.totalNotHrs + 'h</td>' +
+        '<td style="text-align:center;color:#fcd34d">' + rec.totalAdjHrs + 'h</td>' +
+        '<td style="font-size:10px;color:#94a3b8">' + contractorBreakdown + '</td>' +
+        '<td style="text-align:right;font-weight:800;color:#34d399;font-family:monospace;white-space:nowrap">' + Number(rec.totalHours).toLocaleString() + ' hrs</td>' +
+        '<td style="text-align:right;white-space:nowrap">' +
+          '<button type="button" class="btn btn-sky" style="padding:3px 7px;font-size:10px" onclick="openDailyManpowerModal(\'inputs\', \'' + rec.shiftDate + '\', \'' + rec.depot + '\')">✏️ Edit</button> ' +
+          '<button type="button" class="btn btn-red" style="padding:3px 7px;font-size:10px" onclick="deleteDailyManpowerRecord(\'' + rec.shiftDate + '\', \'' + rec.depot + '\')">🗑️ Delete</button>' +
+        '</td>' +
+      '</tr>';
+    }).join("");
+
+    document.getElementById("modalBody").innerHTML =
+      tabHeaderHtml +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">' +
+        '<span style="font-size:11px;color:#94a3b8">Synchronized with Google Sheet tab <strong>DAILY_MANPOWER_LOG</strong> &amp; Executive Safe Man-Hours KPI.</span>' +
+        '<div style="display:flex;gap:6px">' +
+          '<a href="' + MASTER_GSHEET_URL + '" target="_blank" class="btn btn-dark" style="font-size:11px;text-decoration:none;border-color:#10b981;color:#6ee7b7">📊 Open Google Sheet</a>' +
+          '<button type="button" class="btn btn-green" style="font-size:11px" onclick="exportDailyManpowerCsv()">📥 Export Summary CSV</button>' +
+        '</div>' +
+      '</div>' +
+      '<div style="overflow-x:auto;border:1px solid #1e293b;border-radius:6px;max-height:360px">' +
+        '<table style="min-width:920px">' +
+          '<thead><tr>' +
+            '<th>Shift Date</th><th>Depot</th><th style="text-align:center">Day Pax</th><th style="text-align:center">Night Pax</th><th style="text-align:center">Day OT</th><th style="text-align:center">Night OT</th><th style="text-align:center">ADJ</th><th>Contractor Safe Man-Hours</th><th style="text-align:right">Total Safe Man-Hours</th><th style="text-align:right">Actions</th>' +
+          '</tr></thead>' +
+          '<tbody>' +
+            (summaryRows || '<tr><td colspan="10" style="text-align:center;color:#64748b;padding:18px">No daily manpower shifts encoded yet. Switch to <strong>1. Daily Inputs</strong> to record a shift.</td></tr>') +
+          '</tbody>' +
+          (summaryRows ? '<tfoot><tr style="background:#0f172a;border-top:2px solid #334155"><td colspan="2" style="font-weight:800;color:#fff">ACCUMULATED TOTAL</td><td style="text-align:center;font-weight:700;color:#fff">' + cumDayPax + '</td><td style="text-align:center;font-weight:700;color:#fff">' + cumNightPax + '</td><td style="text-align:center;font-weight:700;color:#7dd3fc">' + cumDot + 'h</td><td style="text-align:center;font-weight:700;color:#c4b5fd">' + cumNot + 'h</td><td style="text-align:center;font-weight:700;color:#fcd34d">' + cumAdj + 'h</td><td></td><td style="text-align:right;font-weight:800;color:#34d399;font-family:monospace">' + cumSafeHours.toLocaleString() + ' hrs</td><td></td></tr></tfoot>' : '') +
+        '</table>' +
+      '</div>';
+  }
+
+  document.getElementById("entryModal").classList.add("open");
+};
+
+// Save Daily Manpower Shift + Sync Per-Contractor Rows to Google Sheet ("DAILY_MANPOWER_LOG")
+saveDailyManpowerLog = async function() {
+  const shiftDate = document.getElementById("mp_date").value;
+  const loc = document.getElementById("mp_loc").value;
+  let totalDayPax = 0, totalNightPax = 0, totalDotHrs = 0, totalNotHrs = 0, totalAdjHrs = 0, dailyHours = 0;
+  const breakdown = [];
+  const pendingList = [];
+  const perContractorRows = [];
+
+  SUBJECT_VENDORS.forEach(function(v) {
+    const dayPax     = Number(document.getElementById("mp_day_" + v)?.value) || 0;
+    const nightPax   = Number(document.getElementById("mp_night_" + v)?.value) || 0;
+    const dotPax     = Number(document.getElementById("mp_dot_pax_" + v)?.value) || 0;
+    const dotHrs     = Number(document.getElementById("mp_dot_hrs_" + v)?.value) || 0;
+    const notPax     = Number(document.getElementById("mp_not_pax_" + v)?.value) || 0;
+    const notHrs     = Number(document.getElementById("mp_not_hrs_" + v)?.value) || 0;
+    const adjHrs     = Number(document.getElementById("mp_adj_" + v)?.value) || 0;
+    const stVal      = document.getElementById("mp_st_" + v)?.value || "Pending";
+
+    const rowDot = dotPax * dotHrs;
+    const rowNot = notPax * notHrs;
+    const rowTotal = (dayPax * 8) + (nightPax * 8) + rowDot + rowNot + adjHrs;
+
+    totalDayPax   += dayPax;
+    totalNightPax += nightPax;
+    totalDotHrs   += rowDot;
+    totalNotHrs   += rowNot;
+    totalAdjHrs   += adjHrs;
+    dailyHours    += rowTotal;
+
+    if (stVal !== "Complied") pendingList.push(v);
+
+    perContractorRows.push({
+      shiftDate: shiftDate,
+      depot: loc,
+      contractor: v,
+      status: stVal,
+      dayPax: dayPax,
+      nightPax: nightPax,
+      dayOtPax: dotPax,
+      dayOtHrs: dotHrs,
+      nightOtPax: notPax,
+      nightOtHrs: notHrs,
+      adjHrs: adjHrs,
+      totalHrs: rowTotal
+    });
+
+    breakdown.push(v + ": " + (dayPax + nightPax) + " (Day:" + dayPax + ", Night:" + nightPax + ", DayOT:" + dotPax + "x" + dotHrs + "h, NightOT:" + notPax + "x" + notHrs + "h, ADJ:" + adjHrs + "h = " + rowTotal + "h [" + stVal + "])");
+  });
+
+  if (pendingList.length > 0 && !confirm("Pending contractors: " + pendingList.join(", ") + ".\n\nSave shift manpower log anyway?")) return;
+
+  const totalPax = totalDayPax + totalNightPax;
+  const seriesKey = "MFI-DVO-HSSE-06-001-DAILY-" + shiftDate + "-" + loc.replace(/[^A-Za-z0-9]/g, "");
+  const isEdit = dailyManpowerHistory.some(function(r) { return r.shiftDate === shiftDate && r.depot === loc; });
+
+  // Update local Daily Manpower Summary history (overwrites same Date + Depot cleanly)
+  dailyManpowerHistory = dailyManpowerHistory.filter(function(r) { return !(r.shiftDate === shiftDate && r.depot === loc); });
+  dailyManpowerHistory.unshift({
+    seriesNo: seriesKey,
+    shiftDate: shiftDate,
+    depot: loc,
+    totalDayPax: totalDayPax,
+    totalNightPax: totalNightPax,
+    totalPax: totalPax,
+    totalDotHrs: totalDotHrs,
+    totalNotHrs: totalNotHrs,
+    totalAdjHrs: totalAdjHrs,
+    totalHours: dailyHours,
+    rows: perContractorRows
+  });
+  saveDailyMpHistoryLocal();
+
+  const summaryText = "DATE=" + shiftDate + " | DEPOT=" + loc + " | PAX=" + totalPax + " | DAY_PAX=" + totalDayPax + " | NIGHT_PAX=" + totalNightPax + " | DAY_OT=" + totalDotHrs + " | NIGHT_OT=" + totalNotHrs + " | ADJ=" + totalAdjHrs + " | HOURS=" + dailyHours + " | " + breakdown.join(" | ");
+  const reportTitle = "Daily Manpower (" + shiftDate + " • " + loc + ") — " + dailyHours.toLocaleString() + " hrs";
+
+  if (sb && currentUser) {
+    // Delete any existing entry for the exact same Shift Date + Depot before inserting updated shift
+    await sb.from("hsse_logs").delete().ilike("remarks", "%DATE=" + shiftDate + " | DEPOT=" + loc + "%");
+    const res = await sb.from("hsse_logs").insert([{
+      control_no: "MFI-DVO-HSSE-06-001",
+      module_code: "06",
+      report_name: reportTitle,
+      depot_location: loc,
+      status: pendingList.length === 0 ? "Complied" : "Due Soon",
+      remarks: summaryText,
+      submitted_by: currentUser.id
+    }]);
+    if (res.error) return alert("Save error: " + res.error.message);
+  }
+
+  const auditObj = typeof recordPortalActivity === "function"
+    ? recordPortalActivity(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "Daily Manpower (06)", seriesKey, reportTitle)
+    : null;
+
+  // Sync both ALL_PORTAL_ENTRIES and dedicated DAILY_MANPOWER_LOG sheet tab
+  fetch(MASTER_GSCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY",
+      seriesNo: seriesKey,
+      timestamp: new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }),
+      moduleCode: "06",
+      moduleName: "Contractor Compliance",
+      workbookCode: "MFI-DVO-HSSE-CON-01",
+      docTitle: reportTitle,
+      details: summaryText,
+      location: loc,
+      status: pendingList.length === 0 ? "Complied" : "Due Soon",
+      remarks: summaryText,
+      submittedBy: currentUser && currentUser.email ? currentUser.email : "HSSE Officer",
+      fileUrl: MASTER_GSHEET_URL,
+      dailyManpowerRows: perContractorRows,
+      audit: auditObj
+    })
+  }).catch(function() {});
+
+  await syncLogsFromSupabase();
+  await syncLiveChartData();
+  if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+  renderTable();
+  openDailyManpowerModal("summary");
+};
+
+// Delete Daily Manpower Record (Deletes from Local, Supabase, Google Sheets DAILY_MANPOWER_LOG & Audit_Logs)
+async function deleteDailyManpowerRecord(shiftDate, loc) {
+  if (typeof currentUserCanEditEntries === "function" && !currentUserCanEditEntries()) {
+    return alert("Access Denied: Only the HSSE Officer or authorized editors can delete daily manpower entries.");
+  }
+  if (!confirm("🗑️ Delete Daily Manpower entry for " + shiftDate + " (" + loc + ")?\n\nThis will remove it from Safe Man-Hours KPI, Portal Logs, and Google Sheet 'DAILY_MANPOWER_LOG'.")) return;
+
+  dailyManpowerHistory = dailyManpowerHistory.filter(function(r) { return !(r.shiftDate === shiftDate && r.depot === loc); });
+  saveDailyMpHistoryLocal();
+
+  if (sb) {
+    await sb.from("hsse_logs").delete().ilike("remarks", "%DATE=" + shiftDate + " | DEPOT=" + loc + "%");
+  }
+
+  const seriesKey = "MFI-DVO-HSSE-06-001-DAILY-" + shiftDate + "-" + loc.replace(/[^A-Za-z0-9]/g, "");
+  const auditObj = typeof recordPortalActivity === "function"
+    ? recordPortalActivity("DELETE_ENTRY", "Daily Manpower (06)", seriesKey, "Deleted Daily Manpower (" + shiftDate + " • " + loc + ")")
+    : null;
+
+  fetch(MASTER_GSCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "DELETE_ENTRY",
+      seriesNo: seriesKey,
+      workbookCode: "MFI-DVO-HSSE-CON-01",
+      docTitle: "Daily Manpower (" + shiftDate + " • " + loc + ")",
+      submittedBy: currentUser && currentUser.email ? currentUser.email : "HSSE Officer",
+      audit: auditObj
+    })
+  }).catch(function() {});
+
+  await syncLogsFromSupabase();
+  await syncLiveChartData();
+  if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+  renderTable();
+  openDailyManpowerModal("summary");
+  alert("🗑️ Deleted Daily Manpower (" + shiftDate + " • " + loc + ") across Portal & Google Sheet!");
+}
+
+function exportDailyManpowerCsv() {
+  if (!dailyManpowerHistory.length) return alert("No daily manpower records to export yet.");
+  const headers = ["Series Control No.", "Shift Date", "Depot", "Contractor", "Status", "Day Shift (Pax)", "Night Shift (Pax)", "Day OT Workers", "Day OT Hrs", "Night OT Workers", "Night OT Hrs", "ADJ (Hrs)", "Total Man-Hours"];
+  const lines = [headers.join(",")];
+  dailyManpowerHistory.forEach(function(rec) {
+    (rec.rows || []).forEach(function(r) {
+      lines.push([rec.seriesNo, rec.shiftDate, rec.depot, r.contractor, r.status, r.dayPax, r.nightPax, r.dayOtPax, r.dayOtHrs, r.nightOtPax, r.nightOtHrs, r.adjHrs, r.totalHrs]
+        .map(function(v) { return '"' + String(v ?? "").replace(/"/g, '""') + '"'; }).join(","));
+    });
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "MFI-DVO-HSSE-Daily-Manpower-Safe-ManHours-" + new Date().toISOString().slice(0, 10) + ".csv";
+  a.click();
+}
 
 </script>
 </body>
