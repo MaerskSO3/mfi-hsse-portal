@@ -7590,13 +7590,11 @@ function applyDynamicContractorWatchlist(rawListOrString) {
     list = Array.isArray(portalSettings.vendors) ? portalSettings.vendors : String(portalSettings.vendors).split(",");
   }
 
-  // Clean, uppercase, deduplicate, and ensure MRAY is included if present in Monthly Manpower
   const cleaned = [];
   list.forEach(function(item) {
     const v = String(item || "").trim().toUpperCase();
     if (v && !cleaned.includes(v)) cleaned.push(v);
   });
-
   if (cleaned.length === 0) return;
 
   // 1. Update SUBJECT_VENDORS (Daily Manpower modal & all contractor forms)
@@ -7626,7 +7624,6 @@ function applyDynamicContractorWatchlist(rawListOrString) {
     cleaned.forEach(function(v) {
       if (hsseMetrics.manpower[v] === undefined) hsseMetrics.manpower[v] = 0;
     });
-
     if (Array.isArray(hsseMetrics.ptwVendors)) {
       cleaned.forEach(function(v) {
         if (v !== "MAERSK" && !hsseMetrics.ptwVendors.some(function(p) { return p.name === v; })) {
@@ -7651,42 +7648,65 @@ function applyDynamicContractorWatchlist(rawListOrString) {
   if (typeof renderExecDashboard === "function") renderExecDashboard();
 }
 
-// Hook into "Save Series & KPI Rules" in Settings Tab 3
-if (typeof saveSeriesKpiRules === "function") {
-  const _origSaveSeriesKpiRules = saveSeriesKpiRules;
-  saveSeriesKpiRules = async function() {
-    const rawVendors = document.getElementById("set_vendors")?.value || "";
-    await _origSaveSeriesKpiRules();
+// Intercept the "Save Series & KPI Rules" button directly whenever Settings Tab 3 is open
+const _origSettingsForWatchlist = openSettingsModal;
+openSettingsModal = async function(tab) {
+  await _origSettingsForWatchlist(tab);
+  const modalBody = document.getElementById("modalBody");
+  if (!modalBody) return;
 
-    applyDynamicContractorWatchlist(rawVendors);
+  const saveRulesBtn = Array.from(modalBody.querySelectorAll("button")).find(function(b) {
+    return /Save Series\s*&\s*KPI Rules/i.test(b.textContent);
+  });
 
-    // Sync updated contractor list across all users & Google Sheets
-    if (typeof broadcastCentralizedState === "function") {
-      await broadcastCentralizedState("CONTRACTOR_WATCHLIST_UPDATE");
-    }
+  if (saveRulesBtn && !saveRulesBtn.dataset.watchlistHooked) {
+    saveRulesBtn.dataset.watchlistHooked = "true";
+    const origClick = saveRulesBtn.onclick;
+    saveRulesBtn.onclick = async function(e) {
+      // Find the Subject Contractors Watchlist input box inside Settings Tab 3
+      const vendorInput = document.getElementById("set_vendors") ||
+        Array.from(modalBody.querySelectorAll("input[type='text']")).find(function(inp) {
+          return /PBCS/i.test(inp.value);
+        });
+      const rawVendors = vendorInput ? vendorInput.value : "";
 
-    const auditObj = typeof recordPortalActivity === "function"
-      ? recordPortalActivity("UPDATE_ENTRY", "System Settings (Contractors)", "WATCHLIST", "Updated Subject Contractors Watchlist: " + SUBJECT_VENDORS.join(", "))
-      : null;
+      if (typeof origClick === "function") await origClick.call(this, e);
 
-    fetch(MASTER_GSCRIPT_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "LOG_ACTIVITY",
-        activityType: "UPDATE_CONTRACTORS",
-        seriesNo: "WATCHLIST",
-        moduleName: "System Settings",
-        summary: "Updated Subject Contractors Watchlist across system: " + SUBJECT_VENDORS.join(", "),
-        submittedBy: currentUser && currentUser.email ? currentUser.email : "HSSE Officer",
-        audit: auditObj
-      })
-    }).catch(function() {});
-  };
-}
+      if (rawVendors) {
+        portalSettings.vendors = rawVendors;
+        localStorage.setItem("mfi_portal_settings", JSON.stringify(portalSettings));
+        applyDynamicContractorWatchlist(rawVendors);
 
-// Also ensure centralized state syncs & applies the contractor watchlist across all users
+        if (typeof broadcastCentralizedState === "function") {
+          await broadcastCentralizedState("CONTRACTOR_WATCHLIST_UPDATE");
+        }
+
+        const auditObj = typeof recordPortalActivity === "function"
+          ? recordPortalActivity("UPDATE_ENTRY", "System Settings (Contractors)", "WATCHLIST", "Updated Subject Contractors Watchlist: " + SUBJECT_VENDORS.join(", "))
+          : null;
+
+        fetch(MASTER_GSCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "LOG_ACTIVITY",
+            activityType: "UPDATE_CONTRACTORS",
+            seriesNo: "WATCHLIST",
+            moduleName: "System Settings",
+            summary: "Updated Subject Contractors Watchlist across system: " + SUBJECT_VENDORS.join(", "),
+            submittedBy: currentUser && currentUser.email ? currentUser.email : "HSSE Officer",
+            audit: auditObj
+          })
+        }).catch(function() {});
+
+        alert("✅ Contractor list synchronized across ALL modules, users & Google Sheets:\n\n" + SUBJECT_VENDORS.join(", "));
+      }
+    };
+  }
+};
+
+// Sync contractor watchlist across all users via portal_state
 const _origHydrateForContractors = typeof hydrateCentralizedState === "function" ? hydrateCentralizedState : null;
 hydrateCentralizedState = async function() {
   if (_origHydrateForContractors) await _origHydrateForContractors();
@@ -7729,7 +7749,7 @@ recalcDailyManhoursPreview = function() {
   }
 };
 
-// Apply saved watchlist on load (including MRAY if already in your Monthly Manpower)
+// Apply saved watchlist on load
 applyDynamicContractorWatchlist();
 
 </script>
