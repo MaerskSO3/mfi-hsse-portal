@@ -7090,6 +7090,177 @@ document.addEventListener("visibilitychange", function() {
 
 // Run initial full sync right after login/startup
 setTimeout(runFullCrossUserSync, 1500);
+// ============================================================
+// 35. DIRECT GOOGLE SHEET -> ALL USERS DASHBOARD SYNC (FIXES CROSS-USER VISIBILITY)
+// ============================================================
+async function pullLiveEntriesFromGoogleSheet() {
+  if (typeof MASTER_GSCRIPT_URL === "undefined" || !MASTER_GSCRIPT_URL) return;
+
+  try {
+    const res = await fetch(MASTER_GSCRIPT_URL + "?t=" + Date.now());
+    const json = await res.json();
+    if (!json || !json.ok || !json.sheets) return;
+
+    const masterRows = Array.isArray(json.sheets["ALL_PORTAL_ENTRIES"]) ? json.sheets["ALL_PORTAL_ENTRIES"] : [];
+    const dailyRows  = Array.isArray(json.sheets["DAILY_MANPOWER_LOG"]) ? json.sheets["DAILY_MANPOWER_LOG"] : [];
+    const auditRows  = Array.isArray(json.sheets["Audit_Logs"]) ? json.sheets["Audit_Logs"] : [];
+
+    // 1. Sync Audit_Logs into local cache so HSSE Officer sees ALL user transactions immediately
+    if (auditRows.length > 0) {
+      const mappedLogs = auditRows.slice().reverse().map(function(r) {
+        return {
+          logId: r["Log ID"] || "",
+          timestamp: r["Timestamp (PHT)"] || "",
+          userName: r["User Name"] || "",
+          userRole: r["User Role"] || "",
+          action: r["Action"] || "",
+          moduleName: r["Module / Workbook"] || "",
+          seriesNo: r["System Series Control No."] || "",
+          summary: r["Transaction Details"] || ""
+        };
+      });
+      localStorage.setItem("mfi_hsse_audit_logs_v1", JSON.stringify(mappedLogs));
+    }
+
+    // 2. Rebuild Daily Manpower History directly from Google Sheet "DAILY_MANPOWER_LOG"
+    if (dailyRows.length > 0 && typeof dailyManpowerHistory !== "undefined") {
+      const groupedDaily = {};
+      dailyRows.forEach(function(r) {
+        const sNo   = String(r["System Series Control No."] || "").trim();
+        const sDate = String(r["Shift Date"] || "").slice(0, 10);
+        const depot = String(r["Depot Location"] || "Depot 1 & 2").trim();
+        if (!sDate || sDate < "2026-12-01") return;
+
+        const key = sDate + "__" + depot;
+        if (!groupedDaily[key]) {
+          groupedDaily[key] = {
+            seriesNo: sNo || ("MFI-DVO-HSSE-06-001-DAILY-" + sDate + "-" + depot.replace(/[^A-Za-z0-9]/g, "")),
+            shiftDate: sDate,
+            depot: depot,
+            totalDayPax: 0,
+            totalNightPax: 0,
+            totalPax: 0,
+            totalDotHrs: 0,
+            totalNotHrs: 0,
+            totalAdjHrs: 0,
+            totalHours: 0,
+            rows: []
+          };
+        }
+        const dPax = Number(r["Day Shift (Pax)"]) || 0;
+        const nPax = Number(r["Night Shift (Pax)"]) || 0;
+        const dotW = Number(r["Day OT Workers"]) || 0;
+        const dotH = Number(r["Day OT Hrs"]) || 0;
+        const notW = Number(r["Night OT Workers"]) || 0;
+        const notH = Number(r["Night OT Hrs"]) || 0;
+        const adjH = Number(r["ADJ (Hrs)"]) || 0;
+        const totH = Number(r["Total Man-Hours"]) || 0;
+
+        groupedDaily[key].totalDayPax   += dPax;
+        groupedDaily[key].totalNightPax += nPax;
+        groupedDaily[key].totalPax      += (dPax + nPax);
+        groupedDaily[key].totalDotHrs   += (dotW * dotH);
+        groupedDaily[key].totalNotHrs   += (notW * notH);
+        groupedDaily[key].totalAdjHrs   += adjH;
+        groupedDaily[key].totalHours    += totH;
+        groupedDaily[key].rows.push({
+          shiftDate: sDate,
+          depot: depot,
+          contractor: r["Contractor"] || "",
+          status: r["Status"] || "Pending",
+          dayPax: dPax,
+          nightPax: nPax,
+          dayOtPax: dotW,
+          dayOtHrs: dotH,
+          nightOtPax: notW,
+          nightOtHrs: notH,
+          adjHrs: adjH,
+          totalHrs: totH
+        });
+      });
+
+      const mergedDaily = Object.values(groupedDaily);
+      if (mergedDaily.length > 0) {
+        dailyManpowerHistory = mergedDaily;
+        if (typeof saveDailyMpHistoryLocal === "function") saveDailyMpHistoryLocal();
+
+        // Update executive safeManHours KPI from live Google Sheet total
+        if (typeof hsseMetrics !== "undefined") {
+          const sheetSafeHours = mergedDaily.reduce(function(acc, item) { return acc + (Number(item.totalHours) || 0); }, 0);
+          const base = (typeof portalSettings !== "undefined" && Number(portalSettings.manHoursBaseline)) || 0;
+          hsseMetrics.safeManHours = base + sheetSafeHours;
+        }
+      }
+    }
+
+    // 3. Sync ALL_PORTAL_ENTRIES into Registers, Monday PTW & Wireframe Store across all users
+    if (masterRows.length > 0) {
+      masterRows.forEach(function(entry) {
+        const wbRaw = String(entry["Workbook Code"] || "").trim();
+        const wbCode = (typeof LEGACY_TO_MASTER_MAP !== "undefined" && LEGACY_TO_MASTER_MAP[wbRaw]) ? LEGACY_TO_MASTER_MAP[wbRaw] : wbRaw;
+        const subTab = String(entry["Sub-Tab"] || "General").trim();
+        const status = String(entry["Status"] || "Complied").trim();
+        const driveLink = String(entry["Google Drive File Link"] || "").trim();
+        const seriesNo = String(entry["System Series Control No."] || "").trim();
+        const docTitle = String(entry["Document / Requirement Title"] || "").trim();
+        const details = String(entry["Encoded Details"] || "").trim();
+        const depot = String(entry["Depot Location"] || "Depot 1 & 2").trim();
+        const submitter = String(entry["Submitted By"] || "").trim();
+
+        // Mark matching register as Complied / active
+        if (Array.isArray(registers)) {
+          const reg = registers.find(function(r) { return r.code === wbCode || r.code === wbRaw; });
+          if (reg) {
+            reg.status = status.toLowerCase().includes("complied") ? "Complied" : status;
+            if (driveLink) reg.fileUrl = driveLink;
+          }
+        }
+
+        // Merge into wfEntriesStore if not already present so every user sees the transaction
+        if (typeof wfEntriesStore !== "undefined" && wbCode && seriesNo) {
+          const storeKey = wbCode + "__" + subTab;
+          wfEntriesStore[storeKey] = wfEntriesStore[storeKey] || [];
+          const exists = wfEntriesStore[storeKey].some(function(x) { return x.seriesNo === seriesNo; });
+          if (!exists) {
+            wfEntriesStore[storeKey].push({
+              seriesNo: seriesNo,
+              docName: docTitle,
+              details: details,
+              depotLoc: depot,
+              status: status,
+              submittedBy: submitter,
+              fileUrl: driveLink,
+              timestamp: entry["Timestamp"] || ""
+            });
+          }
+        }
+      });
+
+      if (typeof wfEntriesStore !== "undefined") {
+        localStorage.setItem("mfi_wf_entries_v1", JSON.stringify(wfEntriesStore));
+      }
+    }
+
+    // 4. Refresh UI across all dashboard widgets
+    if (typeof syncMondayPtwFromCompliedRecords === "function") syncMondayPtwFromCompliedRecords();
+    if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof renderTable === "function") renderTable();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+  } catch (err) {
+    console.warn("Google Sheet pull-sync check:", err);
+  }
+}
+
+// Hook Google Sheet pull-sync into runFullCrossUserSync & run immediately
+const _origCrossSyncForGsheet = typeof runFullCrossUserSync === "function" ? runFullCrossUserSync : null;
+runFullCrossUserSync = async function() {
+  if (_origCrossSyncForGsheet) await _origCrossSyncForGsheet();
+  await pullLiveEntriesFromGoogleSheet();
+};
+
+setTimeout(pullLiveEntriesFromGoogleSheet, 800);
 
 </script>
 </body>
