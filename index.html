@@ -5457,6 +5457,532 @@ if (typeof saveEditedMistakenEntry === "function") {
 syncMondayPtwFromCompliedRecords();
 setTimeout(syncMondayPtwFromCompliedRecords, 800);
 setTimeout(syncMondayPtwFromCompliedRecords, 2000);
+// ============================================================
+// 28. 9-COLUMN DAILY MANPOWER, UNIVERSAL DELETE ENTRY, FULL SYNC & HSSE AUDIT TRACKER
+// ============================================================
+
+// A. Record & Sync Every User Activity to Local Cache + Google Sheet "Audit_Logs"
+function recordPortalActivity(actionType, moduleLabel, seriesNo, detailsText) {
+  const userEmail = (typeof currentUser !== "undefined" && currentUser && currentUser.email) ? currentUser.email : "Guest";
+  const userName = document.getElementById("statUser") ? document.getElementById("statUser").textContent : userEmail;
+  const userRole = (typeof currentRole !== "undefined") ? currentRole : "viewer";
+  const logEntry = {
+    logId: "LOG-" + Date.now(),
+    timestamp: new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }),
+    userName: userName,
+    userEmail: userEmail,
+    userRole: userRole,
+    action: actionType,
+    moduleName: moduleLabel || "PORTAL",
+    seriesNo: seriesNo || "N/A",
+    summary: detailsText || ""
+  };
+
+  // Save locally for instant HSSE Officer viewing
+  const logs = JSON.parse(localStorage.getItem("mfi_hsse_audit_logs_v1") || "[]");
+  logs.unshift(logEntry);
+  localStorage.setItem("mfi_hsse_audit_logs_v1", JSON.stringify(logs.slice(0, 1000)));
+
+  // Push to Google Apps Script Audit_Logs if not already sent by a data payload
+  if (actionType === "LOG_ACTIVITY" || actionType === "PDF_EXPORT") {
+    fetch(MASTER_GSCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "LOG_ACTIVITY",
+        activityType: actionType,
+        seriesNo: seriesNo,
+        moduleName: moduleLabel,
+        summary: detailsText,
+        submittedBy: userName,
+        userRole: userRole,
+        audit: logEntry
+      })
+    }).catch(function() {});
+  }
+  return logEntry;
+}
+
+// B. Redesigned 9-Column Daily Manpower & Safe Man-Hours Modal with Auto-Status
+openDailyManpowerModal = function() {
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+  const modalBox = document.querySelector("#entryModal .modal-box");
+  if (modalBox) modalBox.style.maxWidth = "1060px";
+
+  currentModalContext = {
+    type: "DAILY_MANPOWER",
+    code: "MFI-DVO-HSSE-06-001",
+    modCode: "06",
+    name: "Daily Manpower & Safe Man-Hours"
+  };
+
+  document.getElementById("modalTitle").textContent = "👷 Daily Manpower & Safe Man-Hours (8h + Day OT + Night OT + ADJ)";
+  document.getElementById("saveEntryBtn").style.display = "none";
+
+  const rowsHtml = SUBJECT_VENDORS.map(function(v) {
+    const isDone = todayEncodedVendors.includes(v);
+    const defaultDay = hsseMetrics.manpower[v] !== undefined ? hsseMetrics.manpower[v] : 0;
+    const initStatus = (isDone || Number(defaultDay) > 0) ? "Complied" : "Pending";
+    const statusBg = initStatus === "Complied" ? "#059669" : "#dc2626";
+
+    return '<tr data-vendor="' + v + '">' +
+      '<td style="font-weight:700;color:#fff;white-space:nowrap">' + v + '</td>' +
+      '<td>' +
+        '<select id="mp_st_' + v + '" data-manual="false" onchange="this.dataset.manual=\'true\'; this.style.background=(this.value===\'Complied\'?\'#059669\':\'#dc2626\');" ' +
+          'style="background:' + statusBg + ';color:#fff;font-weight:700;font-size:11px;border:none;border-radius:999px;padding:4px 10px;width:105px;text-align:center;cursor:pointer">' +
+          '<option value="Pending" ' + (initStatus === "Pending" ? "selected" : "") + '>Pending</option>' +
+          '<option value="Complied" ' + (initStatus === "Complied" ? "selected" : "") + '>Complied</option>' +
+        '</select>' +
+      '</td>' +
+      '<td><input type="number" min="0" id="mp_day_' + v + '" value="' + defaultDay + '" style="text-align:center;width:68px" oninput="recalcDailyManhoursPreview()" /></td>' +
+      '<td><input type="number" min="0" id="mp_night_' + v + '" value="0" style="text-align:center;width:68px" oninput="recalcDailyManhoursPreview()" /></td>' +
+      '<td style="background:rgba(56,189,248,0.06)"><input type="number" min="0" id="mp_dot_pax_' + v + '" value="0" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+      '<td style="background:rgba(56,189,248,0.06)"><input type="number" min="0" step="0.5" id="mp_dot_hrs_' + v + '" value="0" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+      '<td style="background:rgba(167,139,250,0.06)"><input type="number" min="0" id="mp_not_pax_' + v + '" value="0" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+      '<td style="background:rgba(167,139,250,0.06)"><input type="number" min="0" step="0.5" id="mp_not_hrs_' + v + '" value="0" style="text-align:center;width:64px" oninput="recalcDailyManhoursPreview()" /></td>' +
+      '<td><input type="number" step="0.5" id="mp_adj_' + v + '" value="0" style="text-align:center;width:68px" oninput="recalcDailyManhoursPreview()" /></td>' +
+      '<td style="font-family:monospace;font-weight:700;color:#38bdf8;text-align:right;white-space:nowrap" id="mp_hrs_' + v + '">0 hrs</td>' +
+    '</tr>';
+  }).join("");
+
+  document.getElementById("modalBody").innerHTML =
+    '<div class="grid-2">' +
+      '<div class="field"><label>Shift Date</label><input id="mp_date" type="date" value="' + todayStr + '" /></div>' +
+      '<div class="field"><label>Depot Location</label><select id="mp_loc"><option>Depot 1 &amp; 2</option><option>Depot 1</option><option>Depot 2</option></select></div>' +
+    '</div>' +
+    '<div id="mpMissingWarn" style="font-size:11px;padding:6px 10px;border-radius:6px;background:rgba(245,158,11,0.18);border:1px solid #f59e0b;color:#fcd34d"></div>' +
+    '<div style="overflow-x:auto">' +
+      '<table style="min-width:880px">' +
+        '<thead>' +
+          '<tr>' +
+            '<th rowspan="2">CONTRACTOR</th>' +
+            '<th rowspan="2">STATUS</th>' +
+            '<th rowspan="2" style="text-align:center">DAY SHIFT<br><span style="font-size:9px;color:#64748b">(Pax)</span></th>' +
+            '<th rowspan="2" style="text-align:center">NIGHT SHIFT<br><span style="font-size:9px;color:#64748b">(Pax)</span></th>' +
+            '<th colspan="2" style="text-align:center;background:rgba(56,189,248,0.1);color:#7dd3fc">DAY OT</th>' +
+            '<th colspan="2" style="text-align:center;background:rgba(167,139,250,0.1);color:#c4b5fd">NIGHT OT</th>' +
+            '<th rowspan="2" style="text-align:center">ADJ<br><span style="font-size:9px;color:#64748b">(Hrs)</span></th>' +
+            '<th rowspan="2" style="text-align:right">TOTAL HRS</th>' +
+          '</tr>' +
+          '<tr>' +
+            '<th style="text-align:center;background:rgba(56,189,248,0.06);font-size:9px">No. of Workers</th>' +
+            '<th style="text-align:center;background:rgba(56,189,248,0.06);font-size:9px">Hrs</th>' +
+            '<th style="text-align:center;background:rgba(167,139,250,0.06);font-size:9px">No. of Workers</th>' +
+            '<th style="text-align:center;background:rgba(167,139,250,0.06);font-size:9px">Hrs</th>' +
+          '</tr>' +
+        '</thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>' +
+    '</div>' +
+    '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#020617;padding:10px 12px;border:1px solid #1e293b;border-radius:6px">' +
+      '<span style="color:#cbd5e1;font-size:11px">Day Pax: <strong id="mpTotalDay" style="color:#fff">0</strong> | Night Pax: <strong id="mpTotalNight" style="color:#fff">0</strong> | Day OT: <strong id="mpTotalDot" style="color:#7dd3fc">0</strong>h | Night OT: <strong id="mpTotalNot" style="color:#c4b5fd">0</strong>h | ADJ: <strong id="mpTotalAdj" style="color:#fcd34d">0</strong>h</span>' +
+      '<div style="display:flex;align-items:center;gap:12px">' +
+        '<span style="color:#34d399;font-size:12px">Total Added: <strong id="mpTotalHrs" style="font-size:15px">0</strong> hrs</span>' +
+        '<button type="button" class="btn btn-green" onclick="saveDailyManpowerLog()">Save &amp; Accumulate</button>' +
+      '</div>' +
+    '</div>';
+
+  recalcDailyManhoursPreview();
+  document.getElementById("entryModal").classList.add("open");
+};
+
+// Reset modal width when closing so other modals keep their normal size
+const _origCloseModalMp = closeModal;
+closeModal = function(id) {
+  const modalBox = document.querySelector("#entryModal .modal-box");
+  if (modalBox) modalBox.style.maxWidth = "620px";
+  return _origCloseModalMp(id);
+};
+
+recalcDailyManhoursPreview = function() {
+  let sumDay = 0, sumNight = 0, sumDot = 0, sumNot = 0, sumAdj = 0, grandHours = 0;
+  const pendingVendors = [];
+
+  SUBJECT_VENDORS.forEach(function(v) {
+    const dayPax    = Number(document.getElementById("mp_day_" + v)?.value) || 0;
+    const nightPax  = Number(document.getElementById("mp_night_" + v)?.value) || 0;
+    const dotPax    = Number(document.getElementById("mp_dot_pax_" + v)?.value) || 0;
+    const dotHrs    = Number(document.getElementById("mp_dot_hrs_" + v)?.value) || 0;
+    const notPax    = Number(document.getElementById("mp_not_pax_" + v)?.value) || 0;
+    const notHrs    = Number(document.getElementById("mp_not_hrs_" + v)?.value) || 0;
+    const adjHrs    = Number(document.getElementById("mp_adj_" + v)?.value) || 0;
+
+    // Formula: (Day Shift * 8) + (Night Shift * 8) + (Day OT Workers * Day OT Hrs) + (Night OT Workers * Night OT Hrs) + ADJ
+    const rowDayOt   = dotPax * dotHrs;
+    const rowNightOt = notPax * notHrs;
+    const rowTotal   = (dayPax * 8) + (nightPax * 8) + rowDayOt + rowNightOt + adjHrs;
+
+    const cell = document.getElementById("mp_hrs_" + v);
+    if (cell) cell.textContent = rowTotal.toLocaleString() + " hrs";
+
+    // Auto-update Status dropdown to Complied once any value is completed
+    const stSel = document.getElementById("mp_st_" + v);
+    const hasEntry = dayPax > 0 || nightPax > 0 || dotPax > 0 || dotHrs > 0 || notPax > 0 || notHrs > 0 || adjHrs !== 0;
+    if (stSel && stSel.dataset.manual !== "true") {
+      stSel.value = hasEntry ? "Complied" : "Pending";
+      stSel.style.background = hasEntry ? "#059669" : "#dc2626";
+    }
+    if (stSel && stSel.value !== "Complied") {
+      pendingVendors.push(v);
+    }
+
+    sumDay     += dayPax;
+    sumNight   += nightPax;
+    sumDot     += rowDayOt;
+    sumNot     += rowNightOt;
+    sumAdj     += adjHrs;
+    grandHours += rowTotal;
+  });
+
+  document.getElementById("mpTotalDay").textContent   = sumDay;
+  document.getElementById("mpTotalNight").textContent = sumNight;
+  document.getElementById("mpTotalDot").textContent   = sumDot.toLocaleString();
+  document.getElementById("mpTotalNot").textContent   = sumNot.toLocaleString();
+  document.getElementById("mpTotalAdj").textContent   = sumAdj.toLocaleString();
+  document.getElementById("mpTotalHrs").textContent   = grandHours.toLocaleString();
+
+  const warn = document.getElementById("mpMissingWarn");
+  if (warn) {
+    if (pendingVendors.length) {
+      warn.style.display = "block";
+      warn.style.background = "rgba(245,158,11,0.18)";
+      warn.style.borderColor = "#f59e0b";
+      warn.style.color = "#fcd34d";
+      warn.textContent = "⏳ Pending Contractors: " + pendingVendors.join(", ");
+    } else {
+      warn.style.display = "block";
+      warn.style.background = "rgba(16,185,129,0.18)";
+      warn.style.borderColor = "#10b981";
+      warn.style.color = "#6ee7b7";
+      warn.textContent = "✅ All 7 Contractors Marked COMPLIED!";
+    }
+  }
+};
+
+saveDailyManpowerLog = async function() {
+  const shiftDate = document.getElementById("mp_date").value;
+  const loc = document.getElementById("mp_loc").value;
+  let totalPax = 0, totalDot = 0, totalNot = 0, totalAdj = 0, dailyHours = 0;
+  const breakdown = [];
+  const pendingList = [];
+
+  SUBJECT_VENDORS.forEach(function(v) {
+    const dayPax   = Number(document.getElementById("mp_day_" + v)?.value) || 0;
+    const nightPax = Number(document.getElementById("mp_night_" + v)?.value) || 0;
+    const dotPax   = Number(document.getElementById("mp_dot_pax_" + v)?.value) || 0;
+    const dotHrs   = Number(document.getElementById("mp_dot_hrs_" + v)?.value) || 0;
+    const notPax   = Number(document.getElementById("mp_not_pax_" + v)?.value) || 0;
+    const notHrs   = Number(document.getElementById("mp_not_hrs_" + v)?.value) || 0;
+    const adjHrs   = Number(document.getElementById("mp_adj_" + v)?.value) || 0;
+    const stVal    = document.getElementById("mp_st_" + v)?.value || "Pending";
+
+    const rowDot = dotPax * dotHrs;
+    const rowNot = notPax * notHrs;
+    const rowTotal = (dayPax * 8) + (nightPax * 8) + rowDot + rowNot + adjHrs;
+
+    totalPax += (dayPax + nightPax);
+    totalDot += rowDot;
+    totalNot += rowNot;
+    totalAdj += adjHrs;
+    dailyHours += rowTotal;
+
+    if (stVal !== "Complied") pendingList.push(v);
+    breakdown.push(v + ": " + (dayPax + nightPax) + " (Day:" + dayPax + ", Night:" + nightPax + ", DayOT:" + dotPax + "x" + dotHrs + "h, NightOT:" + notPax + "x" + notHrs + "h, ADJ:" + adjHrs + "h = " + rowTotal + "h [" + stVal + "])");
+  });
+
+  if (pendingList.length > 0 && !confirm("Pending contractors: " + pendingList.join(", ") + ".\n\nSave shift manpower log anyway?")) return;
+
+  const summaryText = "DATE=" + shiftDate + " | PAX=" + totalPax + " | DAY_OT=" + totalDot + " | NIGHT_OT=" + totalNot + " | ADJ=" + totalAdj + " | HOURS=" + dailyHours + " | " + breakdown.join(" | ");
+  const reportTitle = "Daily Manpower (" + shiftDate + ") — " + dailyHours.toLocaleString() + " hrs";
+
+  if (sb && currentUser) {
+    const res = await sb.from("hsse_logs").insert([{
+      control_no: "MFI-DVO-HSSE-06-001",
+      module_code: "06",
+      report_name: reportTitle,
+      depot_location: loc,
+      status: pendingList.length === 0 ? "Complied" : "Due Soon",
+      remarks: summaryText,
+      submitted_by: currentUser.id
+    }]);
+    if (res.error) return alert("Save error: " + res.error.message);
+  }
+
+  recordPortalActivity("CREATE_ENTRY", "Daily Manpower (06)", shiftDate + "_" + loc, reportTitle + " | " + summaryText);
+  closeModal("entryModal");
+  await syncLogsFromSupabase();
+  await syncLiveChartData();
+  renderTable();
+  alert("✅ Saved " + totalPax + " total pax = " + dailyHours.toLocaleString() + " Total Safe Man-Hours (synced to Dashboard & Google Sheet)!");
+};
+
+// C. Universal "🗑️ Delete Entry" Button Across ALL Modals & Registers
+function injectDeleteEntryFooterButton() {
+  if (typeof currentUserCanEditEntries === "function" && !currentUserCanEditEntries()) return;
+  const modal = document.getElementById("entryModal");
+  if (!modal) return;
+  const editBtn = document.getElementById("universalEditEntryBtn");
+  const printBtn = Array.from(modal.querySelectorAll("button")).find(function(b) {
+    return /Print\s*\/\s*Save PDF/i.test(b.textContent);
+  });
+  const anchorBtn = editBtn || printBtn;
+  if (!anchorBtn || !anchorBtn.parentElement) return;
+  if (document.getElementById("universalDeleteEntryBtn")) return;
+
+  const delBtn = document.createElement("button");
+  delBtn.type = "button";
+  delBtn.id = "universalDeleteEntryBtn";
+  delBtn.className = "btn btn-red";
+  delBtn.style.cssText = "background:#dc2626;color:#fff;font-weight:700;padding:7px 12px;border-radius:6px;border:none;cursor:pointer;margin-left:6px";
+  delBtn.innerHTML = "🗑️ Delete Entry";
+  delBtn.onclick = function() {
+    const filterCode = (typeof currentModalContext !== "undefined" && currentModalContext && currentModalContext.code)
+      ? currentModalContext.code
+      : "";
+    openUniversalDeleteEntryPicker(filterCode);
+  };
+  anchorBtn.insertAdjacentElement("afterend", delBtn);
+}
+
+async function openUniversalDeleteEntryPicker(filterWorkbookCode) {
+  if (typeof currentUserCanEditEntries === "function" && !currentUserCanEditEntries()) {
+    return alert("Access Denied: Only the HSSE Officer (Owner) or authorized editors can delete entries.");
+  }
+
+  let rows = [];
+  if (typeof sb !== "undefined" && sb) {
+    let q = sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(60);
+    if (filterWorkbookCode) {
+      q = sb.from("hsse_logs").select("*").eq("control_no", filterWorkbookCode).order("created_at", { ascending: false }).limit(60);
+    }
+    const res = await q;
+    if (res && Array.isArray(res.data)) rows = res.data;
+  }
+
+  // Merge local wireframe entries if present
+  if (typeof wfEntriesStore !== "undefined") {
+    Object.keys(wfEntriesStore).forEach(function(k) {
+      if (!filterWorkbookCode || k.startsWith(filterWorkbookCode + "__")) {
+        (wfEntriesStore[k] || []).forEach(function(item, idx) {
+          rows.push({
+            id: "LOCAL__" + k + "__" + idx,
+            control_no: k.split("__")[0],
+            module_code: (k.split("__")[0] || "").slice(-2),
+            report_name: (item.seriesNo || "") + " — " + (item.docName || ""),
+            depot_location: item.depotLoc || "Depot 1 & 2",
+            status: item.status || "Complied",
+            remarks: item.details || "",
+            seriesNo: item.seriesNo || ""
+          });
+        });
+      }
+    });
+  }
+
+  document.getElementById("modalTitle").textContent = "🗑️ Delete Entry (Deletes from Dashboard, System & Google Sheet)";
+  const saveBtn = document.getElementById("saveEntryBtn");
+  if (saveBtn) saveBtn.style.display = "none";
+
+  const listHtml = rows.length === 0
+    ? '<div style="padding:18px;text-align:center;color:#94a3b8;font-size:12px">No entries found to delete for this register.</div>'
+    : rows.map(function(r) {
+        const safeTitle = (r.report_name || r.control_no || "Entry").replace(/'/g, "\\'");
+        const safeCtrl = (r.control_no || "").replace(/'/g, "\\'");
+        const safeRem = (r.remarks || "").replace(/'/g, "\\'");
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid #1e293b">' +
+          '<div style="min-width:0">' +
+            '<div style="color:#fca5a5;font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (r.report_name || r.control_no || "Entry") + '</div>' +
+            '<div style="color:#94a3b8;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (r.depot_location || "Depot 1 & 2") + ' • ' + (r.status || "") + (r.remarks ? ' • ' + r.remarks : '') + '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-red" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="executeDeleteSystemEntry(\'' + r.id + '\', \'' + safeCtrl + '\', \'' + safeTitle + '\', \'' + safeRem + '\')">🗑️ Delete</button>' +
+        '</div>';
+      }).join("");
+
+  document.getElementById("modalBody").innerHTML =
+    '<div style="background:#020617;border:1px solid #ef4444;border-radius:8px;padding:10px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+        '<span style="font-size:11px;color:#fca5a5;font-weight:700">⚠️ Deleting removes the record from Portal KPIs, Local Logs, AND Google Sheets:</span>' +
+        (filterWorkbookCode ? '<button type="button" class="btn btn-dark" style="padding:3px 8px;font-size:10px" onclick="openUniversalDeleteEntryPicker(\'\')">Show All Modules</button>' : '') +
+      '</div>' +
+      '<div style="max-height:320px;overflow-y:auto;border:1px solid #1e293b;border-radius:6px">' + listHtml + '</div>' +
+    '</div>';
+  document.getElementById("entryModal").classList.add("open");
+}
+
+async function executeDeleteSystemEntry(rowId, controlNo, reportTitle, remarksText) {
+  if (!confirm("⚠️ Permanently delete this entry?\n\n" + reportTitle + "\n\nThis will delete it from the Dashboard, System Logs, and Google Sheet.")) return;
+
+  // Extract System Series Control No. if present
+  const seriesMatch = (reportTitle + " " + remarksText).match(/(\[TEST\]-)?MFI-DVO-HSSE-[A-Z0-9-]+-\d{4}-\d{3,4}/);
+  const seriesNo = seriesMatch ? seriesMatch[0] : "";
+  const wbCode = (LEGACY_TO_MASTER_MAP[controlNo] || controlNo || "MFI-DVO-HSSE-REG-01").replace(/^MFI-DVO-HSS-/, "MFI-DVO-HSSE-");
+
+  // 1. Delete from local wireframe store if LOCAL__
+  if (String(rowId).startsWith("LOCAL__")) {
+    const parts = String(rowId).split("__");
+    const storeKey = parts[1] + "__" + parts[2];
+    const idx = parseInt(parts[3], 10);
+    if (wfEntriesStore[storeKey]) {
+      wfEntriesStore[storeKey].splice(idx, 1);
+      localStorage.setItem("mfi_wf_entries_v1", JSON.stringify(wfEntriesStore));
+    }
+  } else if (typeof sb !== "undefined" && sb) {
+    // 2. Delete from Supabase hsse_logs
+    const delRes = await sb.from("hsse_logs").delete().eq("id", rowId);
+    if (delRes.error) return alert("Delete error: " + delRes.error.message);
+  }
+
+  // 3. Push DELETE_ENTRY to Google Apps Script so Google Sheets deletes the matching row(s)
+  const auditObj = recordPortalActivity("DELETE_ENTRY", wbCode, seriesNo || String(rowId), "Deleted entry: " + reportTitle);
+  fetch(MASTER_GSCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "DELETE_ENTRY",
+      seriesNo: seriesNo,
+      workbookCode: wbCode,
+      docTitle: reportTitle,
+      submittedBy: auditObj.userName,
+      userRole: auditObj.userRole,
+      audit: auditObj
+    })
+  }).catch(function() {});
+
+  // 4. Refresh entire dashboard, registers & charts
+  await syncLogsFromSupabase();
+  if (typeof syncLiveChartData === "function") await syncLiveChartData();
+  if (typeof syncMondayPtwFromCompliedRecords === "function") syncMondayPtwFromCompliedRecords();
+  renderTable();
+  closeModal("entryModal");
+  alert("🗑️ Entry deleted from Dashboard, System, and Google Sheet!");
+}
+
+// Keep Delete Entry button injected whenever entryModal opens
+if (_entryModalEl && typeof MutationObserver !== "undefined") {
+  new MutationObserver(function() {
+    if (_entryModalEl.classList.contains("open")) {
+      injectEditEntryFooterButton();
+      injectDeleteEntryFooterButton();
+    }
+  }).observe(_entryModalEl, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+}
+injectDeleteEntryFooterButton();
+
+// D. HSSE Officer-Only Activity & Transaction Tracker inside Settings (Tab 9)
+const _origOpenSettingsModalForAudit = openSettingsModal;
+openSettingsModal = async function(tab) {
+  const isHsseOwner = (currentUser && currentUser.email === "maerskhsse.s03@gmail.com") || currentRole === "safety_officer";
+  if (!isHsseOwner) {
+    return alert("Access Denied: Only the HSSE Officer has full rights to Settings and the Activity Tracker.");
+  }
+
+  await _origOpenSettingsModalForAudit(tab);
+
+  // Inject Tab 9 button into the Settings tab bar
+  const modalBody = document.getElementById("modalBody");
+  if (!modalBody) return;
+  const tabBar = modalBody.querySelector("div");
+  if (tabBar && !document.getElementById("settingsAuditTabBtn")) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "settingsAuditTabBtn";
+    btn.className = "btn " + (tab === "audit" ? "btn-sky" : "btn-dark");
+    btn.style.fontSize = "11px";
+    btn.innerHTML = "9. 🛡️ Activity &amp; Transaction Tracker";
+    btn.onclick = function() { openSettingsModal("audit"); };
+    tabBar.appendChild(btn);
+  }
+
+  // Render Tab 9 content when selected
+  if (tab === "audit") {
+    // Attempt live pull of Audit_Logs from Google Sheet so cross-user activity is always up to date
+    let logs = JSON.parse(localStorage.getItem("mfi_hsse_audit_logs_v1") || "[]");
+    try {
+      const res = await fetch(MASTER_GSCRIPT_URL);
+      const json = await res.json();
+      if (json && json.ok && json.sheets && Array.isArray(json.sheets["Audit_Logs"]) && json.sheets["Audit_Logs"].length) {
+        logs = json.sheets["Audit_Logs"].slice().reverse().map(function(r) {
+          return {
+            logId: r["Log ID"] || "",
+            timestamp: r["Timestamp (PHT)"] || "",
+            userName: r["User Name"] || "",
+            userRole: r["User Role"] || "",
+            action: r["Action"] || "",
+            moduleName: r["Module / Workbook"] || "",
+            seriesNo: r["System Series Control No."] || "",
+            summary: r["Transaction Details"] || ""
+          };
+        });
+        localStorage.setItem("mfi_hsse_audit_logs_v1", JSON.stringify(logs));
+      }
+    } catch (e) {}
+
+    const rowsHtml = logs.length === 0
+      ? '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px">No user transactions logged yet.</td></tr>'
+      : logs.map(function(l) {
+          const actColor = String(l.action).includes("DELETE") ? "#dc2626" : (String(l.action).includes("UPDATE") ? "#d97706" : "#059669");
+          return '<tr class="audit-log-row">' +
+            '<td style="white-space:nowrap;font-size:10px;color:#94a3b8">' + l.timestamp + '</td>' +
+            '<td><strong style="color:#fff">' + l.userName + '</strong><br><span style="font-size:10px;color:#38bdf8">' + l.userRole + '</span></td>' +
+            '<td><span style="background:' + actColor + ';color:#fff;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700">' + l.action + '</span></td>' +
+            '<td style="font-size:11px">' + l.moduleName + '</td>' +
+            '<td class="code-cell">' + l.seriesNo + '</td>' +
+            '<td style="font-size:11px;color:#cbd5e1">' + l.summary + '</td>' +
+          '</tr>';
+        }).join("");
+
+    // Keep only the tab bar at top and replace content below it
+    const tabBarHtml = tabBar ? tabBar.outerHTML : "";
+    modalBody.innerHTML = tabBarHtml +
+      '<div style="background:#020617;border:1px solid #0284c7;border-radius:8px;padding:12px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">' +
+          '<div>' +
+            '<div style="font-size:13px;font-weight:800;color:#38bdf8">🛡️ HSSE Officer System Activity &amp; Transaction Tracker</div>' +
+            '<div style="font-size:11px;color:#94a3b8">Full audit trail of every Create, Edit, Delete &amp; Export action across all modules (HSSE Officer Exclusive Access).</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px">' +
+            '<button type="button" class="btn btn-green" style="font-size:11px" onclick="exportHsseAuditCsv()">📥 Export Audit CSV</button>' +
+            '<button type="button" class="btn btn-red" style="font-size:11px" onclick="clearLocalAuditCache()">🗑️ Clear Local Cache</button>' +
+          '</div>' +
+        '</div>' +
+        '<input id="auditFilterBox" type="text" placeholder="Filter by user, action (CREATE / UPDATE / DELETE), series no., or details..." style="margin-bottom:8px" oninput="filterHsseAuditRows(this.value)" />' +
+        '<div style="max-height:320px;overflow:auto;border:1px solid #1e293b;border-radius:6px">' +
+          '<table><thead><tr><th>Timestamp (PHT)</th><th>User &amp; Role</th><th>Action</th><th>Module</th><th>Series Control No.</th><th>Transaction Details</th></tr></thead><tbody id="hsseAuditTbody">' + rowsHtml + '</tbody></table>' +
+        '</div>' +
+      '</div>';
+  }
+};
+
+function filterHsseAuditRows(query) {
+  const q = (query || "").toLowerCase();
+  document.querySelectorAll("#hsseAuditTbody .audit-log-row").forEach(function(tr) {
+    tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+  });
+}
+
+function exportHsseAuditCsv() {
+  const logs = JSON.parse(localStorage.getItem("mfi_hsse_audit_logs_v1") || "[]");
+  if (!logs.length) return alert("No audit logs to export yet.");
+  const headers = ["Log ID", "Timestamp (PHT)", "User Name", "User Role", "Action", "Module", "Series Control No.", "Transaction Details"];
+  const lines = [headers.join(",")];
+  logs.forEach(function(l) {
+    lines.push([l.logId, l.timestamp, l.userName, l.userRole, l.action, l.moduleName, l.seriesNo, l.summary]
+      .map(function(v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(","));
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "MFI-DVO-HSSE-Activity-Tracker-" + new Date().toISOString().slice(0, 10) + ".csv";
+  a.click();
+}
+
+function clearLocalAuditCache() {
+  if (!confirm("Clear local browser cache of activity logs? (Permanent logs in Google Sheet 'Audit_Logs' remain intact.)")) return;
+  localStorage.removeItem("mfi_hsse_audit_logs_v1");
+  openSettingsModal("audit");
+}
 
 </script>
 </body>
