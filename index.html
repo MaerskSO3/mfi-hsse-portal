@@ -7577,6 +7577,160 @@ setTimeout(async function() {
   await broadcastCentralizedState("INITIAL_MERGE");
   if (typeof runFullCrossUserSync === "function") await runFullCrossUserSync();
 }, 1400);
+// ============================================================
+// 37. DYNAMIC SUBJECT CONTRACTORS SYNC ACROSS ALL MODULES & SHEETS
+// ============================================================
+function applyDynamicContractorWatchlist(rawListOrString) {
+  let list = [];
+  if (Array.isArray(rawListOrString)) {
+    list = rawListOrString;
+  } else if (typeof rawListOrString === "string") {
+    list = rawListOrString.split(",");
+  } else if (typeof portalSettings !== "undefined" && portalSettings.vendors) {
+    list = Array.isArray(portalSettings.vendors) ? portalSettings.vendors : String(portalSettings.vendors).split(",");
+  }
+
+  // Clean, uppercase, deduplicate, and ensure MRAY is included if present in Monthly Manpower
+  const cleaned = [];
+  list.forEach(function(item) {
+    const v = String(item || "").trim().toUpperCase();
+    if (v && !cleaned.includes(v)) cleaned.push(v);
+  });
+
+  if (cleaned.length === 0) return;
+
+  // 1. Update SUBJECT_VENDORS (Daily Manpower modal & all contractor forms)
+  if (Array.isArray(SUBJECT_VENDORS)) {
+    SUBJECT_VENDORS.length = 0;
+    cleaned.forEach(function(v) { SUBJECT_VENDORS.push(v); });
+  }
+
+  // 2. Update MONTHLY_MP_VENDORS (Monthly Manpower modal & Trend Chart)
+  if (typeof MONTHLY_MP_VENDORS !== "undefined" && Array.isArray(MONTHLY_MP_VENDORS)) {
+    MONTHLY_MP_VENDORS.length = 0;
+    cleaned.forEach(function(v) { MONTHLY_MP_VENDORS.push(v); });
+  }
+
+  // 3. Update ALL_CONTRACTOR_SCOPES (User Contractor Assignment dropdown in Settings)
+  if (typeof ALL_CONTRACTOR_SCOPES !== "undefined" && Array.isArray(ALL_CONTRACTOR_SCOPES)) {
+    ALL_CONTRACTOR_SCOPES.length = 0;
+    ALL_CONTRACTOR_SCOPES.push("ALL");
+    cleaned.forEach(function(v) {
+      if (!ALL_CONTRACTOR_SCOPES.includes(v)) ALL_CONTRACTOR_SCOPES.push(v);
+    });
+  }
+
+  // 4. Update hsseMetrics.manpower & Monday PTW (dualDepotPtw + hsseMetrics.ptwVendors)
+  if (typeof hsseMetrics !== "undefined" && hsseMetrics) {
+    hsseMetrics.manpower = hsseMetrics.manpower || {};
+    cleaned.forEach(function(v) {
+      if (hsseMetrics.manpower[v] === undefined) hsseMetrics.manpower[v] = 0;
+    });
+
+    if (Array.isArray(hsseMetrics.ptwVendors)) {
+      cleaned.forEach(function(v) {
+        if (v !== "MAERSK" && !hsseMetrics.ptwVendors.some(function(p) { return p.name === v; })) {
+          hsseMetrics.ptwVendors.push({ name: v, status: "Non-Compliant" });
+        }
+      });
+    }
+  }
+
+  if (typeof dualDepotPtw !== "undefined" && dualDepotPtw) {
+    cleaned.forEach(function(v) {
+      if (v !== "MAERSK" && !dualDepotPtw[v]) {
+        dualDepotPtw[v] = { d1: "Pending", d2: "Pending" };
+      }
+    });
+    if (typeof saveDualPtwLocal === "function") saveDualPtwLocal();
+  }
+
+  // 5. Re-render live dashboard widgets immediately
+  if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+  if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+}
+
+// Hook into "Save Series & KPI Rules" in Settings Tab 3
+if (typeof saveSeriesKpiRules === "function") {
+  const _origSaveSeriesKpiRules = saveSeriesKpiRules;
+  saveSeriesKpiRules = async function() {
+    const rawVendors = document.getElementById("set_vendors")?.value || "";
+    await _origSaveSeriesKpiRules();
+
+    applyDynamicContractorWatchlist(rawVendors);
+
+    // Sync updated contractor list across all users & Google Sheets
+    if (typeof broadcastCentralizedState === "function") {
+      await broadcastCentralizedState("CONTRACTOR_WATCHLIST_UPDATE");
+    }
+
+    const auditObj = typeof recordPortalActivity === "function"
+      ? recordPortalActivity("UPDATE_ENTRY", "System Settings (Contractors)", "WATCHLIST", "Updated Subject Contractors Watchlist: " + SUBJECT_VENDORS.join(", "))
+      : null;
+
+    fetch(MASTER_GSCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "LOG_ACTIVITY",
+        activityType: "UPDATE_CONTRACTORS",
+        seriesNo: "WATCHLIST",
+        moduleName: "System Settings",
+        summary: "Updated Subject Contractors Watchlist across system: " + SUBJECT_VENDORS.join(", "),
+        submittedBy: currentUser && currentUser.email ? currentUser.email : "HSSE Officer",
+        audit: auditObj
+      })
+    }).catch(function() {});
+  };
+}
+
+// Also ensure centralized state syncs & applies the contractor watchlist across all users
+const _origHydrateForContractors = typeof hydrateCentralizedState === "function" ? hydrateCentralizedState : null;
+hydrateCentralizedState = async function() {
+  if (_origHydrateForContractors) await _origHydrateForContractors();
+  if (typeof sb !== "undefined" && sb) {
+    try {
+      const res = await sb.from("portal_state").select("state_json").eq("id", "MFI_DVO_HSSE_CENTRAL_STATE").maybeSingle();
+      if (res && res.data && res.data.state_json && Array.isArray(res.data.state_json.subjectVendors)) {
+        portalSettings.vendors = res.data.state_json.subjectVendors;
+        localStorage.setItem("mfi_portal_settings", JSON.stringify(portalSettings));
+        applyDynamicContractorWatchlist(res.data.state_json.subjectVendors);
+      }
+    } catch (e) {}
+  }
+};
+
+const _origBroadcastForContractors = typeof broadcastCentralizedState === "function" ? broadcastCentralizedState : null;
+broadcastCentralizedState = async function(reason) {
+  if (_origBroadcastForContractors) await _origBroadcastForContractors(reason);
+  if (typeof sb !== "undefined" && sb) {
+    try {
+      const res = await sb.from("portal_state").select("state_json").eq("id", "MFI_DVO_HSSE_CENTRAL_STATE").maybeSingle();
+      const existingSnap = (res && res.data && res.data.state_json) ? res.data.state_json : {};
+      existingSnap.subjectVendors = SUBJECT_VENDORS.slice();
+      await sb.from("portal_state").upsert([{
+        id: "MFI_DVO_HSSE_CENTRAL_STATE",
+        state_json: existingSnap,
+        updated_at: new Date().toISOString()
+      }], { onConflict: "id" });
+    } catch (e) {}
+  }
+};
+
+// Update the "All Contractors Marked COMPLIED" banner count dynamically
+const _origRecalcDynamicCount = typeof recalcDailyManhoursPreview === "function" ? recalcDailyManhoursPreview : null;
+recalcDailyManhoursPreview = function() {
+  if (_origRecalcDynamicCount) _origRecalcDynamicCount();
+  const warn = document.getElementById("mpMissingWarn");
+  if (warn && warn.textContent.includes("All 7 Contractors")) {
+    warn.textContent = "✅ All " + SUBJECT_VENDORS.length + " Contractors Marked COMPLIED!";
+  }
+};
+
+// Apply saved watchlist on load (including MRAY if already in your Monthly Manpower)
+applyDynamicContractorWatchlist();
 
 </script>
 </body>
