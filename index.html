@@ -7261,6 +7261,322 @@ runFullCrossUserSync = async function() {
 };
 
 setTimeout(pullLiveEntriesFromGoogleSheet, 800);
+// ============================================================
+// 36. CENTRALIZED FULL-SYSTEM SYNC & PER-CONTRACTOR MERGE (ALL MODULES)
+// ============================================================
+let _isCentralSyncBusy = false;
+
+// 1. Rebuild Monthly Manpower from Supabase + Google Sheets across all accounts
+async function syncMonthlyManpowerAcrossAllAccounts() {
+  const rebuiltMonthly = {};
+
+  function parseMonthlyText(text) {
+    if (!text || !text.includes("MONTHLY_MP")) return;
+    const yrM = text.match(/Year:\s*(\d{4})/);
+    const moM = text.match(/Month:\s*([A-Za-z]+)/);
+    if (!yrM || !moM) return;
+    const yr = yrM[1], mo = moM[1];
+    if (rebuiltMonthly[yr] && rebuiltMonthly[yr][mo]) return;
+
+    rebuiltMonthly[yr] = rebuiltMonthly[yr] || {};
+    rebuiltMonthly[yr][mo] = {};
+    (typeof MONTHLY_MP_VENDORS !== "undefined" ? MONTHLY_MP_VENDORS : ["MAERSK","PBCS","G-FORTUNE","MRAY","RMS","SHIELDS","KTC","KUDOS"]).forEach(function(v) {
+      const m = text.match(new RegExp(v + ":\\s*(\\d+)"));
+      rebuiltMonthly[yr][mo][v] = m ? Number(m[1]) : 0;
+    });
+  }
+
+  if (typeof sb !== "undefined" && sb) {
+    const res = await sb.from("hsse_logs").select("remarks, created_at").ilike("remarks", "%MONTHLY_MP%").order("created_at", { ascending: false });
+    if (res && Array.isArray(res.data)) {
+      res.data.forEach(function(r) { parseMonthlyText(r.remarks || ""); });
+    }
+  }
+
+  if (typeof wfEntriesStore !== "undefined") {
+    Object.keys(wfEntriesStore).forEach(function(k) {
+      (wfEntriesStore[k] || []).slice().reverse().forEach(function(item) { parseMonthlyText(item.details || ""); });
+    });
+  }
+
+  if (Object.keys(rebuiltMonthly).length > 0 && typeof monthlyManpowerData !== "undefined") {
+    Object.keys(rebuiltMonthly).forEach(function(yr) {
+      monthlyManpowerData[yr] = monthlyManpowerData[yr] || {};
+      Object.keys(rebuiltMonthly[yr]).forEach(function(mo) {
+        monthlyManpowerData[yr][mo] = Object.assign({}, monthlyManpowerData[yr][mo] || {}, rebuiltMonthly[yr][mo]);
+      });
+    });
+    if (typeof saveMonthlyMpLocal === "function") saveMonthlyMpLocal();
+  }
+  if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+}
+
+// 2. Smart Per-Contractor Monthly Manpower Save (merges with latest cloud state)
+saveMonthlyManpowerUpdate = async function() {
+  if (typeof currentRole !== "undefined" && currentRole === "viewer") {
+    return alert("View-Only Role: You do not have permission to encode or update entries.");
+  }
+
+  const yr = document.getElementById("mmp_year").value;
+  const mo = document.getElementById("mmp_month").value;
+  const assignedScope = typeof getCurrentUserContractorScope === "function" ? getCurrentUserContractorScope() : "ALL";
+
+  await hydrateCentralizedState();
+  await syncMonthlyManpowerAcrossAllAccounts();
+
+  const isEdit = !!(monthlyManpowerData[yr] && monthlyManpowerData[yr][mo]);
+  monthlyManpowerData[yr] = monthlyManpowerData[yr] || {};
+  monthlyManpowerData[yr][mo] = monthlyManpowerData[yr][mo] || {};
+
+  let total = 0;
+  const perVendorList = [];
+  MONTHLY_MP_VENDORS.forEach(function(v) {
+    const inpVal = Number(document.getElementById("mmp_v_" + v)?.value) || 0;
+    if (assignedScope === "ALL" || assignedScope === v) {
+      monthlyManpowerData[yr][mo][v] = inpVal;
+    } else if (monthlyManpowerData[yr][mo][v] === undefined) {
+      monthlyManpowerData[yr][mo][v] = inpVal;
+    }
+    const finalVal = Number(monthlyManpowerData[yr][mo][v]) || 0;
+    total += finalVal;
+    perVendorList.push(v + ": " + finalVal);
+  });
+
+  if (typeof saveMonthlyMpLocal === "function") saveMonthlyMpLocal();
+
+  let fileUrl = "";
+  const fInp = document.getElementById("mmp_file");
+  if (fInp && fInp.files && fInp.files.length > 0 && sb) {
+    const f = fInp.files.item(0);
+    const path = "06/Manpower/MFI-DVO-HSSE-06-001_" + yr + "_" + mo + "_" + Date.now() + "_" + f.name;
+    const up = await sb.storage.from("hsse-evidence").upload(path, f);
+    if (!up.error) fileUrl = sb.storage.from("hsse-evidence").getPublicUrl(path).data.publicUrl;
+  }
+
+  const seriesKey = "MFI-DVO-HSSE-06-001-MONTHLY-" + yr + "-" + mo.toUpperCase();
+  const reportTitle = "Monthly Manpower Update (" + mo + " " + yr + ") — Total: " + total;
+  const detailsText = "MONTHLY_MP | Year: " + yr + " | Month: " + mo + " | Total: " + total + " | " + perVendorList.join(" | ");
+
+  if (sb && currentUser) {
+    await sb.from("hsse_logs").delete().ilike("remarks", "%MONTHLY_MP | Year: " + yr + " | Month: " + mo + "%");
+    await sb.from("hsse_logs").insert([{
+      control_no: "MFI-DVO-HSSE-06-001",
+      module_code: "06",
+      report_name: reportTitle,
+      depot_location: "Depot 1 & 2",
+      status: "Complied",
+      file_url: fileUrl,
+      remarks: detailsText,
+      submitted_by: currentUser.id
+    }]);
+  }
+
+  const auditObj = typeof recordPortalActivity === "function"
+    ? recordPortalActivity(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "Monthly Manpower (06)", seriesKey, detailsText)
+    : null;
+
+  fetch(MASTER_GSCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY",
+      seriesNo: seriesKey,
+      timestamp: new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }),
+      moduleCode: "06",
+      moduleName: "Contractor Compliance",
+      workbookCode: "MFI-DVO-HSSE-CON-01",
+      docTitle: reportTitle,
+      details: detailsText,
+      location: "Depot 1 & 2",
+      status: "Complied",
+      remarks: detailsText,
+      submittedBy: currentUser && currentUser.email ? currentUser.email : "Portal User",
+      fileUrl: fileUrl || MASTER_GSHEET_URL,
+      audit: auditObj
+    })
+  }).catch(function() {});
+
+  await broadcastCentralizedState("MONTHLY_MP_UPDATE");
+  await syncLogsFromSupabase();
+  await syncLiveChartData();
+  if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+  openMonthlyManpowerModal("ledger", yr, "ALL");
+};
+
+// 3. Enforce Contractor Lock inside Monthly Manpower Modal
+const _origMonthlyOpenScope = openMonthlyManpowerModal;
+openMonthlyManpowerModal = function(tab, yearSel, vendorSel, monthSel) {
+  _origMonthlyOpenScope(tab, yearSel, vendorSel, monthSel);
+  const assigned = typeof getCurrentUserContractorScope === "function" ? getCurrentUserContractorScope() : "ALL";
+  if (!assigned || assigned === "ALL") return;
+  MONTHLY_MP_VENDORS.forEach(function(v) {
+    const inp = document.getElementById("mmp_v_" + v);
+    if (inp && v !== assigned) {
+      inp.disabled = true;
+      inp.style.opacity = "0.45";
+      inp.title = "Locked: Assigned to " + assigned + " only";
+    }
+  });
+};
+
+// 4. Broadcast & Hydrate Complete Portal Snapshot across ALL Users & ALL Modules
+async function broadcastCentralizedState(reason) {
+  if (_isCentralSyncBusy || typeof sb === "undefined" || !sb) return;
+  _isCentralSyncBusy = true;
+  try {
+    const snapshot = {
+      updatedAt: new Date().toISOString(),
+      updatedBy: (currentUser && currentUser.email) ? currentUser.email : "Portal User",
+      reason: reason || "SYNC",
+      dualDepotPtw: typeof dualDepotPtw !== "undefined" ? dualDepotPtw : {},
+      wfEntriesStore: typeof wfEntriesStore !== "undefined" ? wfEntriesStore : {},
+      wsorRecords: typeof wsorRecords !== "undefined" ? wsorRecords : [],
+      bpRecords: typeof bpRecords !== "undefined" ? bpRecords : [],
+      incidentRecords: typeof incidentRecords !== "undefined" ? incidentRecords : [],
+      monthlyManpowerData: typeof monthlyManpowerData !== "undefined" ? monthlyManpowerData : {},
+      dailyManpowerHistory: typeof dailyManpowerHistory !== "undefined" ? dailyManpowerHistory : [],
+      moduleSeriesCounters: typeof moduleSeriesCounters !== "undefined" ? moduleSeriesCounters : {},
+      userContractors: JSON.parse(localStorage.getItem("mfi_user_contractor_map_v1") || "{}"),
+      ktcRescueJo: Number(document.getElementById("ktcJoCount")?.textContent) || 0,
+      kodusRescueJo: Number(document.getElementById("kodusJoCount")?.textContent) || 0,
+      registerStatuses: Array.isArray(registers)
+        ? registers.reduce(function(acc, r) { acc[r.code] = { status: r.status, fileUrl: r.fileUrl || "" }; return acc; }, {})
+        : {}
+    };
+
+    await sb.from("portal_state").upsert([{
+      id: "MFI_DVO_HSSE_CENTRAL_STATE",
+      state_json: snapshot,
+      updated_at: new Date().toISOString()
+    }], { onConflict: "id" });
+  } catch (e) {
+    console.warn("Central broadcast skipped:", e);
+  } finally {
+    _isCentralSyncBusy = false;
+  }
+}
+
+async function hydrateCentralizedState() {
+  if (typeof sb === "undefined" || !sb) return;
+  try {
+    const res = await sb.from("portal_state").select("state_json").eq("id", "MFI_DVO_HSSE_CENTRAL_STATE").maybeSingle();
+    if (!res || !res.data || !res.data.state_json) return;
+    const snap = res.data.state_json;
+
+    if (snap.dualDepotPtw && typeof dualDepotPtw !== "undefined") {
+      Object.assign(dualDepotPtw, snap.dualDepotPtw);
+      if (typeof saveDualPtwLocal === "function") saveDualPtwLocal();
+    }
+    if (snap.wfEntriesStore && typeof wfEntriesStore !== "undefined") {
+      Object.keys(snap.wfEntriesStore).forEach(function(k) {
+        wfEntriesStore[k] = wfEntriesStore[k] || [];
+        (snap.wfEntriesStore[k] || []).forEach(function(item) {
+          const exists = wfEntriesStore[k].some(function(x) {
+            return (item.seriesNo && x.seriesNo === item.seriesNo) || (x.docName === item.docName && x.details === item.details && x.timestamp === item.timestamp);
+          });
+          if (!exists) wfEntriesStore[k].push(item);
+        });
+      });
+      localStorage.setItem("mfi_wf_entries_v1", JSON.stringify(wfEntriesStore));
+    }
+    if (Array.isArray(snap.wsorRecords) && typeof wsorRecords !== "undefined" && snap.wsorRecords.length >= wsorRecords.length) {
+      wsorRecords = snap.wsorRecords;
+      localStorage.setItem("mfi_wsor_records", JSON.stringify(wsorRecords));
+    }
+    if (Array.isArray(snap.bpRecords) && typeof bpRecords !== "undefined" && snap.bpRecords.length >= bpRecords.length) {
+      bpRecords = snap.bpRecords;
+      localStorage.setItem("mfi_bp_records", JSON.stringify(bpRecords));
+    }
+    if (Array.isArray(snap.incidentRecords) && typeof incidentRecords !== "undefined" && snap.incidentRecords.length >= incidentRecords.length) {
+      incidentRecords = snap.incidentRecords;
+      localStorage.setItem("mfi_incident_records", JSON.stringify(incidentRecords));
+    }
+    if (snap.monthlyManpowerData && typeof monthlyManpowerData !== "undefined") {
+      Object.keys(snap.monthlyManpowerData).forEach(function(yr) {
+        monthlyManpowerData[yr] = monthlyManpowerData[yr] || {};
+        Object.keys(snap.monthlyManpowerData[yr] || {}).forEach(function(mo) {
+          monthlyManpowerData[yr][mo] = Object.assign({}, monthlyManpowerData[yr][mo] || {}, snap.monthlyManpowerData[yr][mo]);
+        });
+      });
+      if (typeof saveMonthlyMpLocal === "function") saveMonthlyMpLocal();
+    }
+    if (Array.isArray(snap.dailyManpowerHistory) && typeof dailyManpowerHistory !== "undefined" && snap.dailyManpowerHistory.length > 0) {
+      dailyManpowerHistory = snap.dailyManpowerHistory;
+      if (typeof saveDailyMpHistoryLocal === "function") saveDailyMpHistoryLocal();
+    }
+    if (snap.userContractors) {
+      localStorage.setItem("mfi_user_contractor_map_v1", JSON.stringify(snap.userContractors));
+    }
+    if (typeof snap.ktcRescueJo === "number") {
+      localStorage.setItem("mfi_ktc_rescue_jo_total", String(snap.ktcRescueJo));
+      const kEl = document.getElementById("ktcJoCount");
+      if (kEl) kEl.textContent = String(snap.ktcRescueJo);
+    }
+    if (typeof snap.kodusRescueJo === "number") {
+      localStorage.setItem("mfi_kodus_rescue_jo_total", String(snap.kodusRescueJo));
+      const dEl = document.getElementById("kodusJoCount");
+      if (dEl) dEl.textContent = String(snap.kodusRescueJo);
+    }
+    if (snap.registerStatuses && Array.isArray(registers)) {
+      registers.forEach(function(r) {
+        const stObj = snap.registerStatuses[r.code];
+        if (stObj) {
+          if (stObj.status) r.status = stObj.status;
+          if (stObj.fileUrl) r.fileUrl = stObj.fileUrl;
+        }
+      });
+    }
+  } catch (e) {
+    console.warn("Central hydrate skipped:", e);
+  }
+}
+
+// 5. Auto-broadcast whenever ANY module saves, toggles, edits, or deletes
+[
+  "saveWireframeEntry",
+  "saveWsorEntry",
+  "saveBpEntry",
+  "saveIncidentEntry",
+  "saveClinicItem",
+  "saveStandardModalEntry",
+  "saveDailyManpowerLog",
+  "toggleDualDepotPtw",
+  "incrementRescueJo",
+  "executeDeleteSystemEntry",
+  "deleteDailyManpowerRecord",
+  "deleteMonthlyManpowerEntry",
+  "eraseAllEntriesToZero"
+].forEach(function(fnName) {
+  if (typeof window[fnName] === "function") {
+    const _orig = window[fnName];
+    window[fnName] = async function() {
+      const out = await _orig.apply(this, arguments);
+      setTimeout(function() { broadcastCentralizedState(fnName); }, 350);
+      return out;
+    };
+  }
+});
+
+// 6. Chain into the cross-user sync cycle
+const _prevCrossSync = typeof runFullCrossUserSync === "function" ? runFullCrossUserSync : null;
+runFullCrossUserSync = async function() {
+  await hydrateCentralizedState();
+  await syncMonthlyManpowerAcrossAllAccounts();
+  if (_prevCrossSync) await _prevCrossSync();
+  if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+  if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+  if (typeof renderSidebar === "function") renderSidebar();
+  if (typeof renderTable === "function") renderTable();
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+};
+
+setTimeout(async function() {
+  await hydrateCentralizedState();
+  await syncMonthlyManpowerAcrossAllAccounts();
+  await broadcastCentralizedState("INITIAL_MERGE");
+  if (typeof runFullCrossUserSync === "function") await runFullCrossUserSync();
+}, 1400);
 
 </script>
 </body>
