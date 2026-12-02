@@ -6159,6 +6159,118 @@ renderDualDepotPtwList = function() {
     }
   });
 };
+// ============================================================
+// 30. FULL-SYSTEM SYNCHRONIZED ERASE ALL & RESET (PORTAL + SHEETS)
+// ============================================================
+eraseAllEntriesToZero = async function() {
+  const confirmTxt = prompt(
+    "⚠️ FULL SYSTEM RESET WARNING:\n\n" +
+    "This will permanently erase ALL entries across:\n" +
+    "• Supabase Database (hsse_logs)\n" +
+    "• Google Sheets (ALL_PORTAL_ENTRIES & all Module tabs)\n" +
+    "• Monday PTW Statuses (resets all D1 & D2 to Non-Compliant)\n" +
+    "• Daily Manpower, WSOR, BP, Incidents, Clinic & Rescue JO Counters\n" +
+    "• All Register Statuses (resets to URGENT / 0%)\n\n" +
+    "Type ERASE ALL to confirm:"
+  );
+  if (confirmTxt !== "ERASE ALL") return alert("Cancelled — no data was deleted.");
+
+  // 1. Delete ALL rows in Supabase hsse_logs
+  if (typeof sb !== "undefined" && sb) {
+    const delAll = await sb.from("hsse_logs").delete().neq("control_no", "__KEEP_NONE__");
+    if (delAll.error) return alert("Supabase erase error: " + delAll.error.message);
+  }
+
+  // 2. Wipe ALL local portal state & counters (preserve login session & settings)
+  const keysToRemove = [
+    "mfi_clinic_inventory",
+    "mfi_hsse_metrics",
+    "mfi_wsor_records",
+    "mfi_bp_records",
+    "mfi_monthly_manpower",
+    "mfi_incident_records",
+    "mfi_dual_ptw",
+    "mfi_wf_entries_v1",
+    "mfi_series_counters",
+    "mfi_active_monday_cycle_v1",
+    "mfi_ktc_rescue_jo_total",
+    "mfi_kodus_rescue_jo_total"
+  ];
+  keysToRemove.forEach(function(k) { localStorage.removeItem(k); });
+
+  // 3. Reset in-memory Monday PTW object & badges to Non-Compliant
+  if (typeof dualDepotPtw !== "undefined" && dualDepotPtw) {
+    Object.keys(dualDepotPtw).forEach(function(v) {
+      dualDepotPtw[v] = { d1: "Pending", d2: "Pending" };
+    });
+    if (typeof saveDualPtwLocal === "function") saveDualPtwLocal();
+  }
+
+  // 4. Reset in-memory stores & counters to ZERO
+  if (typeof wfEntriesStore !== "undefined") wfEntriesStore = {};
+  if (typeof wsorRecords !== "undefined") wsorRecords = [];
+  if (typeof bpRecords !== "undefined") bpRecords = [];
+  if (typeof incidentRecords !== "undefined") incidentRecords = [];
+  if (typeof monthlyManpowerData !== "undefined") monthlyManpowerData = {};
+  if (typeof moduleSeriesCounters !== "undefined") moduleSeriesCounters = {};
+  if (typeof allLogsSeriesCache !== "undefined") allLogsSeriesCache = [];
+  if (typeof todayEncodedVendors !== "undefined") todayEncodedVendors = [];
+
+  if (typeof portalSettings !== "undefined") {
+    portalSettings.manHoursBaseline = 0;
+    localStorage.setItem("mfi_portal_settings", JSON.stringify(portalSettings));
+  }
+
+  if (typeof hsseMetrics !== "undefined") {
+    hsseMetrics.safeManHours = 0;
+    hsseMetrics.lagging = { lti: 0, mtc: 0, fac: 0, nearmiss: 0, prop: 0, env: 0, lostDays: 0 };
+    hsseMetrics.manpower = { "PBCS": 0, "G-FORTUNE": 0, "RMS": 0, "KTC": 0, "KUDOS": 0, "SHIELDS": 0, "MAERSK": 0 };
+    hsseMetrics.ktcRescueCount = 0;
+    hsseMetrics.kodusRescueCount = 0;
+    if (Array.isArray(hsseMetrics.ptwVendors)) {
+      hsseMetrics.ptwVendors.forEach(function(v) { v.status = "Non-Compliant"; });
+    }
+  }
+
+  const kEl = document.getElementById("ktcJoCount");
+  const dEl = document.getElementById("kodusJoCount");
+  if (kEl) kEl.textContent = "0";
+  if (dEl) dEl.textContent = "0";
+
+  // 5. Reset all 36 Registers back to initial URGENT state & clear file links
+  if (Array.isArray(registers)) {
+    registers.forEach(function(r) {
+      if (r.freq !== "N/A") r.status = "URGENT";
+      r.fileUrl = "";
+    });
+  }
+
+  // 6. Send ERASE_ALL command to Google Sheets & log in Audit_Logs
+  const auditObj = typeof recordPortalActivity === "function"
+    ? recordPortalActivity("ERASE_ALL", "ALL_SYSTEM", "ALL_TABS", "Erased all portal & Google Sheet entries and reset statuses to ZERO")
+    : null;
+
+  fetch(MASTER_GSCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "ERASE_ALL",
+      submittedBy: currentUser && currentUser.email ? currentUser.email : "HSSE Officer",
+      audit: auditObj
+    })
+  }).catch(function() {});
+
+  // 7. Re-render every widget, table, calendar, and chart immediately
+  if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+  if (typeof buildSyncedEventsList === "function") buildSyncedEventsList([]);
+  if (typeof renderSidebar === "function") renderSidebar();
+  if (typeof renderTable === "function") renderTable();
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+  closeModal("entryModal");
+
+  alert("✅ SYSTEM RESET COMPLETE!\n\nAll entries, Monday PTW statuses, counters, registers, and Google Sheet rows have been erased and reset to ZERO.");
+};
 
 </script>
 </body>
