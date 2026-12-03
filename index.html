@@ -77,7 +77,7 @@
     a.scan-link { color: #38bdf8; text-decoration: none; font-weight: 600; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
     .modal-backdrop.open { display: flex; }
-    .modal-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; width: 100%; max-width: 720px; overflow: hidden; }
+    .modal-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; width: 100%; max-width: 760px; overflow: hidden; }
     .modal-head { background: #00243d; padding: 12px 16px; border-bottom: 1px solid #0369a1; display: flex; justify-content: space-between; align-items: center; }
     .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-height: 78vh; overflow-y: auto; font-size: 12px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -126,7 +126,7 @@
       #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 11px; color: #0f172a !important; }
       #printArea th { background: #f1f5f9 !important; font-weight: 700; }
     }
-     </style>
+  </style>
 </head>
 <body>
   <!-- LOGIN GATE -->
@@ -359,7 +359,8 @@
       </div>
     </div>
   </div>
-<div id="printArea" style="display:none"></div>
+
+  <div id="printArea" style="display:none"></div>
 
   <script src="https://jsdelivr.net"></script>
   <script>
@@ -387,65 +388,64 @@
     const DEFAULT_MONTHLY_VENDORS = ["MAERSK", "PBCS", "G-FORTUNE", "MRAY", "RMS", "SHIELDS", "KTC", "KUDOS"];
     const DEFAULT_PTW_VENDORS = ["PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS"];
 
-    let centralState = {
-      settings: {
-        testingMode: false,
-        seriesPrefix: "MFI-DVO-HSSE-",
-        manHoursBaseline: 0,
-        shiftHours: 8,
-        dueSoonDays: 7,
-        subjectVendors: [...DEFAULT_VENDORS],
-        roleModules: {
-          safety_officer: ["01","02","03","04","05","06","07","08","09","10","11","12"],
-          safety_champion: ["01","02","03","04","05","06","07","08","09","10","11","12"],
-          management: ["01","02","12"],
-          operations: ["03","04","06","07"],
-          clinic_nurse: ["05","08"],
-          viewer: []
+    function getFreshZeroState() {
+      const ptwMap = {};
+      DEFAULT_PTW_VENDORS.forEach(v => { ptwMap[v] = { d1: "Pending", d2: "Pending" }; });
+      return {
+        settings: {
+          testingMode: false,
+          seriesPrefix: "MFI-DVO-HSSE-",
+          manHoursBaseline: 0,
+          shiftHours: 8,
+          dueSoonDays: 7,
+          subjectVendors: [...DEFAULT_VENDORS],
+          roleModules: {
+            safety_officer: ["01","02","03","04","05","06","07","08","09","10","11","12"],
+            safety_champion: ["01","02","03","04","05","06","07","08","09","10","11","12"],
+            management: ["01","02","12"],
+            operations: ["03","04","06","07"],
+            clinic_nurse: ["05","08"],
+            viewer: []
+          },
+          userContractors: {},
+          userCanEdit: {},
+          customFreqs: {},
+          customModules: {},
+          companyDetails: {
+            name: "MAERSK FILIPINAS INC. — LIVE HSSE PORTAL",
+            series: "Series: MFI-DVO-HSSE",
+            address: "Container Depot 1 & Depot 2 • Tibungco, Bunawan, Davao City",
+            logoUrl: "",
+            locations: ["Depot 1", "Depot 2"]
+          },
+          govtLinks: {
+            dole: "https://dole.gov.ph",
+            denr: "https://emb.gov.ph",
+            cmr: "https://emb.gov.ph",
+            smr: "https://emb.gov.ph"
+          }
         },
-        userContractors: {},
-        userCanEdit: {},
-        customFreqs: {},
-        customModules: {},
-        customRegisters: {},
-        companyDetails: {
-          name: "MAERSK FILIPINAS INC. — LIVE HSSE PORTAL",
-          series: "Series: MFI-DVO-HSSE",
-          address: "Container Depot 1 & Depot 2 • Tibungco, Bunawan, Davao City",
-          logoUrl: "",
-          locations: ["Depot 1", "Depot 2"]
-        },
-        govtLinks: {
-          dole: "https://dole.gov.ph",
-          denr: "https://emb.gov.ph",
-          cmr: "https://emb.gov.ph",
-          smr: "https://emb.gov.ph"
-        }
-      },
-      mondayCycleKey: "",
-      dualDepotPtw: {
-        "PBCS": { d1: "Pending", d2: "Pending" },
-        "G-FORTUNE": { d1: "Pending", d2: "Pending" },
-        "MRAY": { d1: "Pending", d2: "Pending" },
-        "RMS": { d1: "Pending", d2: "Pending" },
-        "KTC": { d1: "Pending", d2: "Pending" },
-        "KUDOS": { d1: "Pending", d2: "Pending" }
-      },
-      ktcRescueCount: 0,
-      kodusRescueCount: 0,
-      wfEntries: {},
-      wsorRecords: [],
-      bpRecords: [],
-      incidentRecords: [],
-      monthlyManpower: {},
-      dailyManpower: [],
-      clinicInventory: { faItems: [], medItems: [], patientCases: [], transactions: [] },
-      seriesCounters: {},
-      auditLogs: []
-    };
+        mondayCycleKey: "",
+        dualDepotPtw: ptwMap,
+        ktcRescueCount: 0,
+        kodusRescueCount: 0,
+        wfEntries: {},
+        wsorRecords: [],
+        bpRecords: [],
+        incidentRecords: [],
+        monthlyManpower: {},
+        dailyManpower: [],
+        clinicInventory: { faItems: [], medItems: [], patientCases: [], transactions: [] },
+        calendarEvents: [],
+        seriesCounters: {},
+        auditLogs: []
+      };
+    }
 
+    let centralState = getFreshZeroState();
     let allLogsCache = [];
     let chartLagObj = null, chartLeadObj = null, chartMpObj = null, bpChartObj = null, mpTrendChartObj = null;
+    let calViewDate = new Date();
 
     // =========================================================================
     // 3. MASTER 36 HSSE REGISTERS & MODULES 01–04 WIREFRAMES
@@ -477,685 +477,110 @@
       ["MFI-DVO-HSSE-RSK-01","03","03 - Risk & Operational Safety","HIRAC, Job Hazard Analysis (JHA) & SWP Master Workbook","ISO 45001 Cl. 6.1.2, 8.1 / DO 198-18","Per Activity / Quarterly","Depot 1 & 2"],
       ["MFI-DVO-HSSE-OBS-02","03","03 - Risk & Operational Safety","HSSE Workplace Safety Observation Report (WSOR) & UA/UC","ISO 45001 Cl. 5.4 & 10.2","Daily / Weekly","Depot 1 & 2"],
       ["MFI-DVO-HSSE-MOC-03","03","03 - Risk & Operational Safety","Management of Change (MOC) & Critical Risk Control","ISO 45001 Cl. 8.1.2 & 8.1.3","Per Shift / On Change","Depot 1 & 2"],
-      ["MFI-DVO-HSSE-PTW-04","03","03 - Risk & Operational Safety","Unified Permit-to-Work (PTW), LOTO & Gas Testing Workbook","ISO 45001 Cl. 8.1.2 / DO 128-13","Daily
-Use code with caution.
-/ Per Task","Depot 1 & 2"],
-["MFI-DVO-HSSE-INS-01","04","04 - Workplace Inspection","Routine & Comprehensive Site Walkthrough Workbook","DOLE OSHS Rule 1040, 1060 / RA 9514","Daily / Weekly / Monthly","Depot 1 & 2"],
-["MFI-DVO-HSSE-YRD-02","04","04 - Workplace Inspection","Container Depot & Welfare Facilities Inspection Workbook","DOLE OSHS Rule 1060, 1100, 1150","Daily / Weekly","Depot 1 & 2"],
-["MFI-DVO-HSSE-EQP-03","04","04 - Workplace Inspection","Heavy Equipment, Lifting Gear & Safety Devices Workbook","DOLE OSHS Rule 1150, 1200 / DO 128-13","Daily / Monthly / Quarterly","Depot 1 & 2"],
-["MFI-DVO-HSSE-MNT-04","04","04 - Workplace Inspection","Preventive Maintenance, Breakdown & Release-to-Service","DOLE OSHS Rule 1200","Monthly / As Needed","Depot 1 & 2"],
-["MFI-DVO-HSSE-INC-01","05","05 - Incident & Investigation","Unified Incident, Injury & 24-Hour DOLE Notification","DOLE OSHS Rule 1050 / DO 252-25","Per Incident / Case","Depot 1 & 2"],
-["MFI-DVO-HSSE-INV-02","05","05 - Incident & Investigation","Incident Investigation, 5-Whys RCA & Learning Team","ISO 45001 Cl. 5.4 & 10.2","Per Incident","Depot 1 & 2"],
-["MFI-DVO-HSSE-KPI-03","05","05 - Incident & Investigation","Incident Statistics, Trend Analysis & Safety KPI (DIFR/DISR)","DOLE OSHS Rule 1050 / ISO 45001 Cl. 9.1","Monthly","Depot 1 & 2"],
-["MFI-DVO-HSSE-CON-01","06","06 - Contractor Compliance","Contractor Master, Prequalification & Competency Workbook","DO 198-18 Sec. 14, 16, 21","Before Mobilization / Monthly","Depot 1 & 2"],
-["MFI-DVO-HSSE-CFI-02","06","06 - Contractor Compliance","Contractor Field Inspection, TBT, PTW & Violations","DO 198-18 / ISO 45001 Cl. 8.1.4","Weekly / As Needed","Depot 1 & 2"],
-["MFI-DVO-HSSE-CPF-03","06","06 - Contractor Compliance","Contractor Monthly HSSE Performance & Weighted Scorecard","ISO 45001 Cl. 8.1.4 / DO 198-18","Monthly / Quarterly","Depot 1 & 2"],
-["MFI-DVO-HSSE-GAT-01","07","07 - Traffic & Transportation","Gatehouse Vehicle Entry/Exit, Truck Inspection & Driver PPE","Depot Security & Traffic SOP","Daily","Depot 1 & 2"],
-["MFI-DVO-HSSE-TRF-02","07","07 - Traffic & Transportation","Yard Traffic Management & Container Handling Safety","Depot Traffic SOP / Rule 1150","Daily / Weekly","Depot 1 & 2"],
-["MFI-DVO-HSSE-TVL-03","07","07 - Traffic & Transportation","Traffic Violation & Incident Trend Workbook","Depot Traffic SOP / ISO 45001 Cl. 9.1","Monthly / As Needed","Depot 1 & 2"],
-["MFI-DVO-HSSE-TRN-01","08","08 - Occupational Health & Training","OSH Training Matrix & Operator Authorization Workbook","DO 198-18 Sec. 14 & 16 / Rule 1150","Daily / Monthly / Quarterly","Depot 1 & 2"],
-["MFI-DVO-HSSE-MED-02","08","08 - Occupational Health & Training","Occupational Health, Medical Exam & Daily BP Monitoring","DOLE OSHS Rule 1050 & 1960","Daily / Quarterly / Annual","Depot 1 & 2"],
-["MFI-DVO-HSSE-FAD-03","08","08 - Occupational Health & Training","First Aider Roster, First Aid Supplies & Health Promotion","DOLE OSHS Rule 1960 / DO 102-10","Daily / Monthly","Depot 1 & 2"],
-["MFI-DVO-HSSE-EXP-04","08","08 - Occupational Health & Training","Workplace Hygiene, Heat Stress, Fatigue & Drinking Water","DOLE Labor Advisory 08-23 / Rule 1060","Daily / Weekly / Quarterly","Depot 1 & 2"],
-["MFI-DVO-HSSE-ERP-01","09","09 - Emergency Preparedness","Emergency Preparedness Plan, ERT Roster & Contacts","RA 9514 (Fire Code) / DO 198-18","Quarterly / Annual","Depot 1 & 2"],
-["MFI-DVO-HSSE-FEQ-02","09","09 - Emergency Preparedness","Fire Extinguisher, Hydrant, Spill Kit & Exit Readiness","RA 9514 / DENR / RA 6969","Weekly / Monthly","Depot 1 & 2"],
-["MFI-DVO-HSSE-DRL-03","09","09 - Emergency Preparedness","Unified Emergency Drill Report & Post-Drill Evaluation","RA 9514 / ISO 14001 / ISO 45001 Cl. 8.2","Semi-Annual / Annual","Depot 1 & 2"],
-["MFI-DVO-HSSE-ENV-01","10","10 - Environmental & PCO","DENR Statutory Reporting & Air/Emission Compliance","DAO 2014-02 / DAO 2003-30 / RA 8749","Monthly / Quarterly / Semi-Annual","Depot 1 & 2"],
-["MFI-DVO-HSSE-HAZ-02","10","10 - Environmental & PCO","Chemical Inventory (GHS/SDS), HazWaste & Wastewater","RA 6969 / RA 9275 / DO 136-14","Weekly / Monthly / Quarterly","Depot 1 & 2"],
-["MFI-DVO-HSSE-SEC-01","11","11 - Security Management","Depot Security, CCTV, Patrol, Container Seal & Breach","ISO 28000 / ISO 17712 / Security SOP","Daily / As Needed","Depot 1 & 2"],
-["MFI-DVO-HSSE-CAP-01","12","12 - CAPA & Performance","Unified Master CAPA, Follow-Up & Risk Reduction","ISO 45001 Cl. 10.2","Weekly / Monthly","Depot 1 & 2"],
-["MFI-DVO-HSSE-DSH-02","12","12 - CAPA & Performance","Executive HSSE KPI Monitoring Dashboard Workbook","ISO 45001 Cl. 9.1.1","Monthly","Depot 1 & 2"]
-];
-let registers = RAW_REGISTERS.map(r => ({
-code: r [0], modCode: r [1], module: r [2], name: r [3], ref: r [4], freq: r [5], location: r [6], status: "URGENT", fileUrl: ""
-}));
-const VENDOR_CHOICES = ["Maersk Internal", "PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS", "SHIELDS", "KTC RESCUE", "KODUS RESCUE", "3rd Party / Contractor"];
-const MOD_01_04_WIREFRAMES = {
-"MFI-DVO-HSSE-REG-01": {
-moduleTitle: "Governance & System", workbookTitle: "Document Control, Master Compliance & Objectives Workbook",
-tabs: [
-{ id: "1.1", title: "HSSE Doc Master List & Revision Log", docOptions: ["HSSE Policy Statement", "HSSE Management System Manual", "Document & Record Control Procedure", "Safe Work Procedures (SWP) Master List"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "1.2", title: "Master OSH & ISO 45001 Checklist", docOptions: ["RA 11058 / DO 198-18 Approved OSH Program", "DOLE Rule 1030 Safety Officer Designation", "DOLE Rule 1040 HSC Organization", "ISO 45001 Full System Audit"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "1.3", title: "HSSE Objectives & Targets Tracker", docOptions: ["OBJ-01: Zero LTI & Fatalities", "OBJ-02: 100% Pre-Use & PTW Compliance", "OBJ-03: 100% OSH Training & Daily BP", "OBJ-04: 100% Statutory Reporting"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-  "MFI-DVO-HSSE-AUD-02": {
-moduleTitle: "Governance & System", workbookTitle: "Internal Audit Master Workbook",
-tabs: [
-{ id: "2.1", title: "HSSE Annual Audit Plan", docOptions: ["Q1 Internal Audit — Governance & Legal", "Q2 Internal Audit — Yard & Equipment", "Q3 Internal Audit — Contractor & PTW", "Q4 Internal Audit — Health, Env & Security"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "2.2", title: "ISO 19011 Audit Checklist & Findings", docOptions: ["ISO 45001 Cl. 4–6 Audit", "ISO 45001 Cl. 7–8 Audit", "ISO 45001 Cl. 9–10 Audit"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-REP-03": {
-moduleTitle: "Governance & System", workbookTitle: "HSSE Accomplishment & Annual Performance Workbook",
-tabs: [
-{ id: "3.1", title: "HSSE Monthly Accomplishment Report", docOptions: ["Monthly HSSE Accomplishment Report (DO 252-25)", "Monthly Maersk Global HSSE KPI Submission"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "3.2", title: "HSSE Annual Performance Report", docOptions: ["Annual HSSE Performance Evaluation Report", "Annual DOLE Statutory Compliance Summary"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-MTG-04": {
-moduleTitle: "Governance & System", workbookTitle: "Management Review & OSH Committee Minutes Workbook",
-tabs: [
-{ id: "4.1", title: "Management Review Register", docOptions: ["Semi-Annual Top Management Review (Cl. 9.3)", "Annual Policy & Objective Review Sign-Off"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "4.2", title: "OSH Committee Meeting Minutes", docOptions: ["Monthly HSC Meeting (DOLE Rule 1040)", "Special / Emergency OSH Committee Meeting"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-LEG-01": {
-moduleTitle: "Legal & Regulatory", workbookTitle: "OSH Legal Compliance & Statutory Permits Workbook",
-tabs: [
-{ id: "1.1", title: "OSH Legal Compliance Register", docOptions: ["RA 11058 & DO 252-25 Compliance", "DOLE Rule 1030 & 1040 Compliance", "DOLE DO 136-14 GHS Program", "DOLE Labor Advisory 08-23 Heat Stress"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "1.2", title: "Statutory Permits & Registrations", docOptions: ["DOLE Rule 1020 Registration", "BFP Fire Safety Inspection Certificate (FSIC)", "DOLE PTO — Air Receiver / Compressor", "DOLE PTO — Standby Generator & Electrical"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-DOL-02": {
-moduleTitle: "Legal & Regulatory", workbookTitle: "DOLE Mandatory Statutory Reports Workbook",
-tabs: [
-{ id: "2.1", title: "DOLE Monthly WAIR Filing Log", docOptions: ["DOLE Monthly WAIR — Zero Accident Declaration", "DOLE Monthly WAIR — Reportable Incident Filing"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "2.2", title: "DOLE Annual Reports (AEDR & AMR)", docOptions: ["DOLE AEDR (IP-6b) — Due Jan 30", "DOLE AMR (IP-47) — Due Mar 31"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-WEM-03": {
-moduleTitle: "Legal & Regulatory", workbookTitle: "Work Environment Measurement (WEM) Master File",
-tabs: [
-{ id: "3.1", title: "WEM Monitoring & Action Log", docOptions: ["DOLE Rule 1070 — Illumination & Noise Survey", "DOLE Rule 1070 — Heat Stress, Dust & Welding Fume Survey"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-RSK-01": {
-moduleTitle: "Risk & Operational Safety", workbookTitle: "HIRAC, Job Hazard Analysis (JHA) & SWP Master Workbook",
-tabs: [
-{ id: "1.1", title: "HIRAC Master Register", docOptions: ["HIRAC — Container Yard Stacking & Reach Stacker", "HIRAC — M&R Container Repair & Welding", "HIRAC — Reefer Plugging & PTI Electrical", "HIRAC — Gatehouse Traffic & Marshalling"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
-{ id: "1.2", title: "Job Hazard Analysis (JHA) & SWP Register", docOptions: ["JHA — Reach Stacker & Side Lifter Handling", "JHA — Hot Work (Welding / Cutting)", "JHA — Working at Height (Container Roof)", "SWP — Reefer Electrical Isolation & LOTO"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-OBS-02": { useWsorTracker: true },
-"MFI-DVO-HSSE-INS-01": { useWsorTracker: true },
-"MFI-DVO-HSSE-MOC-03": {
-moduleTitle: "Risk & Operational Safety", workbookTitle: "Management of Change (MOC) & Critical Risk Control",
-tabs: [
-{ id: "3.1", title: "Management of Change (MOC) Register", docOptions: ["MOC — New Heavy Equipment Introduction", "MOC — Yard Traffic / Stacking Modification", "MOC — New Contractor / Process / Chemical"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_implDate", label: "Implementation Date", type: "date" }, { id: "wf_changeReason", label: "Change Reason", type: "text", placeholder: "Describe change and reason..." }] },
-{ id: "3.2", title: "Critical Risk Control Verification", docOptions: ["Critical Risk — Lifting & Exclusion Zone", "Critical Risk — Pedestrian & Mobile Plant", "Critical Risk — Electrical LOTO & Height"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
-]
-},
-"MFI-DVO-HSSE-PTW-04": {
-moduleTitle: "Risk & Operational Safety", workbookTitle: "Unified Permit-to-Work (PTW), LOTO & Gas Testing Workbook",
-tabs: [
-{ id: "4.1", title: "Unified PTW, LOTO & Gas Testing Register", docLabel: "Type of PTW", docOptions: ["PTW — Master Permit to work", "PTW — Hot Work Permit", "PTW — Working at Height Permit", "PTW — Confined Space & Gas Testing", "PTW — Electrical Isolation & LOTO", "PTW — Critical Lifting & Excavation"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }, { id: "wf_dateStart", label: "Date Start", type: "date" }, { id: "wf_dateEnd", label: "Date End", type: "date" }, { id: "wf_applicant", label: "Permit Applicant", type: "text", placeholder: "Full name of Permit Applicant..." }] },
-{ id: "4.2", title: "PTW Compliance Audit Log", docOptions: ["Weekly Active PTW Field Verification Audit", "PTW Shift Handover & Close-Out Audit"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }, { id: "wf_auditFindings", label: "Audit Findings", type: "text", placeholder: "Enter audit findings..." }, { id: "wf_correctiveAction", label: "Corrective Action", type: "text", placeholder: "Enter corrective action..." }] }
-]
-},
-"MFI-DVO-HSSE-YRD-02": {
-moduleTitle: "Workplace Inspection", workbookTitle: "Container Depot & Welfare Facilities Inspection",
-tabs: [
-{ id: "2.1", title: "Yard, Workshop, Washing & Reefer Inspection", docOptions: ["Container Yard & Stacking Alignment Inspection", "M&R Repair Bay & Washing Area Inspection", "Reefer Rack & Power Outlets Inspection"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }] },
-{ id: "2.2", title: "Office, Canteen & Welfare Inspection", docOptions: ["Admin Office & Clinic Inspection", "Canteen, Drinking Water & Restrooms Inspection"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }] }
-]
-},
-"MFI-DVO-HSSE-EQP-03": {
-moduleTitle: "Workplace Inspection", workbookTitle: "Heavy Equipment, Lifting Gear & Safety Devices",
-tabs: [
-{ id: "3.1", title: "Equipment & Machinery Master Inventory", docOptions: ["Reach Stacker / Empty Container Handler", "Side Lifter / Forklift / Yard Tractor", "Air Compressor / Standby Generator Set"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }] },
-{ id: "3.2", title: "Daily Heavy Equipment Pre-Use Log", subBanner: "WEEKLY SUBMISSION", docOptions: ["Daily Pre-Use — Reach Stacker", "Daily Pre-Use — Side Lifter", "Daily Pre-Use — Forklift"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }] },
-{ id: "3.3", title: "Lifting Gear, Harness & Portable Tools", subBanner: "WEEKLY / MONTHLY SUBMISSION", docOptions: ["Wire Rope Slings, Shackles & Spreader", "Full Body Harnesses & Double Lanyards", "Portable Power Tools & Welding Machines"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }] }
-]
-},
-"MFI-DVO-HSSE-MNT-04": {
-moduleTitle: "Workplace Inspection", workbookTitle: "Preventive Maintenance, Breakdown & Release-to-Service",
-tabs: [
-{ id: "4.1", title: "PM, Breakdown & Release-to-Service Register", docOptions: ["Scheduled Preventive Maintenance (PM)", "Equipment Breakdown / Safety Defect Tag-Out", "Post-Repair Release-to-Service Certificate"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A", "OPEN", "CLOSED"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "select", options: VENDOR_CHOICES }, { id: "wf_dateBreakdown", label: "Breakdown Date", type: "date" }, { id: "wf_dateRepaired", label: "Repaired Date", type: "date" }, { id: "wf_breakdownDesc", label: "Breakdown Description", type: "text", placeholder: "Describe breakdown / repair scope..." }] }
-]
-}
-};
-    // =========================================================================
-// 4. CENTRALIZED SYNC ENGINE (SUPABASE + REALTIME + GOOGLE SHEETS)
-// =========================================================================
-let isSyncingNow = false;
-function getManilaDateStr() {
-return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
-}
-function getManilaTimestamp() {
-return new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" });
-}
-function getActiveMondayCycleInfo() {
-const phNow = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }));
-const dayOfWeek = phNow.getDay();
-const mins = phNow.getHours() * 60 + phNow.getMinutes();
-let diffToMonday = dayOfWeek === 0 ? 6 : (dayOfWeek - 1);
-if (dayOfWeek === 1 && mins < 1) diffToMonday = 7;
-const mondayDate = new Date(phNow.getFullYear(), phNow.getMonth(), phNow.getDate() - diffToMonday);
-const monthsShort = ["Jan.","Feb.","Mar.","Apr.","May","Jun.","Jul.","Aug.","Sep.","Oct.","Nov.","Dec."];
-return {
-cycleKey: mondayDate.getFullYear() + "-" + String(mondayDate.getMonth() + 1).padStart(2, "0") + "-" + String(mondayDate.getDate()).padStart(2, "0"),
-formattedLabel: monthsShort[mondayDate.getMonth()] + " " + mondayDate.getDate() + ", " + mondayDate.getFullYear()
-};
-}
-function checkMondayResetIfNeeded() {
-const info = getActiveMondayCycleInfo();
-const lbl = document.getElementById("ptwWeekLabel");
-if (lbl) lbl.textContent = "MONDAY OF " + info.formattedLabel;
-if (centralState.mondayCycleKey && centralState.mondayCycleKey !== info.cycleKey) {
-centralState.mondayCycleKey = info.cycleKey;
-Object.keys(centralState.dualDepotPtw).forEach(v => {
-centralState.dualDepotPtw[v] = { d1: "Pending", d2: "Pending" };
-});
-centralState.ktcRescueCount = 0;
-centralState.kodusRescueCount = 0;
-saveCentralStateToCloud("MONDAY_WEEKLY_RESET");
-} else if (!centralState.mondayCycleKey) {
-centralState.mondayCycleKey = info.cycleKey;
-}
-}
-async function saveCentralStateToCloud(reason) {
-if (!sb || !currentUser) return;
-try {
-await sb.from("portal_state").upsert({
-id: "MFI_DVO_HSSE_CENTRAL_STATE",
-state_json: centralState,
-updated_at: new Date().toISOString()
-}, { onConflict: "id" });
-} catch (e) {
-console.warn("Central state upsert error:", e);
-}
-}
-async function loadCentralStateFromCloud() {
-if (!sb) return;
-try {
-const res = await sb.from("portal_state").select("state_json").eq("id", "MFI_DVO_HSSE_CENTRAL_STATE").maybeSingle();
-if (res && res.data && res.data.state_json && Object.keys(res.data.state_json).length > 0) {
-const remote = res.data.state_json;
-centralState = {
-...centralState,
-...remote,
-settings: { ...centralState.settings, ...(remote.settings || {}) },
-clinicInventory: { ...centralState.clinicInventory, ...(remote.clinicInventory || {}) }
-};
-}
-} catch (e) {
-console.warn("Load central state error:", e);
-}
-}
-async function syncAllDataFromCloud() {
-if (isSyncingNow || !sb || !currentUser) return;
-isSyncingNow = true;
-const badge = document.getElementById("liveSyncBadge");
-if (badge) badge.textContent = "↻ SYNCING...";
-try {
-await loadCentralStateFromCloud();
-checkMondayResetIfNeeded();
-applyBrandingAndSettings();
-const logsRes = await sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(1000);
-allLogsCache = (logsRes && Array.isArray(logsRes.data)) ? logsRes.data : [];
-// Reset registers to baseline URGENT unless overridden by custom N/A or actual log
-registers.forEach(r => {
-const customF = centralState.settings.customFreqs[r.code];
-if (customF) r.freq = customF.freq;
-r.status = r.freq === "N/A" ? "N/A" : "URGENT";
-r.fileUrl = "";
-});
-// Apply latest log status & fileUrl to each register
-const seenRegs = new Set();
-allLogsCache.forEach(log => {
-if (!seenRegs.has(log.control_no)) {
-const idx = registers.findIndex(r => r.code === log.control_no);
-if (idx > -1 && registers[idx].freq !== "N/A") {
-seenRegs.add(log.control_no);
-registers[idx].status = log.status || "Complied";
-registers[idx].location = log.depot_location || registers[idx].location;
-if (log.file_url) registers[idx].fileUrl = log.file_url;
-}
-}
-});
-renderSidebar();
-renderTable();
-renderExecDashboard();
-renderHsseCalendar();
-updateLiveManpowerButton();} finally {
-isSyncingNow = false;
-if (badge) badge.textContent = "● LIVE SYNC";
-}
-}
-function pushToGoogleSheet(payload) {
-fetch(MASTER_GSCRIPT_URL, {
-method: "POST",
-mode: "no-cors",
-headers: { "Content-Type": "text/plain;charset=utf-8" },
-body: JSON.stringify(payload)
-}).catch(() => {});
-}
-    function recordAuditLog(actionType, moduleLabel, seriesNo, detailsText) {
-const userName = document.getElementById("statUser")?.textContent || currentUser?.email || "Portal User";
-const entry = {
-logId: "LOG-" + Date.now(),
-timestamp: getManilaTimestamp(),
-userName: userName,
-userEmail: currentUser?.email || "",
-userRole: currentRole,
-action: actionType,
-moduleName: moduleLabel || "PORTAL",
-seriesNo: seriesNo || "N/A",
-summary: detailsText || ""
-};
-centralState.auditLogs.unshift(entry);
-if (centralState.auditLogs.length > 500) centralState.auditLogs.length = 500;
-return entry;
-}
-function generateNextSeriesNo(baseCode) {
-const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
-const normalized = prefixBase.endsWith("-") ? prefixBase : prefixBase + "-";
-const prefix = (centralState.settings.testingMode ? "[TEST]-" : "") + normalized;
-const yr = new Date().getFullYear();
-const shortCode = baseCode.replace(/^MFI-DVO-HSSE-/, "");
-const key = prefix + shortCode + "-" + yr;
-const nextNum = (Number(centralState.seriesCounters[key]) || 0) + 1;
-centralState.seriesCounters[key] = nextNum;
-return key + "-" + String(nextNum).padStart(4, "0");
-}
-// =========================================================================
-// 5. AUTHENTICATION, ROLES & CONTRACTOR SCOPE
-// =========================================================================
-function showAuthMsg(text, isErr) {
-const el = document.getElementById("authMsg");
-el.textContent = text;
-el.className = "auth-msg " + (isErr ? "err" : "ok");
-}
-async function handleLogin() {
-const rawLogin = document.getElementById("l_email").value.trim().toLowerCase().replace(/\s+/g, "");
-const email = rawLogin.includes("@") ? rawLogin : (rawLogin + "@mfi-hsse.local");
-const password = document.getElementById("l_pass").value;
-if (!rawLogin || !password) return showAuthMsg("Please enter your username/email and password.", true);
-const res = await sb.auth.signInWithPassword({ email, password });
-if (res.error) return showAuthMsg(res.error.message, true);
-await loadUserSession(res.data.user);
-}
-async function handleLogout() {
-await sb.auth.signOut();
-currentUser = null;
-document.getElementById("authScreen").style.display = "flex";
-}
-async function loadUserSession(user) {
-currentUser = user;
-const profRes = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
-const profile = profRes.data;
-const isOwner = user.email === OWNER_EMAIL;
-currentRole = isOwner ? "safety_officer" : (profile?.role || "viewer");
-document.getElementById("authScreen").style.display = "none";
-const roleLabels = {
-safety_officer: "SAFETY OFFICER",
-safety_champion: "SAFETY CHAMPION",
-management: "MANAGEMENT",
-clinic_nurse: "NURSE / FIRST-AIDER",
-operations: "OPERATIONS",
-viewer: "VIEWER"
-};
-document.getElementById("userRoleBadge").textContent = isOwner ? "HSSE OFFICER (OWNER)" : (roleLabels[currentRole] || currentRole.toUpperCase());
-document.getElementById("statUser").textContent = profile?.full_name || user.email;
-document.getElementById("adminUsersBtn").style.display = isOwner ? "inline-block" : "none";
-document.getElementById("settingsBtn").style.display = isOwner ? "inline-block" : "none";
-await syncAllDataFromCloud();
-const allowedMods = centralState.settings.roleModules[currentRole] || [];
-document.querySelectorAll("#quickEntryBar button").forEach(btn => {
-const mod = btn.getAttribute("data-mod");
-btn.style.display = (isOwner || allowedMods.includes(mod)) ? "inline-block" : "none";
-});
-setupRealtimeSubscription();
-fetchTibungcoWeather();
-}
-function canCurrentUserEditOrDelete() {
-if (!currentUser) return false;
-if (currentUser.email === OWNER_EMAIL) return true;
-if (centralState.settings.userCanEdit[currentUser.id] === "yes") return true;
-return currentRole === "safety_officer";
-}
-function getCurrentUserContractorScope() {
-if (!currentUser || currentUser.email === OWNER_EMAIL) return "ALL";
-return centralState.settings.userContractors[currentUser.id] || "ALL";
-}
-function setupRealtimeSubscription() {
-sb.channel("mfi-central-realtime")
-.on("postgres_changes", { event: "", schema: "public", table: "hsse_logs" }, () => syncAllDataFromCloud())
-.on("postgres_changes", { event: "", schema: "public", table: "portal_state" }, () => syncAllDataFromCloud())
-.subscribe();
-}
-sb.auth.getSession().then(res => {
-if (res.data?.session?.user) loadUserSession(res.data.session.user);
-});
-// =========================================================================
-// 6. SIDEBAR, REGISTERS TABLE & EXECUTIVE DASHBOARD (ZERO BASELINE)
-// =========================================================================
-function applyBrandingAndSettings() {
-const comp = centralState.settings.companyDetails;
-if (comp) {
-document.getElementById("hdrCompanyName").textContent = comp.name;
-document.getElementById("hdrSeriesBadge").textContent = comp.series;
-document.getElementById("hdrAddress").textContent = comp.address;
-const logoBox = document.querySelector("header .logo-box");
-if (logoBox) {
-logoBox.innerHTML = comp.logoUrl
-? <img src="\${comp.logoUrl}" alt="Logo" style="width:100%;height:100%;object-fit:contain;border-radius:6px" />
-: "★";
-}
-}
-if (centralState.settings.customModules) {
-Object.keys(centralState.settings.customModules).forEach(c => {
-const title = centralState.settings.customModules[c]?.title;
-if (title) {
-const mIdx = MODULES.findIndex(m => m.startsWith(c + " -") || m.startsWith(c + " "));
-if (mIdx > -1) MODULES[mIdx] = title;
-registers.forEach(r => { if (r.modCode === c) r.module = title; });
-}
-});
-}
-}
-function renderSidebar() {
-document.getElementById("moduleNav").innerHTML = MODULES.map(m => {
-const count = m === "ALL" ? registers.length : registers.filter(r => r.module === m).length;
-const isActive = activeModule === m;
-return `<button type="button" class="nav-btn isActive ? "active" : """ onclick="selectModule('{m}')">
-</button>`;}).join("");
-}
-function selectModule(m) { activeModule = m; renderSidebar(); renderTable(); }
-function filterUrgentOnly() {
-urgentOnly = !urgentOnly;
-document.getElementById("urgentToggleBtn").textContent = urgentOnly ? "Showing Urgent (Reset)" : "Show Urgent Only";
-renderTable();
-}
-function renderTable() {
-const q = document.getElementById("searchInput").value.toLowerCase();
-const locFilter = document.getElementById("globalDepotFilter").value;
-const isOwner = currentUser?.email === OWNER_EMAIL;
-const allowedMods = isOwner
-? ["01","02","03","04","05","06","07","08","09","10","11","12"]
-: (centralState.settings.roleModules[currentRole] || []);
-const statusRank = { "URGENT": 1, "Due Soon": 2, "Complied": 3, "N/A": 4 };
-const filtered = registers.filter(r => {
-if (activeModule !== "ALL" && r.module !== activeModule) return false;
-if (urgentOnly && r.status !== "URGENT") return false;
-if (locFilter !== "ALL" && !r.location.includes(locFilter) && r.location !== "Depot 1 & 2") return false;
-return (r.code + " " + r.name + " " + r.ref + " " + r.module).toLowerCase().includes(q);
-}).sort((a, b) => (statusRank[a.status] || 9) - (statusRank[b.status] || 9));
-document.getElementById("statTotal").textContent = registers.length;
-document.getElementById("statOk").textContent = registers.filter(r => r.status === "Complied").length;
-document.getElementById("statUrgent").textContent = registers.filter(r => r.status === "URGENT").length;
-const freqChoices = ["Daily", "Per Shift / Task", "Weekly", "Bi-Weekly", "Monthly", "Quarterly", "Semi-Annual", "Annual", "Per Incident / As Needed", "N/A"];
-document.getElementById("registerTableBody").innerHTML = filtered.map(r => {
-const isNA = r.status === "N/A" || r.freq === "N/A";
-const badgeClass = isNA ? "" : (r.status === "URGENT" ? "badge-urgent" : r.status === "Due Soon" ? "badge-due" : "badge-ok");
-const badgeStyle = isNA ? 'style="background:#1e293b;color:#94a3b8;border:1px solid #475569"' : "";
-const canUpload = allowedMods.includes(r.modCode);
-const canEdit = canCurrentUserEditOrDelete();
-  let actionBtn = '<span style="color:#64748b;font-size:11px">View Only</span>';
-if (canEdit) {
-actionBtn = <button type="button" class="btn btn-sky" style="padding:4px 8px;font-size:11px" onclick="openUpdateModal('\${r.code}', true)">Edit / Upload</button>;
-} else if (canUpload) {
-actionBtn = <button type="button" class="btn btn-green" style="padding:4px 8px;font-size:11px" onclick="openUpdateModal('\${r.code}', false)">+ Upload File</button>;
-}
-const fileCell = r.fileUrl
-? <a href="\${r.fileUrl}" target="_blank" class="scan-link">📎 Open File / Scan</a>
-: <span style="color:#64748b;font-style:italic">None attached</span>;
-const freqCell = isOwner
-? <select style="padding:3px 5px;font-size:11px;width:130px" onchange="changeRegisterFrequency('\${r.code}', this.value)"> \${freqChoices.map(f => <option value="
-f"f "
-𝑓"
-{r.freq === f ? "selected" : ""}>${f}</option>).join("")} </select>
-: r.freq;
-return `<tr>
-${r.code}${r.module}${r.name}${r.ref}${freqCell}${r.location}{isNA ? "N/A" : r.status}${fileCell}${actionBtn}`;}).join("");
-}
-async function changeRegisterFrequency(code, newFreq) {
-const reg = registers.find(r => r.code === code);
-if (!reg) return;
-reg.freq = newFreq;
-reg.status = newFreq === "N/A" ? "N/A" : "URGENT";
-centralState.settings.customFreqs[code] = { freq: reg.freq, status: reg.status };
-await saveCentralStateToCloud("UPDATE_FREQUENCY");
-renderTable();
-renderExecDashboard();
-}
-function toggleExecPanel() {
-const panel = document.getElementById("execDashboardPanel");
-const btn = document.getElementById("toggleDashBtn");
-const hidden = panel.style.display === "none";
-panel.style.display = hidden ? "block" : "none";
-btn.textContent = hidden ? "📊 Hide Analytics" : "📊 Show Analytics";
-}
-function calcModCompliancePct(modCodes) {
-const subset = registers.filter(r => modCodes.includes(r.modCode) && r.status !== "N/A");
-if (!subset.length) return 0;
-const ok = subset.filter(r => r.status === "Complied").length;
-return Math.round((ok / subset.length) * 100);
-}
-function renderExecDashboard() {
-const wf = document.getElementById("windyFrame");
-const wl = document.getElementById("windyFullLink");
-if (wf && !wf.src) {
-wf.src = "windy.com";
-}
-if (wl) wl.href = "windy.com";
-// 1. Safe Man-Hours (Starts at 0 unless baseline set)
-const addedHours = (centralState.dailyManpower || []).reduce((sum, rec) => sum + (Number(rec.totalHours) || 0), 0);
-const totalSafeHours = (Number(centralState.settings.manHoursBaseline) || 0) + addedHours;
-// 2. Lagging Incidents (Computed strictly from centralState.incidentRecords — starts at 0)
-const incs = centralState.incidentRecords || [];
-const countType = t => incs.filter(i => i.type === t).length;
-const lti = countType("LTI"), mtc = countType("MTC"), fac = countType("FAC");
-const nm = countType("Near-Miss"), prop = countType("Prop/Veh Dmg"), env = countType("Env. Incident");
-const lostDays = incs.reduce((sum, i) => sum + (Number(i.lostDays) || 0), 0);
-const difr = totalSafeHours > 0 ? ((lti * 1000000) / totalSafeHours).toFixed(2) : "0.00";
-const disr = totalSafeHours > 0 ? ((lostDays * 1000000) / totalSafeHours).toFixed(2) : "0.00";
-const activeRegs = registers.filter(r => r.status !== "N/A");
-const totalRegs = activeRegs.length || 1;
-const compRegs = activeRegs.filter(r => r.status === "Complied").length;
-const dueRegs = activeRegs.filter(r => r.status === "Due Soon").length;
-const overRegs = activeRegs.filter(r => r.status === "URGENT").length;
-document.getElementById("kpiManHours").textContent = totalSafeHours.toLocaleString();
-document.getElementById("kpiDifr").textContent = difr;
-document.getElementById("kpiDisr").textContent = disr;
-document.getElementById("kpiCompPct").textContent = ((compRegs / totalRegs) * 100).toFixed(2) + "%";
-document.getElementById("kpiOverdue").textContent = overRegs;
-document.getElementById("docStatusSummary").textContent = Compliant: \${compRegs} | Due Soon: \({dueRegs} \vert{} Overdue:\){overRegs};
-// 3. Statutory Watchlist
-const mapRegStat = code => {
-const reg = registers.find(r => r.code === code);
-if (!reg) return "Pending";
-return reg.status === "Complied" ? "Compliant" : (reg.status === "Due Soon" ? "Pending" : "Overdue");
-};
-const statutoryItems = [
-{ agency: "DOLE - WAIR (Accident Report)", due: "Every 20th of Following Month", status: mapRegStat("MFI-DVO-HSSE-DOL-02") },
-{ agency: "DOLE - AEDR (Annual Exposure)", due: "On or Before January 30", status: mapRegStat("MFI-DVO-HSSE-DOL-02") },
-{ agency: "DOLE - AMR (Annual Medical)", due: "On or Before March 31", status: mapRegStat("MFI-DVO-HSSE-DOL-02") },
-{ agency: "DOLE - WEM (Work Env. Measure)", due: "Annual / Risk-Based", status: mapRegStat("MFI-DVO-HSSE-WEM-03") },
-{ agency: "DENR/EMB - SMR & CMR (PCO)", due: "Quarterly / Semi-Annual", status: mapRegStat("MFI-DVO-HSSE-ENV-01") },
-{ agency: "BFP - FSIC & Fire Drill Cert.", due: "Annual / Semi-Annual Drills", status: mapRegStat("MFI-DVO-HSSE-LEG-01") }
-];
-document.getElementById("statutoryBody").innerHTML = statutoryItems.map(s => {
-const cls = s.status === "Compliant" ? "pill-comp" : s.status === "Pending" ? "pill-pend" : "pill-over";
-return <tr><td style="color:#fff;font-weight:600">\${s.agency}</td><td style="color:#94a3b8">\${s.due}</td><td style="text-align:right"><span class="cls">{s.status}</span></td></tr>;
-}).join("");
-// 4. Today's Manpower Banner & Chart (Starts at 0)
-const todayStr = getManilaDateStr();
-const todayShift = (centralState.dailyManpower || []).find(d => d.shiftDate === todayStr);
-const vendors = centralState.settings.subjectVendors || DEFAULT_VENDORS;
-const latestMpCounts = {};
-vendors.forEach(v => { latestMpCounts[v] = 0; });
-const encodedToday = [];
-if (todayShift && Array.isArray(todayShift.rows)) {
-todayShift.rows.forEach(r => {
-latestMpCounts[r.contractor] = (Number(r.dayPax) || 0) + (Number(r.nightPax) || 0);
-if (r.status === "Complied") encodedToday.push(r.contractor);
-});
-}
-const missingToday = vendors.filter(v => !encodedToday.includes(v));
-const banner = document.getElementById("missingVendorBanner");
-if (banner) {
-if (missingToday.length) {
-banner.style.background = "rgba(239,68,68,0.2)";
-banner.style.borderColor = "#ef4444";
-banner.style.color = "#fca5a5";
-banner.textContent = ⚠️ Pending Daily Manpower (todayStr): {missingToday.join(", ")};
-} else {
-banner.style.background = "rgba(16,185,129,0.2)";
-banner.style.borderColor = "#10b981";
-banner.style.color = "#6ee7b7";
-banner.textContent = ✅ All vendors.length Subject Contractors Encoded for {todayStr};
-}
-}
-// 5. Monday PTW Widget & Rescue JO Counters (Starts at 0)
-renderDualDepotPtwList();
-document.getElementById("ktcJoCount").textContent = centralState.ktcRescueCount || 0;
-document.getElementById("kodusJoCount").textContent = centralState.kodusRescueCount || 0;
-// 6. Render Charts
-if (typeof Chart === "undefined") return;
-const chartOpts = {
-indexAxis: "y",
-responsive: true,
-maintainAspectRatio: false,
-plugins: { legend: { display: false } },
-scales: {
-x: { beginAtZero: true, ticks: { color: "#94a3b8", font: { size: 10 }, precision: 0 }, grid: { color: "#1e293b" } },
-y: { ticks: { color: "#cbd5e1", font: { size: 10 } }, grid: { display: false } }
-}
-};
-if (chartLagObj) chartLagObj.destroy();
-chartLagObj = new Chart(document.getElementById("chartLagging"), {
-type: "bar",
-data: {
-labels: ["LTI", "MTC", "FAC", "Near-Miss", "Prop/Veh Dmg", "Env. Incident"],
-datasets: [{ data: [lti, mtc, fac, nm, prop, env], backgroundColor: "#f43f5e", borderRadius: 4 }]
-},
-options: chartOpts
-});
-if (chartLeadObj) chartLeadObj.destroy();
-chartLeadObj = new Chart(document.getElementById("chartLeading"), {
-type: "bar",
-data: {
-labels: ["Risk & PTW (03)", "Inspections (04)", "Contractors (06)", "Traffic (07)", "Health/Trn (08)", "Emergency (09)", "Env/Sec (10-11)"],
-datasets: [{
-data: [
-calcModCompliancePct(["03"]),
-calcModCompliancePct(["04"]),
-calcModCompliancePct(["06"]),
-calcModCompliancePct(["07"]),
-calcModCompliancePct(["08"]),
-calcModCompliancePct(["09"]),
-calcModCompliancePct(["10","11"])
-],
-backgroundColor: "#10b981",
-borderRadius: 4
-}]
-},
-  options: { ...chartOpts, scales: { ...chartOpts.scales, x: { max: 100, beginAtZero: true, ticks: { color: "#94a3b8", font: { size: 10 } }, grid: { color: "#1e293b" } } } }
-});
-if (chartMpObj) chartMpObj.destroy();
-chartMpObj = new Chart(document.getElementById("chartManpower"), {
-type: "bar",
-data: {
-labels: Object.keys(latestMpCounts),
-datasets: [{ data: Object.values(latestMpCounts), backgroundColor: "#38bdf8", borderRadius: 4 }]
-},
-options: chartOpts
-});
-}
-// =========================================================================
-// 7. MONDAY PTW & RESCUE JOB ORDERS
-// =========================================================================
-function renderDualDepotPtwList() {
-const box = document.getElementById("ptwVendorBody");
-if (!box) return;
-const assigned = getCurrentUserContractorScope();
-const vendors = Object.keys(centralState.dualDepotPtw || {});
-box.innerHTML = vendors.filter(v => assigned === "ALL" || assigned === v).map(v => {
-const st = centralState.dualDepotPtw[v] || { d1: "Pending", d2: "Pending" };
-const d1Ok = st.d1 === "Complied" || st.d1 === "N/A";
-const d2Ok = st.d2 === "Complied" || st.d2 === "N/A";
-return `
-${v}`;}).join("");
-}
-async function handleDepotPtwSelect(vendor, depotKey, action) {
-if (!action) return;
-const depotLabel = depotKey === "d1" ? "Depot 1" : "Depot 2";
-if (action === "NA") {
-centralState.dualDepotPtw[vendor][depotKey] = "N/A";
-const seriesNo = generateNextSeriesNo("PTW");
-const audit = recordAuditLog("CREATE_ENTRY", "Monday PTW (03)", seriesNo, vendor ({depotLabel}) marked N/A);
-await saveCentralStateToCloud("PTW_NA");
-await sb.from("hsse_logs").insert([{
-control_no: "MFI-DVO-HSSE-PTW-04",
-module_code: "03",
-report_name: Monday PTW [vendor — {depotLabel}] N/A [\({seriesNo}], depot_location: depotLabel, status: "Complied", remarks: SERIES_NO=\){seriesNo} | Vendor: \({vendor} \vert{}\){depotLabel}: N/A,
-submitted_by: currentUser.id
-}]);
-pushToGoogleSheet({
-action: "CREATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(),
-moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04",
-tabTitle: "Monday PTW Tracker", docTitle: Monday PTW [vendor — {depotLabel}] N/A,
-details: Vendor: \({vendor} \vert{}\){depotLabel}: N/A, location: depotLabel, status: "Complied",
-submittedBy: currentUser.email, audit
-});
-renderDualDepotPtwList();
-} else if (action === "UPLOAD") {
-openMasterPtwPrefilled(vendor, depotLabel, false);
-}
-}
-function openMasterPtwPrefilled(vendorName, depotLabel, isRescueJo) {
-openUpdateModal("MFI-DVO-HSSE-PTW-04", true, "4.1");
-currentModalContext.isRescueJo = !!isRescueJo;
-currentModalContext.presetVendor = vendorName || "";
-const docSel = document.getElementById("wf_docName");
-if (docSel) docSel.value = "PTW — Master Permit to work";
-const depSel = document.getElementById("wf_depotLoc");
-if (depSel && depotLabel) depSel.value = depotLabel;
-const venSel = document.getElementById("wf_vendor");
-if (venSel && vendorName) {
-const match = Array.from(venSel.options).find(o => o.value.toUpperCase() === vendorName.toUpperCase());
-if (match) venSel.value = match.value;
-}
-document.getElementById("modalTitle").textContent = Master Permit to Work (PTW) — vendorName ({depotLabel});
-}
-// =========================================================================
-// 8. REGISTER MODALS (WIREFRAMES 01–04 & STANDARD REGISTERS 05–12)
-// =========================================================================
-function openUpdateModal(code, canEditExisting, selectedTabId) {
-const reg = registers.find(r => r.code === code);
-if (!reg) return;
-const wf = MOD_01_04_WIREFRAMES[reg.code];
-if (wf?.useWsorTracker) return openFullWsorModal("open_new");
-if (!wf) {
-currentModalContext = { type: "STANDARD", code: reg.code, modCode: reg.modCode, name: reg.name };
-document.getElementById("modalTitle").textContent = reg.code — {reg.name};
-document.getElementById("saveEntryBtn").style.display = "inline-block";
-document.getElementById("modalBody").innerHTML = `
-`;
-document.getElementById("entryModal").classList.add("open");
-return;
-}
-// Wireframe Modal for Modules 01–04
-const activeTab = wf.tabs.find(t => t.id === selectedTabId) || wf.tabs[0];
-const previewSeries = generateNextSeriesNo(reg.code);
-// Roll back counter preview until actual save
-const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
-const norm = prefixBase.endsWith("-") ? prefixBase : prefixBase + "-";
-const pfx = (centralState.settings.testingMode ? "[TEST]-" : "") + norm + reg.code.replace(/^MFI-DVO-HSSE-/, "") + "-" + new Date().getFullYear();
-centralState.seriesCounters[pfx] = Math.max(0, (centralState.seriesCounters[pfx] || 1) - 1);
-const todayStr = getManilaDateStr();
-const assignedScope = getCurrentUserContractorScope();
-currentModalContext = {
-type: "WIREFRAME", code: reg.code, modCode: reg.modCode,
-moduleName: wf.moduleTitle, workbookTitle: wf.workbookTitle, tabId: activeTab.id
-};
-document.getElementById("modalTitle").textContent = wf.moduleTitle — {wf.workbookTitle};
-document.getElementById("saveEntryBtn").style.display = "none";
-const tabSwitcher = <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;background:#020617;padding:6px;border-radius:6px;border:1px solid #1e293b"> \${wf.tabs.map(t => <button type="button" class="btn 
-t.id===activeTab.id?"btn−sky"∶"btn−dark""style="font−size∶11px;padding∶5px10px"onclick="openUpdateModal(′t point i d equals equals equals a c t i v e cap T a b point i d question mark " b t n minus s k y " colon " b t n minus d a r k " " s t y l e equals " f o n t minus s i z e colon 11 p x ; p a d d i n g colon 5 p x 10 p x " o n c l i c k equals " o p e n cap U p d a t e cap M o d a l open paren prime
-𝑡.𝑖𝑑===𝑎𝑐𝑡𝑖𝑣𝑒𝑇𝑎𝑏.𝑖𝑑?"𝑏𝑡𝑛−𝑠𝑘𝑦"∶"𝑏𝑡𝑛−𝑑𝑎𝑟𝑘""𝑠𝑡𝑦𝑙𝑒="𝑓𝑜𝑛𝑡−𝑠𝑖𝑧𝑒∶11𝑝𝑥;𝑝𝑎𝑑𝑑𝑖𝑛𝑔∶5𝑝𝑥10𝑝𝑥"𝑜𝑛𝑐𝑙𝑖𝑐𝑘="𝑜𝑝𝑒𝑛𝑈𝑝𝑑𝑎𝑡𝑒𝑀𝑜𝑑𝑎𝑙(′
-{reg.code}',
-!!canEditExisting,′exclamation mark exclamation mark c a n cap E d i t cap E x i s t i n g comma prime
-!!𝑐𝑎𝑛𝐸𝑑𝑖𝑡𝐸𝑥𝑖𝑠𝑡𝑖𝑛𝑔,′
-{t.id}')">${t.title}</button>`).join("")}
-  `;
-const extraHtml = (activeTab.extraFields || []).map(ef => {
-if (ef.type === "select") {
-const opts = ef.options.filter(o => assignedScope === "ALL" || o.toUpperCase().startsWith(assignedScope));
-return <div class="field"><label>\${ef.label}</label><select id="ef.id">{opts.map(o => <option value="${o}">${o}</option>).join("")}</select></div>;
-}
-return <div class="field"><label>\${ef.label}</label><input id="ef.id" type="{ef.type}" value="ef.type==="date"?todayStr:""" placeholder="{ef.placeholder||""}" /></div>;
-}).join("");
-document.getElementById("modalBody").innerHTML = \({tabSwitcher}\){activeTab.subBanner ?<div style="text-align:center;font-size:11px;font-weight:800;color:#fcd34d;background:rgba(245,158,11,0.15);border:1px solid #f59e0b;border-radius:5px;padding:4px">${activeTab.subBanner}</div>` : ""}
+      ["MFI-DVO-HSSE-PTW-04","03","03 - Risk & Operational Safety","Unified Permit-to-Work (PTW), LOTO & Gas Testing Workbook","ISO 45001 Cl. 8.1.2 / DO 128-13","Daily / Per Task","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-INS-01","04","04 - Workplace Inspection","Routine & Comprehensive Site Walkthrough Workbook","DOLE OSHS Rule 1040, 1060 / RA 9514","Daily / Weekly / Monthly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-YRD-02","04","04 - Workplace Inspection","Container Depot & Welfare Facilities Inspection Workbook","DOLE OSHS Rule 1060, 1100, 1150","Daily / Weekly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-EQP-03","04","04 - Workplace Inspection","Heavy Equipment, Lifting Gear & Safety Devices Workbook","DOLE OSHS Rule 1150, 1200 / DO 128-13","Daily / Monthly / Quarterly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-MNT-04","04","04 - Workplace Inspection","Preventive Maintenance, Breakdown & Release-to-Service","DOLE OSHS Rule 1200","Monthly / As Needed","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-INC-01","05","05 - Incident & Investigation","Unified Incident, Injury & 24-Hour DOLE Notification","DOLE OSHS Rule 1050 / DO 252-25","Per Incident / Case","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-INV-02","05","05 - Incident & Investigation","Incident Investigation, 5-Whys RCA & Learning Team","ISO 45001 Cl. 5.4 & 10.2","Per Incident","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-KPI-03","05","05 - Incident & Investigation","Incident Statistics, Trend Analysis & Safety KPI (DIFR/DISR)","DOLE OSHS Rule 1050 / ISO 45001 Cl. 9.1","Monthly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-CON-01","06","06 - Contractor Compliance","Contractor Master, Prequalification & Competency Workbook","DO 198-18 Sec. 14, 16, 21","Before Mobilization / Monthly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-CFI-02","06","06 - Contractor Compliance","Contractor Field Inspection, TBT, PTW & Violations","DO 198-18 / ISO 45001 Cl. 8.1.4","Weekly / As Needed","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-CPF-03","06","06 - Contractor Compliance","Contractor Monthly HSSE Performance & Weighted Scorecard","ISO 45001 Cl. 8.1.4 / DO 198-18","Monthly / Quarterly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-GAT-01","07","07 - Traffic & Transportation","Gatehouse Vehicle Entry/Exit, Truck Inspection & Driver PPE","Depot Security & Traffic SOP","Daily","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-TRF-02","07","07 - Traffic & Transportation","Yard Traffic Management & Container Handling Safety","Depot Traffic SOP / Rule 1150","Daily / Weekly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-TVL-03","07","07 - Traffic & Transportation","Traffic Violation & Incident Trend Workbook","Depot Traffic SOP / ISO 45001 Cl. 9.1","Monthly / As Needed","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-TRN-01","08","08 - Occupational Health & Training","OSH Training Matrix & Operator Authorization Workbook","DO 198-18 Sec. 14 & 16 / Rule 1150","Daily / Monthly / Quarterly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-MED-02","08","08 - Occupational Health & Training","Occupational Health, Medical Exam & Daily BP Monitoring","DOLE OSHS Rule 1050 & 1960","Daily / Quarterly / Annual","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-FAD-03","08","08 - Occupational Health & Training","First Aider Roster, First Aid Supplies & Health Promotion","DOLE OSHS Rule 1960 / DO 102-10","Daily / Monthly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-EXP-04","08","08 - Occupational Health & Training","Workplace Hygiene, Heat Stress, Fatigue & Drinking Water","DOLE Labor Advisory 08-23 / Rule 1060","Daily / Weekly / Quarterly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-ERP-01","09","09 - Emergency Preparedness","Emergency Preparedness Plan, ERT Roster & Contacts","RA 9514 (Fire Code) / DO 198-18","Quarterly / Annual","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-FEQ-02","09","09 - Emergency Preparedness","Fire Extinguisher, Hydrant, Spill Kit & Exit Readiness","RA 9514 / DENR / RA 6969","Weekly / Monthly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-DRL-03","09","09 - Emergency Preparedness","Unified Emergency Drill Report & Post-Drill Evaluation","RA 9514 / ISO 14001 / ISO 45001 Cl. 8.2","Semi-Annual / Annual","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-ENV-01","10","10 - Environmental & PCO","DENR Statutory Reporting & Air/Emission Compliance","DAO 2014-02 / DAO 2003-30 / RA 8749","Monthly / Quarterly / Semi-Annual","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-HAZ-02","10","10 - Environmental & PCO","Chemical Inventory (GHS/SDS), HazWaste & Wastewater","RA 6969 / RA 9275 / DO 136-14","Weekly / Monthly / Quarterly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-SEC-01","11","11 - Security Management","Depot Security, CCTV, Patrol, Container Seal & Breach","ISO 28000 / ISO 17712 / Security SOP","Daily / As Needed","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-CAP-01","12","12 - CAPA & Performance","Unified Master CAPA, Follow-Up & Risk Reduction","ISO 45001 Cl. 10.2","Weekly / Monthly","Depot 1 & 2"],
+      ["MFI-DVO-HSSE-DSH-02","12","12 - CAPA & Performance","Executive HSSE KPI Monitoring Dashboard Workbook","ISO 45001 Cl. 9.1.1","Monthly","Depot 1 & 2"]
+    ];
+
+    let registers = RAW_REGISTERS.map(r => ({
+      code: r[0], modCode: r[1], module: r[2], name: r[3], ref: r[4], freq: r[5], location: r[6], status: "URGENT", fileUrl: ""
+    }));
+
+    function getVendorChoices() {
+      const list = centralState.settings.subjectVendors || DEFAULT_VENDORS;
+      return ["Maersk Internal", ...list.filter(v => v !== "MAERSK"), "KTC RESCUE", "KODUS RESCUE", "3rd Party / Contractor"];
+    }
+
+    const MOD_01_04_WIREFRAMES = {
+      "MFI-DVO-HSSE-REG-01": {
+        moduleTitle: "Governance & System", workbookTitle: "Document Control, Master Compliance & Objectives Workbook",
+        tabs: [
+          { id: "1.1", title: "HSSE Doc Master List & Revision Log", docOptions: ["HSSE Policy Statement", "HSSE Management System Manual", "Document & Record Control Procedure", "Safe Work Procedures (SWP) Master List"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "1.2", title: "Master OSH & ISO 45001 Checklist", docOptions: ["RA 11058 / DO 198-18 Approved OSH Program", "DOLE Rule 1030 Safety Officer Designation", "DOLE Rule 1040 HSC Organization", "ISO 45001 Full System Audit"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "1.3", title: "HSSE Objectives & Targets Tracker", docOptions: ["OBJ-01: Zero LTI & Fatalities", "OBJ-02: 100% Pre-Use & PTW Compliance", "OBJ-03: 100% OSH Training & Daily BP", "OBJ-04: 100% Statutory Reporting"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-AUD-02": {
+        moduleTitle: "Governance & System", workbookTitle: "Internal Audit Master Workbook",
+        tabs: [
+          { id: "2.1", title: "HSSE Annual Audit Plan", docOptions: ["Q1 Internal Audit — Governance & Legal", "Q2 Internal Audit — Yard & Equipment", "Q3 Internal Audit — Contractor & PTW", "Q4 Internal Audit — Health, Env & Security"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "2.2", title: "ISO 19011 Audit Checklist & Findings", docOptions: ["ISO 45001 Cl. 4–6 Audit", "ISO 45001 Cl. 7–8 Audit", "ISO 45001 Cl. 9–10 Audit"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-REP-03": {
+        moduleTitle: "Governance & System", workbookTitle: "HSSE Accomplishment & Annual Performance Workbook",
+        tabs: [
+          { id: "3.1", title: "HSSE Monthly Accomplishment Report", docOptions: ["Monthly HSSE Accomplishment Report (DO 252-25)", "Monthly Maersk Global HSSE KPI Submission"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "3.2", title: "HSSE Annual Performance Report", docOptions: ["Annual HSSE Performance Evaluation Report", "Annual DOLE Statutory Compliance Summary"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-MTG-04": {
+        moduleTitle: "Governance & System", workbookTitle: "Management Review & OSH Committee Minutes Workbook",
+        tabs: [
+          { id: "4.1", title: "Management Review Register", docOptions: ["Semi-Annual Top Management Review (Cl. 9.3)", "Annual Policy & Objective Review Sign-Off"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "4.2", title: "OSH Committee Meeting Minutes", docOptions: ["Monthly HSC Meeting (DOLE Rule 1040)", "Special / Emergency OSH Committee Meeting"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-LEG-01": {
+        moduleTitle: "Legal & Regulatory", workbookTitle: "OSH Legal Compliance & Statutory Permits Workbook",
+        tabs: [
+          { id: "1.1", title: "OSH Legal Compliance Register", docOptions: ["RA 11058 & DO 252-25 Compliance", "DOLE Rule 1030 & 1040 Compliance", "DOLE DO 136-14 GHS Program", "DOLE Labor Advisory 08-23 Heat Stress"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "1.2", title: "Statutory Permits & Registrations", docOptions: ["DOLE Rule 1020 Registration", "BFP Fire Safety Inspection Certificate (FSIC)", "DOLE PTO — Air Receiver / Compressor", "DOLE PTO — Standby Generator & Electrical"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-DOL-02": {
+        moduleTitle: "Legal & Regulatory", workbookTitle: "DOLE Mandatory Statutory Reports Workbook",
+        tabs: [
+          { id: "2.1", title: "DOLE Monthly WAIR Filing Log", docOptions: ["DOLE Monthly WAIR — Zero Accident Declaration", "DOLE Monthly WAIR — Reportable Incident Filing"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "2.2", title: "DOLE Annual Reports (AEDR & AMR)", docOptions: ["DOLE AEDR (IP-6b) — Due Jan 30", "DOLE AMR (IP-47) — Due Mar 31"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-WEM-03": {
+        moduleTitle: "Legal & Regulatory", workbookTitle: "Work Environment Measurement (WEM) Master File",
+        tabs: [
+          { id: "3.1", title: "WEM Monitoring & Action Log", docOptions: ["DOLE Rule 1070 — Illumination & Noise Survey", "DOLE Rule 1070 — Heat Stress, Dust & Welding Fume Survey"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-RSK-01": {
+        moduleTitle: "Risk & Operational Safety", workbookTitle: "HIRAC, Job Hazard Analysis (JHA) & SWP Master Workbook",
+        tabs: [
+          { id: "1.1", title: "HIRAC Master Register", docOptions: ["HIRAC — Container Yard Stacking & Reach Stacker", "HIRAC — M&R Container Repair & Welding", "HIRAC — Reefer Plugging & PTI Electrical", "HIRAC — Gatehouse Traffic & Marshalling"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] },
+          { id: "1.2", title: "Job Hazard Analysis (JHA) & SWP Register", docOptions: ["JHA — Reach Stacker & Side Lifter Handling", "JHA — Hot Work (Welding / Cutting)", "JHA — Working at Height (Container Roof)", "SWP — Reefer Electrical Isolation & LOTO"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-OBS-02": { useWsorTracker: true },
+      "MFI-DVO-HSSE-INS-01": { useWsorTracker: true },
+      "MFI-DVO-HSSE-MOC-03": {
+        moduleTitle: "Risk & Operational Safety", workbookTitle: "Management of Change (MOC) & Critical Risk Control",
+        tabs: [
+          { id: "3.1", title: "Management of Change (MOC) Register", docOptions: ["MOC — New Heavy Equipment Introduction", "MOC — Yard Traffic / Stacking Modification", "MOC — New Contractor / Process / Chemical"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_implDate", label: "Implementation Date", type: "date" }, { id: "wf_changeReason", label: "Change Reason", type: "text", placeholder: "Describe change and reason..." }] },
+          { id: "3.2", title: "Critical Risk Control Verification", docOptions: ["Critical Risk — Lifting & Exclusion Zone", "Critical Risk — Pedestrian & Mobile Plant", "Critical Risk — Electrical LOTO & Height"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [] }
+        ]
+      },
+      "MFI-DVO-HSSE-PTW-04": {
+        moduleTitle: "Risk & Operational Safety", workbookTitle: "Unified Permit-to-Work (PTW), LOTO & Gas Testing Workbook",
+        tabs: [
+          { id: "4.1", title: "Unified PTW, LOTO & Gas Testing Register", docLabel: "Type of PTW", docOptions: ["PTW — Master Permit to work", "PTW — Hot Work Permit", "PTW — Working at Height Permit", "PTW — Confined Space & Gas Testing", "PTW — Electrical Isolation & LOTO", "PTW — Critical Lifting & Excavation"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "vendor_select" }, { id: "wf_dateStart", label: "Date Start", type: "date" }, { id: "wf_dateEnd", label: "Date End", type: "date" }, { id: "wf_applicant", label: "Permit Applicant", type
