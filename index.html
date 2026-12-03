@@ -221,6 +221,7 @@
         <option value="Depot 2">Depot 2 Only</option>
       </select>
             <span id="liveManilaClock" style="font-family:monospace;font-size:11px;color:#bae6fd;background:#0f172a;border:1px solid #334155;padding:4px 8px;border-radius:6px"></span>
+         <button type="button" id="manualRefreshBtn" class="btn btn-green" onclick="manualFullPortalRefresh()">🔄 Refresh</button>
       <button type="button" id="settingsBtn" class="btn btn-sky" style="display:none" onclick="openSettingsModal('users')">⚙️ Settings</button>
       <button type="button" class="btn btn-dark" onclick="handleLogout()">Logout</button>
     </div>
@@ -980,7 +981,7 @@ function exportVaultCSV() {
   a.click();
 }
   let chartLagObj = null, chartLeadObj = null, chartMpObj = null;
-const SUBJECT_VENDORS = new Array("PBCS", "G-FORTUNE", "RMS", "KTC", "KUDOS", "SHIELDS", "MAERSK");
+let SUBJECT_VENDORS = new Array("PBCS", "G-FORTUNE", "RMS", "KTC", "KUDOS", "SHIELDS", "MAERSK");
 let todayEncodedVendors = new Array();
 
 function initWindyRadar() {
@@ -7751,6 +7752,169 @@ recalcDailyManhoursPreview = function() {
 
 // Apply saved watchlist on load
 applyDynamicContractorWatchlist();
+// ============================================================
+// 38. CENTRALIZED MASTER SETTINGS, ALL-USER SYNC & REFRESH ENGINE
+// ============================================================
+async function pullMasterSettingsFromCloud() {
+  if (typeof sb === "undefined" || !sb) return;
+  try {
+    const res = await sb.from("hsse_dashboard_state").select("payload").eq("id", "portal_master_settings").maybeSingle();
+    if (res && res.data && res.data.payload) {
+      portalSettings = Object.assign({}, portalSettings, res.data.payload);
+      localStorage.setItem("mfi_portal_settings", JSON.stringify(portalSettings));
+      const vList = portalSettings.subjectVendors || portalSettings.vendors;
+      if (vList && typeof applyDynamicContractorWatchlist === "function") {
+        applyDynamicContractorWatchlist(vList);
+      }
+      if (typeof applyPortalSettings === "function") applyPortalSettings();
+      if (typeof applySavedCustomFreqsAndModules === "function") applySavedCustomFreqsAndModules();
+      if (typeof applyCompanyBranding === "function") applyCompanyBranding();
+    }
+  } catch (e) {
+    console.warn("Master settings cloud pull:", e);
+  }
+}
+
+// Keep all contractor dropdowns across WSOR, BP Monitoring, and Modules 01-04 synced with SUBJECT_VENDORS
+function syncAllModalContractorDropdowns() {
+  if (!Array.isArray(SUBJECT_VENDORS) || !SUBJECT_VENDORS.length) return;
+  if (Array.isArray(VENDOR_CHOICES)) {
+    const extras = ["Maersk Internal", "KTC RESCUE", "KODUS RESCUE", "3rd Party / Contractor"];
+    VENDOR_CHOICES.length = 0;
+    VENDOR_CHOICES.push("Maersk Internal");
+    SUBJECT_VENDORS.forEach(function(v) {
+      if (!VENDOR_CHOICES.includes(v)) VENDOR_CHOICES.push(v);
+    });
+    extras.slice(1).forEach(function(ex) {
+      if (!VENDOR_CHOICES.includes(ex)) VENDOR_CHOICES.push(ex);
+    });
+  }
+  ["w_vendor", "bp_vendor"].forEach(function(selId) {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = SUBJECT_VENDORS.map(function(v) {
+      return '<option value="' + v + '">' + v + '</option>';
+    }).join("");
+    if (prev && SUBJECT_VENDORS.includes(prev)) sel.value = prev;
+  });
+}
+
+if (typeof _entryModalEl !== "undefined" && _entryModalEl && typeof MutationObserver !== "undefined") {
+  new MutationObserver(function() {
+    if (_entryModalEl.classList.contains("open")) {
+      syncAllModalContractorDropdowns();
+      if (typeof enforceContractorScopeOnModal === "function") enforceContractorScopeOnModal();
+    }
+  }).observe(_entryModalEl, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+}
+
+// Hook real save functions so every entry/edit/closure immediately broadcasts to ALL users
+[
+  "saveWireframeMod01To04",
+  "saveNewOpenWsor",
+  "submitCloseOpenWsor",
+  "saveBpVitalEntry",
+  "saveLaggingIncidentLog",
+  "submitIncidentCapaClosure",
+  "submitAddClinicStock",
+  "confirmFaPatientCase",
+  "submitDualPtwUpload",
+  "markDepotPtwNA",
+  "submitRescueJoModal",
+  "saveCountryGlobalSubmit",
+  "saveCountryGlobalComply",
+  "saveNewCalEvent",
+  "saveModalRecord",
+  "saveEditedMistakenEntry"
+].forEach(function(fnName) {
+  if (typeof window[fnName] === "function" && !window[fnName]._centralHooked) {
+    const _origFn = window[fnName];
+    const wrapped = async function() {
+      const result = await _origFn.apply(this, arguments);
+      if (typeof broadcastCentralizedState === "function") {
+        await broadcastCentralizedState(fnName);
+      }
+      return result;
+    };
+    wrapped._centralHooked = true;
+    window[fnName] = wrapped;
+  }
+});
+
+// Hook Save Series & KPI Rules so HSSE Officer contractor updates sync immediately to all users
+if (typeof saveSeriesAndKpiSettings === "function") {
+  const _origSaveSeries = saveSeriesAndKpiSettings;
+  saveSeriesAndKpiSettings = async function() {
+    await _origSaveSeries();
+    if (typeof applyDynamicContractorWatchlist === "function") {
+      applyDynamicContractorWatchlist(portalSettings.subjectVendors);
+    }
+    if (typeof broadcastCentralizedState === "function") {
+      await broadcastCentralizedState("SERIES_AND_VENDORS_UPDATE");
+    }
+  };
+}
+
+// Manual Refresh Button Handler (next to Logout) + Full Cloud Pull for All Users
+async function manualFullPortalRefresh() {
+  const btn = document.getElementById("manualRefreshBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Syncing...";
+  }
+  try {
+    await pullMasterSettingsFromCloud();
+    if (typeof hydrateCentralizedState === "function") await hydrateCentralizedState();
+    if (typeof syncMonthlyManpowerAcrossAllAccounts === "function") await syncMonthlyManpowerAcrossAllAccounts();
+    if (typeof runFullCrossUserSync === "function") await runFullCrossUserSync();
+    if (typeof syncLogsFromSupabase === "function") await syncLogsFromSupabase();
+    if (typeof syncLiveChartData === "function") await syncLiveChartData();
+    if (typeof syncMondayPtwFromCompliedRecords === "function") syncMondayPtwFromCompliedRecords();
+    if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof renderTable === "function") renderTable();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+    if (btn) btn.textContent = "✅ Synced!";
+  } catch (err) {
+    console.warn("Manual refresh error:", err);
+    if (btn) btn.textContent = "🔄 Refresh";
+  } finally {
+    setTimeout(function() {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "🔄 Refresh";
+      }
+    }, 1500);
+  }
+}
+
+// Ensure every user pulls master settings & centralized state on login and every sync cycle
+if (typeof loadUserSession === "function") {
+  const _origLoadSessionCentral = loadUserSession;
+  loadUserSession = async function(user) {
+    await _origLoadSessionCentral(user);
+    await pullMasterSettingsFromCloud();
+    if (typeof hydrateCentralizedState === "function") await hydrateCentralizedState();
+    if (typeof syncLiveChartData === "function") await syncLiveChartData();
+    if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof renderTable === "function") renderTable();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+  };
+}
+
+if (typeof runFullCrossUserSync === "function") {
+  const _origCrossSyncCentral = runFullCrossUserSync;
+  runFullCrossUserSync = async function() {
+    await pullMasterSettingsFromCloud();
+    await _origCrossSyncCentral();
+  };
+}
+
+setTimeout(pullMasterSettingsFromCloud, 700);
 
 </script>
 </body>
