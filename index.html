@@ -7915,6 +7915,164 @@ if (typeof runFullCrossUserSync === "function") {
 }
 
 setTimeout(pullMasterSettingsFromCloud, 700);
+// ============================================================
+// 38. CENTRALIZED MASTER SETTINGS, ALL-USER SYNC & REFRESH ENGINE
+// ============================================================
+async function pullMasterSettingsFromCloud() {
+  if (typeof sb === "undefined" || !sb) return;
+  try {
+    const res = await sb.from("hsse_dashboard_state").select("payload").eq("id", "portal_master_settings").maybeSingle();
+    if (res && res.data && res.data.payload) {
+      portalSettings = Object.assign({}, portalSettings, res.data.payload);
+      localStorage.setItem("mfi_portal_settings", JSON.stringify(portalSettings));
+      const vList = portalSettings.subjectVendors || portalSettings.vendors;
+      if (vList && typeof applyDynamicContractorWatchlist === "function") {
+        applyDynamicContractorWatchlist(vList);
+      }
+      if (typeof applyPortalSettings === "function") applyPortalSettings();
+      if (typeof applySavedCustomFreqsAndModules === "function") applySavedCustomFreqsAndModules();
+      if (typeof applyCompanyBranding === "function") applyCompanyBranding();
+    }
+  } catch (e) {
+    console.warn("Master settings cloud pull:", e);
+  }
+}
+
+function syncAllModalContractorDropdowns() {
+  if (!Array.isArray(SUBJECT_VENDORS) || !SUBJECT_VENDORS.length) return;
+  if (Array.isArray(VENDOR_CHOICES)) {
+    const extras = ["Maersk Internal", "KTC RESCUE", "KODUS RESCUE", "3rd Party / Contractor"];
+    VENDOR_CHOICES.length = 0;
+    VENDOR_CHOICES.push("Maersk Internal");
+    SUBJECT_VENDORS.forEach(function(v) {
+      if (!VENDOR_CHOICES.includes(v)) VENDOR_CHOICES.push(v);
+    });
+    extras.slice(1).forEach(function(ex) {
+      if (!VENDOR_CHOICES.includes(ex)) VENDOR_CHOICES.push(ex);
+    });
+  }
+  ["w_vendor", "bp_vendor"].forEach(function(selId) {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = SUBJECT_VENDORS.map(function(v) {
+      return '<option value="' + v + '">' + v + '</option>';
+    }).join("");
+    if (prev && SUBJECT_VENDORS.includes(prev)) sel.value = prev;
+  });
+}
+
+if (typeof _entryModalEl !== "undefined" && _entryModalEl && typeof MutationObserver !== "undefined") {
+  new MutationObserver(function() {
+    if (_entryModalEl.classList.contains("open")) {
+      syncAllModalContractorDropdowns();
+      if (typeof enforceContractorScopeOnModal === "function") enforceContractorScopeOnModal();
+    }
+  }).observe(_entryModalEl, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+}
+
+[
+  "saveWireframeMod01To04",
+  "saveNewOpenWsor",
+  "submitCloseOpenWsor",
+  "saveBpVitalEntry",
+  "saveLaggingIncidentLog",
+  "submitIncidentCapaClosure",
+  "submitAddClinicStock",
+  "confirmFaPatientCase",
+  "submitDualPtwUpload",
+  "markDepotPtwNA",
+  "submitRescueJoModal",
+  "saveCountryGlobalSubmit",
+  "saveCountryGlobalComply",
+  "saveNewCalEvent",
+  "saveModalRecord",
+  "saveEditedMistakenEntry"
+].forEach(function(fnName) {
+  if (typeof window[fnName] === "function" && !window[fnName]._centralHooked) {
+    const _origFn = window[fnName];
+    const wrapped = async function() {
+      const result = await _origFn.apply(this, arguments);
+      if (typeof broadcastCentralizedState === "function") {
+        await broadcastCentralizedState(fnName);
+      }
+      return result;
+    };
+    wrapped._centralHooked = true;
+    window[fnName] = wrapped;
+  }
+});
+
+if (typeof saveSeriesAndKpiSettings === "function") {
+  const _origSaveSeries = saveSeriesAndKpiSettings;
+  saveSeriesAndKpiSettings = async function() {
+    await _origSaveSeries();
+    if (typeof applyDynamicContractorWatchlist === "function") {
+      applyDynamicContractorWatchlist(portalSettings.subjectVendors);
+    }
+    if (typeof broadcastCentralizedState === "function") {
+      await broadcastCentralizedState("SERIES_AND_VENDORS_UPDATE");
+    }
+  };
+}
+
+async function manualFullPortalRefresh() {
+  const btn = document.getElementById("manualRefreshBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Syncing...";
+  }
+  try {
+    await pullMasterSettingsFromCloud();
+    if (typeof hydrateCentralizedState === "function") await hydrateCentralizedState();
+    if (typeof syncMonthlyManpowerAcrossAllAccounts === "function") await syncMonthlyManpowerAcrossAllAccounts();
+    if (typeof runFullCrossUserSync === "function") await runFullCrossUserSync();
+    if (typeof syncLogsFromSupabase === "function") await syncLogsFromSupabase();
+    if (typeof syncLiveChartData === "function") await syncLiveChartData();
+    if (typeof syncMondayPtwFromCompliedRecords === "function") syncMondayPtwFromCompliedRecords();
+    if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof renderTable === "function") renderTable();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+    if (btn) btn.textContent = "✅ Synced!";
+  } catch (err) {
+    console.warn("Manual refresh error:", err);
+    if (btn) btn.textContent = "🔄 Refresh";
+  } finally {
+    setTimeout(function() {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "🔄 Refresh";
+      }
+    }, 1500);
+  }
+}
+
+if (typeof loadUserSession === "function") {
+  const _origLoadSessionCentral = loadUserSession;
+  loadUserSession = async function(user) {
+    await _origLoadSessionCentral(user);
+    await pullMasterSettingsFromCloud();
+    if (typeof hydrateCentralizedState === "function") await hydrateCentralizedState();
+    if (typeof syncLiveChartData === "function") await syncLiveChartData();
+    if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+    if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+    if (typeof renderSidebar === "function") renderSidebar();
+    if (typeof renderTable === "function") renderTable();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+  };
+}
+
+if (typeof runFullCrossUserSync === "function") {
+  const _origCrossSyncCentral = runFullCrossUserSync;
+  runFullCrossUserSync = async function() {
+    await pullMasterSettingsFromCloud();
+    await _origCrossSyncCentral();
+  };
+}
+
+setTimeout(pullMasterSettingsFromCloud, 700);
 
 </script>
 </body>
