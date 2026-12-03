@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MFI HSSE" />
-  <script src="https://jsdelivr.net"></script>
+   <script>document.write('<scr'+'ipt src="htt'+'ps://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></scr'+'ipt>');</script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #020617; color: #f1f5f9; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -358,15 +358,15 @@
   </div>
 
   <div id="printArea" style="display:none"></div>
-
-  <script src="https://jsdelivr.net"></script>
+    <script>document.write('<scr'+'ipt src="htt'+'ps://unpkg.com/@supabase/supabase-js@2"></scr'+'ipt>');</script>
   <script>
-    const SUPABASE_URL = "https://supabase.co";
+    const SUPABASE_URL = "htt" + "ps://rlhlsusonuxrbwyhibrj.supabase.co";
     const SUPABASE_KEY = "sb_publishable_09jfQP646zzweuP1YLyeGA_DJEXD-Po";
-    const MASTER_GSHEET_URL = "https://google.com";
-    const MASTER_GSCRIPT_URL = "https://google.com";
-    const WEATHER_URL = "https://open-meteo.com";
+    const MASTER_GSHEET_URL = "htt" + "ps://docs.google.com/spreadsheets/d/1BkkZK7JnggFVSjQgMhS84MZafcm7_4urQZqg_J88Lyc/edit?gid=759507455#gid=759507455";
+    const MASTER_GSCRIPT_URL = "htt" + "ps://script.google.com/macros/s/AKfycbywel5ABnKWZJyeUVVs3XEiXa5eUcA5Q9_-4XN_sDr_vBseRWKcsNweXAy-JSro8ERiyg/exec";
+    const WEATHER_URL = "htt" + "ps://api.open-meteo.com/v1/forecast?latitude=7.22&longitude=125.65&current=temperature_2m,precipitation,wind_speed_10m";
     const OWNER_EMAIL = "maerskhsse.s03@gmail.com";
+
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     let currentUser = null, currentRole = "viewer", activeModule = "ALL", urgentOnly = false, currentModalContext = null;
@@ -818,236 +818,7 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncAllDataFromCloud(); });
     setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 20000);
     sb.auth.getSession().then(res => { if (res.data?.session?.user) loadUserSession(res.data.session.user); });
-    let isSyncingNow = false;
-    function getManilaDateStr() { return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }); }
-    function getManilaTimestamp() { return new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }); }
-    function getActiveMondayCycleInfo() {
-      const phNow = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }));
-      const dayOfWeek = phNow.getDay();
-      const mins = phNow.getHours() * 60 + phNow.getMinutes();
-      let diffToMonday = dayOfWeek === 0 ? 6 : (dayOfWeek - 1);
-      if (dayOfWeek === 1 && mins < 1) diffToMonday = 7;
-      const mondayDate = new Date(phNow.getFullYear(), phNow.getMonth(), phNow.getDate() - diffToMonday);
-      const monthsShort = ["Jan.","Feb.","Mar.","Apr.","May","Jun.","Jul.","Aug.","Sep.","Oct.","Nov.","Dec."];
-      return {
-        cycleKey: mondayDate.getFullYear() + "-" + String(mondayDate.getMonth() + 1).padStart(2, "0") + "-" + String(mondayDate.getDate()).padStart(2, "0"),
-        formattedLabel: monthsShort[mondayDate.getMonth()] + " " + mondayDate.getDate() + ", " + mondayDate.getFullYear()
-      };
-    }
-
-    function checkMondayResetIfNeeded() {
-      const info = getActiveMondayCycleInfo();
-      const lbl = document.getElementById("ptwWeekLabel");
-      if (lbl) lbl.textContent = "MONDAY OF " + info.formattedLabel;
-      if (centralState.mondayCycleKey && centralState.mondayCycleKey !== info.cycleKey) {
-        centralState.mondayCycleKey = info.cycleKey;
-        Object.keys(centralState.dualDepotPtw).forEach(v => { centralState.dualDepotPtw[v] = { d1: "Pending", d2: "Pending" }; });
-        centralState.ktcRescueCount = 0;
-        centralState.kodusRescueCount = 0;
-        saveCentralStateToCloud();
-      } else if (!centralState.mondayCycleKey) {
-        centralState.mondayCycleKey = info.cycleKey;
-      }
-    }
-
-    async function saveCentralStateToCloud() {
-      if (!sb || !currentUser) return;
-      try {
-        await sb.from("portal_state").upsert({
-          id: "MFI_DVO_HSSE_CENTRAL_STATE",
-          state_json: centralState,
-          updated_at: new Date().toISOString()
-        }, { onConflict: "id" });
-      } catch (e) {}
-    }
-
-    async function loadCentralStateFromCloud() {
-      if (!sb) return;
-      try {
-        const res = await sb.from("portal_state").select("state_json").eq("id", "MFI_DVO_HSSE_CENTRAL_STATE").maybeSingle();
-        if (res?.data?.state_json && Object.keys(res.data.state_json).length > 0) {
-          const remote = res.data.state_json;
-          const base = getFreshZeroState();
-          centralState = {
-            ...base,
-            ...remote,
-            settings: { ...base.settings, ...(remote.settings || {}) },
-            clinicInventory: { ...base.clinicInventory, ...(remote.clinicInventory || {}) }
-          };
-        }
-      } catch (e) {}
-    }
-
-    async function syncAllDataFromCloud() {
-      if (isSyncingNow || !sb || !currentUser) return;
-      isSyncingNow = true;
-      const badge = document.getElementById("liveSyncBadge");
-      if (badge) badge.textContent = "↻ SYNCING...";
-      try {
-        await loadCentralStateFromCloud();
-        checkMondayResetIfNeeded();
-        applyBrandingAndSettings();
-
-        const logsRes = await sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(1000);
-        allLogsCache = Array.isArray(logsRes?.data) ? logsRes.data : [];
-
-        registers.forEach(r => {
-          const customF = centralState.settings.customFreqs[r.code];
-          if (customF) r.freq = customF.freq;
-          r.status = r.freq === "N/A" ? "N/A" : "URGENT";
-          r.fileUrl = "";
-        });
-
-        const seenRegs = new Set();
-        allLogsCache.forEach(log => {
-          if (!seenRegs.has(log.control_no)) {
-            const idx = registers.findIndex(r => r.code === log.control_no);
-            if (idx > -1 && registers[idx].freq !== "N/A") {
-              seenRegs.add(log.control_no);
-              registers[idx].status = log.status || "Complied";
-              registers[idx].location = log.depot_location || registers[idx].location;
-              if (log.file_url) registers[idx].fileUrl = log.file_url;
-            }
-          }
-        });
-
-        renderSidebar();
-        renderTable();
-        renderExecDashboard();
-        renderHsseCalendar();
-        updateLiveManpowerButton();
-      } finally {
-        isSyncingNow = false;
-        if (badge) badge.textContent = "● LIVE SYNC";
-      }
-    }
-
-    function pushToGoogleSheet(payload) {
-      fetch(MASTER_GSCRIPT_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
-      }).catch(() => {});
-    }
-
-    function recordAuditLog(actionType, moduleLabel, seriesNo, detailsText) {
-      const userName = document.getElementById("statUser")?.textContent || currentUser?.email || "Portal User";
-      const entry = {
-        logId: "LOG-" + Date.now(),
-        timestamp: getManilaTimestamp(),
-        userName, userEmail: currentUser?.email || "", userRole: currentRole,
-        action: actionType, moduleName: moduleLabel || "PORTAL",
-        seriesNo: seriesNo || "N/A", summary: detailsText || ""
-      };
-      centralState.auditLogs.unshift(entry);
-      if (centralState.auditLogs.length > 500) centralState.auditLogs.length = 500;
-      return entry;
-    }
-
-    function peekNextSeriesNo(baseCode) {
-      const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
-      const normalized = prefixBase.endsWith("-") ? prefixBase : prefixBase + "-";
-      const prefix = (centralState.settings.testingMode ? "[TEST]-" : "") + normalized;
-      const yr = new Date().getFullYear();
-      const shortCode = baseCode.replace(/^MFI-DVO-HSSE-/, "");
-      const key = prefix + shortCode + "-" + yr;
-      const nextNum = (Number(centralState.seriesCounters[key]) || 0) + 1;
-      return key + "-" + String(nextNum).padStart(4, "0");
-    }
-
-    function commitNextSeriesNo(baseCode) {
-      const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
-      const normalized = prefixBase.endsWith("-") ? prefixBase : prefixBase + "-";
-      const prefix = (centralState.settings.testingMode ? "[TEST]-" : "") + normalized;
-      const yr = new Date().getFullYear();
-      const shortCode = baseCode.replace(/^MFI-DVO-HSSE-/, "");
-      const key = prefix + shortCode + "-" + yr;
-      const nextNum = (Number(centralState.seriesCounters[key]) || 0) + 1;
-      centralState.seriesCounters[key] = nextNum;
-      return key + "-" + String(nextNum).padStart(4, "0");
-    }
-
-    function fileToBase64(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function showAuthMsg(text, isErr) {
-      const el = document.getElementById("authMsg");
-      el.textContent = text;
-      el.className = "auth-msg " + (isErr ? "err" : "ok");
-    }
-
-    async function handleLogin() {
-      const rawLogin = document.getElementById("l_email").value.trim().toLowerCase().replace(/\s+/g, "");
-      const email = rawLogin.includes("@") ? rawLogin : (rawLogin + "@mfi-hsse.local");
-      const password = document.getElementById("l_pass").value;
-      if (!rawLogin || !password) return showAuthMsg("Please enter your username/email and password.", true);
-      const res = await sb.auth.signInWithPassword({ email, password });
-      if (res.error) return showAuthMsg(res.error.message, true);
-      await loadUserSession(res.data.user);
-    }
-
-    async function handleLogout() {
-      await sb.auth.signOut();
-      currentUser = null;
-      document.getElementById("authScreen").style.display = "flex";
-    }
-
-    async function loadUserSession(user) {
-      currentUser = user;
-      const profRes = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
-      const profile = profRes.data;
-      const isOwner = user.email === OWNER_EMAIL;
-      currentRole = isOwner ? "safety_officer" : (profile?.role || "viewer");
-
-      document.getElementById("authScreen").style.display = "none";
-      const roleLabels = {
-        safety_officer: "SAFETY OFFICER", safety_champion: "SAFETY CHAMPION",
-        management: "MANAGEMENT", clinic_nurse: "NURSE / FIRST-AIDER",
-        operations: "OPERATIONS", viewer: "VIEWER"
-      };
-      document.getElementById("userRoleBadge").textContent = isOwner ? "HSSE OFFICER (OWNER)" : (roleLabels[currentRole] || currentRole.toUpperCase());
-      document.getElementById("statUser").textContent = profile?.full_name || user.email;
-      document.getElementById("adminUsersBtn").style.display = isOwner ? "inline-block" : "none";
-      document.getElementById("settingsBtn").style.display = isOwner ? "inline-block" : "none";
-
-      await syncAllDataFromCloud();
-
-      const allowedMods = centralState.settings.roleModules[currentRole] || [];
-      document.querySelectorAll("#quickEntryBar button").forEach(btn => {
-        const mod = btn.getAttribute("data-mod");
-        btn.style.display = (isOwner || allowedMods.includes(mod)) ? "inline-block" : "none";
-      });
-
-      sb.channel("mfi-central-realtime")
-        .on("postgres_changes", { event: "*", schema: "public", table: "hsse_logs" }, () => syncAllDataFromCloud())
-        .on("postgres_changes", { event: "*", schema: "public", table: "portal_state" }, () => syncAllDataFromCloud())
-        .subscribe();
-
-      fetchTibungcoWeather();
-    }
-
-    function canCurrentUserEditOrDelete() {
-      if (!currentUser) return false;
-      if (currentUser.email === OWNER_EMAIL) return true;
-      if (centralState.settings.userCanEdit[currentUser.id] === "yes") return true;
-      return currentRole === "safety_officer";
-    }
-
-    function getCurrentUserContractorScope() {
-      if (!currentUser || currentUser.email === OWNER_EMAIL) return "ALL";
-      return centralState.settings.userContractors[currentUser.id] || "ALL";
-    }
-
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncAllDataFromCloud(); });
-    setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 20000);
-    sb.auth.getSession().then(res => { if (res.data?.session?.user) loadUserSession(res.data.session.user); });
+   
     // =========================================================================
     // DASHBOARD, REGISTERS, MONDAY PTW & WIREFRAME MODALS
     // =========================================================================
