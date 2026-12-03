@@ -428,9 +428,6 @@
     let allLogsCache = [];
     let chartLagObj = null, chartLeadObj = null, chartMpObj = null, bpChartObj = null, mpTrendChartObj = null;
     let calViewDate = new Date();
-    // =========================================================================
-    // PART 2 OF 4: REGISTERS, WIREFRAMES, REALTIME CLOUD SYNC & EXECUTIVE KPIs
-    // =========================================================================
     const MODULES = [
       "ALL",
       "01 - Governance & System",
@@ -572,7 +569,7 @@
         moduleTitle: "Workplace Inspection", workbookTitle: "Container Depot & Welfare Facilities Inspection",
         tabs: [
           { id: "2.1", title: "Yard, Workshop, Washing & Reefer Inspection", docOptions: ["Container Yard & Stacking Alignment Inspection", "M&R Repair Bay & Washing Area Inspection", "Reefer Rack & Power Outlets Inspection"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "vendor_select" }] },
-          { id: "2.2", title: "Office, Canteen & Welfare Inspection", docOptions: ["Admin Office & Clinic Inspection", "Canteen, Drinking Water & Restrooms Inspection"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "vendor_select" }] }
+                   { id: "2.2", title: "Office, Canteen & Welfare Inspection", docOptions: ["Admin Office & Clinic Inspection", "Canteen, Drinking Water & Restrooms Inspection"], statusOptions: ["Complied / submitted", "Due Soon", "Urgent", "N/A"], extraFields: [{ id: "wf_vendor", label: "Vendor", type: "vendor_select" }] }
         ]
       },
       "MFI-DVO-HSSE-EQP-03": {
@@ -821,8 +818,238 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncAllDataFromCloud(); });
     setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 20000);
     sb.auth.getSession().then(res => { if (res.data?.session?.user) loadUserSession(res.data.session.user); });
+    let isSyncingNow = false;
+    function getManilaDateStr() { return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }); }
+    function getManilaTimestamp() { return new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" }); }
+    function getActiveMondayCycleInfo() {
+      const phNow = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }));
+      const dayOfWeek = phNow.getDay();
+      const mins = phNow.getHours() * 60 + phNow.getMinutes();
+      let diffToMonday = dayOfWeek === 0 ? 6 : (dayOfWeek - 1);
+      if (dayOfWeek === 1 && mins < 1) diffToMonday = 7;
+      const mondayDate = new Date(phNow.getFullYear(), phNow.getMonth(), phNow.getDate() - diffToMonday);
+      const monthsShort = ["Jan.","Feb.","Mar.","Apr.","May","Jun.","Jul.","Aug.","Sep.","Oct.","Nov.","Dec."];
+      return {
+        cycleKey: mondayDate.getFullYear() + "-" + String(mondayDate.getMonth() + 1).padStart(2, "0") + "-" + String(mondayDate.getDate()).padStart(2, "0"),
+        formattedLabel: monthsShort[mondayDate.getMonth()] + " " + mondayDate.getDate() + ", " + mondayDate.getFullYear()
+      };
+    }
+
+    function checkMondayResetIfNeeded() {
+      const info = getActiveMondayCycleInfo();
+      const lbl = document.getElementById("ptwWeekLabel");
+      if (lbl) lbl.textContent = "MONDAY OF " + info.formattedLabel;
+      if (centralState.mondayCycleKey && centralState.mondayCycleKey !== info.cycleKey) {
+        centralState.mondayCycleKey = info.cycleKey;
+        Object.keys(centralState.dualDepotPtw).forEach(v => { centralState.dualDepotPtw[v] = { d1: "Pending", d2: "Pending" }; });
+        centralState.ktcRescueCount = 0;
+        centralState.kodusRescueCount = 0;
+        saveCentralStateToCloud();
+      } else if (!centralState.mondayCycleKey) {
+        centralState.mondayCycleKey = info.cycleKey;
+      }
+    }
+
+    async function saveCentralStateToCloud() {
+      if (!sb || !currentUser) return;
+      try {
+        await sb.from("portal_state").upsert({
+          id: "MFI_DVO_HSSE_CENTRAL_STATE",
+          state_json: centralState,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "id" });
+      } catch (e) {}
+    }
+
+    async function loadCentralStateFromCloud() {
+      if (!sb) return;
+      try {
+        const res = await sb.from("portal_state").select("state_json").eq("id", "MFI_DVO_HSSE_CENTRAL_STATE").maybeSingle();
+        if (res?.data?.state_json && Object.keys(res.data.state_json).length > 0) {
+          const remote = res.data.state_json;
+          const base = getFreshZeroState();
+          centralState = {
+            ...base,
+            ...remote,
+            settings: { ...base.settings, ...(remote.settings || {}) },
+            clinicInventory: { ...base.clinicInventory, ...(remote.clinicInventory || {}) }
+          };
+        }
+      } catch (e) {}
+    }
+
+    async function syncAllDataFromCloud() {
+      if (isSyncingNow || !sb || !currentUser) return;
+      isSyncingNow = true;
+      const badge = document.getElementById("liveSyncBadge");
+      if (badge) badge.textContent = "↻ SYNCING...";
+      try {
+        await loadCentralStateFromCloud();
+        checkMondayResetIfNeeded();
+        applyBrandingAndSettings();
+
+        const logsRes = await sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(1000);
+        allLogsCache = Array.isArray(logsRes?.data) ? logsRes.data : [];
+
+        registers.forEach(r => {
+          const customF = centralState.settings.customFreqs[r.code];
+          if (customF) r.freq = customF.freq;
+          r.status = r.freq === "N/A" ? "N/A" : "URGENT";
+          r.fileUrl = "";
+        });
+
+        const seenRegs = new Set();
+        allLogsCache.forEach(log => {
+          if (!seenRegs.has(log.control_no)) {
+            const idx = registers.findIndex(r => r.code === log.control_no);
+            if (idx > -1 && registers[idx].freq !== "N/A") {
+              seenRegs.add(log.control_no);
+              registers[idx].status = log.status || "Complied";
+              registers[idx].location = log.depot_location || registers[idx].location;
+              if (log.file_url) registers[idx].fileUrl = log.file_url;
+            }
+          }
+        });
+
+        renderSidebar();
+        renderTable();
+        renderExecDashboard();
+        renderHsseCalendar();
+        updateLiveManpowerButton();
+      } finally {
+        isSyncingNow = false;
+        if (badge) badge.textContent = "● LIVE SYNC";
+      }
+    }
+
+    function pushToGoogleSheet(payload) {
+      fetch(MASTER_GSCRIPT_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+    }
+
+    function recordAuditLog(actionType, moduleLabel, seriesNo, detailsText) {
+      const userName = document.getElementById("statUser")?.textContent || currentUser?.email || "Portal User";
+      const entry = {
+        logId: "LOG-" + Date.now(),
+        timestamp: getManilaTimestamp(),
+        userName, userEmail: currentUser?.email || "", userRole: currentRole,
+        action: actionType, moduleName: moduleLabel || "PORTAL",
+        seriesNo: seriesNo || "N/A", summary: detailsText || ""
+      };
+      centralState.auditLogs.unshift(entry);
+      if (centralState.auditLogs.length > 500) centralState.auditLogs.length = 500;
+      return entry;
+    }
+
+    function peekNextSeriesNo(baseCode) {
+      const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
+      const normalized = prefixBase.endsWith("-") ? prefixBase : prefixBase + "-";
+      const prefix = (centralState.settings.testingMode ? "[TEST]-" : "") + normalized;
+      const yr = new Date().getFullYear();
+      const shortCode = baseCode.replace(/^MFI-DVO-HSSE-/, "");
+      const key = prefix + shortCode + "-" + yr;
+      const nextNum = (Number(centralState.seriesCounters[key]) || 0) + 1;
+      return key + "-" + String(nextNum).padStart(4, "0");
+    }
+
+    function commitNextSeriesNo(baseCode) {
+      const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
+      const normalized = prefixBase.endsWith("-") ? prefixBase : prefixBase + "-";
+      const prefix = (centralState.settings.testingMode ? "[TEST]-" : "") + normalized;
+      const yr = new Date().getFullYear();
+      const shortCode = baseCode.replace(/^MFI-DVO-HSSE-/, "");
+      const key = prefix + shortCode + "-" + yr;
+      const nextNum = (Number(centralState.seriesCounters[key]) || 0) + 1;
+      centralState.seriesCounters[key] = nextNum;
+      return key + "-" + String(nextNum).padStart(4, "0");
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function showAuthMsg(text, isErr) {
+      const el = document.getElementById("authMsg");
+      el.textContent = text;
+      el.className = "auth-msg " + (isErr ? "err" : "ok");
+    }
+
+    async function handleLogin() {
+      const rawLogin = document.getElementById("l_email").value.trim().toLowerCase().replace(/\s+/g, "");
+      const email = rawLogin.includes("@") ? rawLogin : (rawLogin + "@mfi-hsse.local");
+      const password = document.getElementById("l_pass").value;
+      if (!rawLogin || !password) return showAuthMsg("Please enter your username/email and password.", true);
+      const res = await sb.auth.signInWithPassword({ email, password });
+      if (res.error) return showAuthMsg(res.error.message, true);
+      await loadUserSession(res.data.user);
+    }
+
+    async function handleLogout() {
+      await sb.auth.signOut();
+      currentUser = null;
+      document.getElementById("authScreen").style.display = "flex";
+    }
+
+    async function loadUserSession(user) {
+      currentUser = user;
+      const profRes = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
+      const profile = profRes.data;
+      const isOwner = user.email === OWNER_EMAIL;
+      currentRole = isOwner ? "safety_officer" : (profile?.role || "viewer");
+
+      document.getElementById("authScreen").style.display = "none";
+      const roleLabels = {
+        safety_officer: "SAFETY OFFICER", safety_champion: "SAFETY CHAMPION",
+        management: "MANAGEMENT", clinic_nurse: "NURSE / FIRST-AIDER",
+        operations: "OPERATIONS", viewer: "VIEWER"
+      };
+      document.getElementById("userRoleBadge").textContent = isOwner ? "HSSE OFFICER (OWNER)" : (roleLabels[currentRole] || currentRole.toUpperCase());
+      document.getElementById("statUser").textContent = profile?.full_name || user.email;
+      document.getElementById("adminUsersBtn").style.display = isOwner ? "inline-block" : "none";
+      document.getElementById("settingsBtn").style.display = isOwner ? "inline-block" : "none";
+
+      await syncAllDataFromCloud();
+
+      const allowedMods = centralState.settings.roleModules[currentRole] || [];
+      document.querySelectorAll("#quickEntryBar button").forEach(btn => {
+        const mod = btn.getAttribute("data-mod");
+        btn.style.display = (isOwner || allowedMods.includes(mod)) ? "inline-block" : "none";
+      });
+
+      sb.channel("mfi-central-realtime")
+        .on("postgres_changes", { event: "*", schema: "public", table: "hsse_logs" }, () => syncAllDataFromCloud())
+        .on("postgres_changes", { event: "*", schema: "public", table: "portal_state" }, () => syncAllDataFromCloud())
+        .subscribe();
+
+      fetchTibungcoWeather();
+    }
+
+    function canCurrentUserEditOrDelete() {
+      if (!currentUser) return false;
+      if (currentUser.email === OWNER_EMAIL) return true;
+      if (centralState.settings.userCanEdit[currentUser.id] === "yes") return true;
+      return currentRole === "safety_officer";
+    }
+
+    function getCurrentUserContractorScope() {
+      if (!currentUser || currentUser.email === OWNER_EMAIL) return "ALL";
+      return centralState.settings.userContractors[currentUser.id] || "ALL";
+    }
+
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncAllDataFromCloud(); });
+    setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 20000);
+    sb.auth.getSession().then(res => { if (res.data?.session?.user) loadUserSession(res.data.session.user); });
     // =========================================================================
-    // PART 3 OF 4: DASHBOARD, TABLES, MONDAY PTW, WIREFRAMES, MANPOWER & WSOR
+    // DASHBOARD, REGISTERS, MONDAY PTW & WIREFRAME MODALS
     // =========================================================================
     function applyBrandingAndSettings() {
       const comp = centralState.settings.companyDetails;
@@ -1164,7 +1391,9 @@
       }
       document.getElementById("modalTitle").textContent = `Master Permit to Work (PTW) — ${vendorName} (${depotLabel})`;
     }
-
+    // =========================================================================
+    // REGISTER & WIREFRAME MODALS (01–12)
+    // =========================================================================
     function openUpdateModal(code, canEditExisting, selectedTabId) {
       const reg = registers.find(r => r.code === code);
       if (!reg) return;
@@ -1394,7 +1623,7 @@
       }
     }
     // =========================================================================
-    // PART 4A: DAILY & MONTHLY MANPOWER, WSOR, BP, CLINIC & INCIDENT + CAPA
+    // DAILY & MONTHLY MANPOWER, WSOR, BP, CLINIC & INCIDENT + CAPA
     // =========================================================================
     function openDailyManpowerModal(tab, prefillDate, prefillLoc) {
       const mode = tab || "inputs";
@@ -2083,48 +2312,93 @@
       document.getElementById("entryModal").classList.add("open");
     }
 
-    async function submitIncidentCapaClosure() {
+        async function submitIncidentCapaClosure() {
       const incId = document.getElementById("capa_inc_sel").value;
       const act = document.getElementById("capa_act").value.trim();
       const inc = centralState.incidentRecords.find(i => i.incId === incId);
       if (!inc || !act) return alert("Describe the CAPA taken.");
 
       const urls = [];
-          // =========================================================================
-    // PART 4B: COUNTRY GLOBAL TASKS, CALENDAR, VAULT, EDIT/DELETE & SETTINGS
-    // =========================================================================
+      for (let idx = 1; idx <= 3; idx++) {
+        const inp = document.getElementById("capa_f" + idx);
+        if (inp?.files?.length > 0) {
+          const f = inp.files[0];
+          const filePath = "05/" + incId + "_CAPA" + idx + "_" + f.name;
+          const up = await sb.storage.from("hsse-evidence").upload(filePath, f);
+          if (!up.error) {
+            urls.push(sb.storage.from("hsse-evidence").getPublicUrl(filePath).data.publicUrl);
+          }
+        }
+      }
+      inc.status = "CLOSED";
+      inc.capa = act;
+      inc.capaFiles = urls;
+      const details = incId + " | [" + inc.type + "] CLOSED via CAPA | CAPA: " + act;
+      const audit = recordAuditLog("UPDATE_ENTRY", "Incident CAPA (05)", incId, details);
+      await saveCentralStateToCloud();
+
+      const repTitle = "[" + inc.type + "] CLOSED via CAPA (" + incId + ")";
+      await sb.from("hsse_logs").insert([{
+        control_no: "MFI-DVO-HSSE-INV-02",
+        module_code: "05",
+        report_name: repTitle,
+        depot_location: inc.loc,
+        status: "Complied",
+        file_url: urls[0] || inc.openFile || "",
+        remarks: "SERIES_NO=" + incId + " | " + details,
+        submitted_by: currentUser.id
+      }]);
+
+      pushToGoogleSheet({
+        action: "UPDATE_ENTRY",
+        seriesNo: incId,
+        timestamp: getManilaTimestamp(),
+        moduleCode: "05",
+        moduleName: "Incident & Investigation",
+        workbookCode: "MFI-DVO-HSSE-INC-01",
+        tabTitle: "Incident CAPA Closure",
+        docTitle: "[" + inc.type + "] CLOSED (" + incId + ")",
+        details: details,
+        location: inc.loc,
+        status: "Complied",
+        submittedBy: currentUser.email,
+        fileUrl: urls[0] || MASTER_GSHEET_URL,
+        audit: audit
+      });
+
+      closeModal("entryModal");
+      await syncAllDataFromCloud();
+    }
     function openCountryGlobalModal(mode) {
       const tab = mode || "submit", todayStr = getManilaDateStr();
       currentModalContext = { type: "CGT", code: "MFI-DVO-HSSE-CAP-01", modCode: "12", name: "Country Global Task" };
       document.getElementById("modalTitle").textContent = "🌐 Country Global Task — Submit & Comply Tracker";
       document.getElementById("saveEntryBtn").style.display = "none";
 
-      document.getElementById("modalBody").innerHTML = `
-        <div style="display:flex;gap:8px;margin-bottom:8px;background:#020617;padding:4px;border-radius:6px">
-          <button type="button" class="btn ${tab==="submit"?"btn-sky":"btn-dark"}" style="flex:1" onclick="openCountryGlobalModal('submit')">1. Submit Task</button>
-          <button type="button" class="btn ${tab==="comply"?"btn-green":"btn-dark"}" style="flex:1" onclick="openCountryGlobalModal('comply')">2. Comply Task</button>
-        </div>
-        ${tab === "submit" ? `
-          <div class="grid-2">
-            <div class="field"><label>Country Event No.</label><input id="cgt_ev" placeholder="e.g., 12345678" /></div>
-            <div class="field"><label>Item No.</label><input id="cgt_itm" placeholder="e.g., 1" /></div>
-          </div>
-          <div class="field"><label>Description</label><textarea id="cgt_desc" rows="2"></textarea></div>
-          <div class="field"><label>Action To Take</label><textarea id="cgt_act" rows="2"></textarea></div>
-          <div class="grid-2">
-            <div class="field"><label>Due Date</label><input id="cgt_due" type="date" value="${todayStr}" /></div>
-            <div class="field"><label>Assigned Location</label><select id="cgt_loc"><option>Depot 1</option><option>Depot 2</option><option>Depot 1 &amp; 2</option></select></div>
-          </div>
-          <button type="button" class="btn btn-sky" style="width:100%;padding:9px" onclick="saveCountryGlobalTask('submit')">Submit &amp; Store Task</button>
-        ` : `
-          <div class="grid-2">
-            <div class="field"><label>Event No. + Item No. (e.g., 12345678-1)</label><input id="cgt_key" placeholder="12345678-1" /></div>
-            <div class="field"><label>Location</label><select id="cgt_loc"><option>Depot 1</option><option>Depot 2</option><option>Depot 1 &amp; 2</option></select></div>
-          </div>
-          <div class="field"><label>Action Taken Description</label><textarea id="cgt_act" rows="2"></textarea></div>
-          <div class="field"><label>Evidence File Upload</label><input id="cgt_file" type="file" /></div>
-          <button type="button" class="btn btn-green" style="width:100%;padding:9px" onclick="saveCountryGlobalTask('comply')">Mark COMPLIANT &amp; Sync</button>
-        `}`;
+      document.getElementById("modalBody").innerHTML =
+        '<div style="display:flex;gap:8px;margin-bottom:8px;background:#020617;padding:4px;border-radius:6px">' +
+          '<button type="button" class="btn ' + (tab === "submit" ? "btn-sky" : "btn-dark") + '" style="flex:1" onclick="openCountryGlobalModal(\'submit\')">1. Submit Task</button>' +
+          '<button type="button" class="btn ' + (tab === "comply" ? "btn-green" : "btn-dark") + '" style="flex:1" onclick="openCountryGlobalModal(\'comply\')">2. Comply Task</button>' +
+        '</div>' +
+        (tab === "submit"
+          ? '<div class="grid-2">' +
+              '<div class="field"><label>Country Event No.</label><input id="cgt_ev" placeholder="e.g., 12345678" /></div>' +
+              '<div class="field"><label>Item No.</label><input id="cgt_itm" placeholder="e.g., 1" /></div>' +
+            '</div>' +
+            '<div class="field"><label>Description</label><textarea id="cgt_desc" rows="2"></textarea></div>' +
+            '<div class="field"><label>Action To Take</label><textarea id="cgt_act" rows="2"></textarea></div>' +
+            '<div class="grid-2">' +
+              '<div class="field"><label>Due Date</label><input id="cgt_due" type="date" value="' + todayStr + '" /></div>' +
+              '<div class="field"><label>Assigned Location</label><select id="cgt_loc"><option>Depot 1</option><option>Depot 2</option><option>Depot 1 &amp; 2</option></select></div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sky" style="width:100%;padding:9px" onclick="saveCountryGlobalTask(\'submit\')">Submit &amp; Store Task</button>'
+          : '<div class="grid-2">' +
+              '<div class="field"><label>Event No. + Item No. (e.g., 12345678-1)</label><input id="cgt_key" placeholder="12345678-1" /></div>' +
+              '<div class="field"><label>Location</label><select id="cgt_loc"><option>Depot 1</option><option>Depot 2</option><option>Depot 1 &amp; 2</option></select></div>' +
+            '</div>' +
+            '<div class="field"><label>Action Taken Description</label><textarea id="cgt_act" rows="2"></textarea></div>' +
+            '<div class="field"><label>Evidence File Upload</label><input id="cgt_file" type="file" /></div>' +
+            '<button type="button" class="btn btn-green" style="width:100%;padding:9px" onclick="saveCountryGlobalTask(\'comply\')">Mark COMPLIANT &amp; Sync</button>');
       document.getElementById("entryModal").classList.add("open");
     }
 
@@ -2132,14 +2406,14 @@
       if (mode === "submit") {
         const ev = document.getElementById("cgt_ev").value.trim(), itm = document.getElementById("cgt_itm").value.trim();
         if (!ev || !itm) return alert("Enter Event No. and Item No.");
-        const key = `${ev}-${itm}`, due = document.getElementById("cgt_due").value, loc = document.getElementById("cgt_loc").value;
+        const key = ev + "-" + itm, due = document.getElementById("cgt_due").value, loc = document.getElementById("cgt_loc").value;
         const desc = document.getElementById("cgt_desc").value.trim(), act = document.getElementById("cgt_act").value.trim();
-        const details = `CGT [${key}] | Due: ${due} | ${desc} | Action: ${act}`;
-        centralState.calendarEvents.push({ date: due, title: `CGT [${key}]: ${desc.slice(0, 35)}`, type: "soon" });
+        const details = "CGT [" + key + "] | Due: " + due + " | " + desc + " | Action: " + act;
+        centralState.calendarEvents.push({ date: due, title: "CGT [" + key + "]: " + desc.slice(0, 35), type: "soon" });
         const audit = recordAuditLog("CREATE_ENTRY", "Country Global Task (12)", key, details);
         await saveCentralStateToCloud();
-        await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-CAP-01", module_code: "12", report_name: `Country Global Task [${key}] — OPEN`, depot_location: loc, status: "Due Soon", remarks: `SERIES_NO=${key} | ${details}`, submitted_by: currentUser.id }]);
-        pushToGoogleSheet({ action: "CREATE_ENTRY", seriesNo: key, timestamp: getManilaTimestamp(), moduleCode: "12", moduleName: "CAPA & Performance", workbookCode: "MFI-DVO-HSSE-CAP-01", docTitle: `CGT [${key}]`, details, location: loc, status: "Due Soon", submittedBy: currentUser.email, fileUrl: MASTER_GSHEET_URL, audit });
+        await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-CAP-01", module_code: "12", report_name: "Country Global Task [" + key + "] — OPEN", depot_location: loc, status: "Due Soon", remarks: "SERIES_NO=" + key + " | " + details, submitted_by: currentUser.id }]);
+        pushToGoogleSheet({ action: "CREATE_ENTRY", seriesNo: key, timestamp: getManilaTimestamp(), moduleCode: "12", moduleName: "CAPA & Performance", workbookCode: "MFI-DVO-HSSE-CAP-01", docTitle: "CGT [" + key + "]", details: details, location: loc, status: "Due Soon", submittedBy: currentUser.email, fileUrl: MASTER_GSHEET_URL, audit: audit });
       } else {
         const key = document.getElementById("cgt_key").value.trim();
         if (!key) return alert("Enter Event No. + Item No.");
@@ -2148,14 +2422,15 @@
         const fInp = document.getElementById("cgt_file");
         if (fInp?.files?.length > 0) {
           const f = fInp.files[0];
-          const up = await sb.storage.from("hsse-evidence").upload(`12/CGT_${key}_${f.name}`, f);
-          if (!up.error) fileUrl = sb.storage.from("hsse-evidence").getPublicUrl(`12/CGT_${key}_${f.name}`).data.publicUrl;
+          const path = "12/CGT_" + key + "_" + f.name;
+          const up = await sb.storage.from("hsse-evidence").upload(path, f);
+          if (!up.error) fileUrl = sb.storage.from("hsse-evidence").getPublicUrl(path).data.publicUrl;
         }
-        const details = `CGT [${key}] COMPLIANT | Action Taken: ${act}`;
+        const details = "CGT [" + key + "] COMPLIANT | Action Taken: " + act;
         const audit = recordAuditLog("UPDATE_ENTRY", "Country Global Task (12)", key, details);
         await saveCentralStateToCloud();
-        await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-CAP-01", module_code: "12", report_name: `Country Global Task [${key}] — COMPLIANT`, depot_location: loc, status: "Complied", file_url: fileUrl, remarks: `SERIES_NO=${key} | ${details}`, submitted_by: currentUser.id }]);
-        pushToGoogleSheet({ action: "UPDATE_ENTRY", seriesNo: key, timestamp: getManilaTimestamp(), moduleCode: "12", moduleName: "CAPA & Performance", workbookCode: "MFI-DVO-HSSE-CAP-01", docTitle: `CGT [${key}] COMPLIANT`, details, location: loc, status: "Complied", submittedBy: currentUser.email, fileUrl: fileUrl || MASTER_GSHEET_URL, audit });
+        await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-CAP-01", module_code: "12", report_name: "Country Global Task [" + key + "] — COMPLIANT", depot_location: loc, status: "Complied", file_url: fileUrl, remarks: "SERIES_NO=" + key + " | " + details, submitted_by: currentUser.id }]);
+        pushToGoogleSheet({ action: "UPDATE_ENTRY", seriesNo: key, timestamp: getManilaTimestamp(), moduleCode: "12", moduleName: "CAPA & Performance", workbookCode: "MFI-DVO-HSSE-CAP-01", docTitle: "CGT [" + key + "] COMPLIANT", details: details, location: loc, status: "Complied", submittedBy: currentUser.email, fileUrl: fileUrl || MASTER_GSHEET_URL, audit: audit });
       }
       closeModal("entryModal");
       await syncAllDataFromCloud();
@@ -2165,16 +2440,16 @@
       const gl = centralState.settings.govtLinks || {};
       document.getElementById("modalTitle").textContent = "🏛 Government Reportorial Submissions";
       document.getElementById("saveEntryBtn").style.display = "none";
-      document.getElementById("modalBody").innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">
-        <a href="${gl.dole||"https://dole.gov.ph"}" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>1. DOLE Website Reportorial Submission</span><span>↗</span></a>
-        <a href="${gl.denr||"https://emb.gov.ph"}" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>2. DENR-EMB Official Website</span><span>↗</span></a>
-        <a href="${gl.cmr||"https://emb.gov.ph"}" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>3. CMR Report (Compliance Monitoring Report)</span><span>↗</span></a>
-        <a href="${gl.smr||"https://emb.gov.ph"}" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>4. SMR Report (Self-Monitoring Report)</span><span>↗</span></a>
-      </div>`;
+      document.getElementById("modalBody").innerHTML =
+        '<div style="display:flex;flex-direction:column;gap:8px">' +
+          '<a href="' + (gl.dole || "https://dole.gov.ph") + '" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>1. DOLE Website Reportorial Submission</span><span>↗</span></a>' +
+          '<a href="' + (gl.denr || "https://emb.gov.ph") + '" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>2. DENR-EMB Official Website</span><span>↗</span></a>' +
+          '<a href="' + (gl.cmr || "https://emb.gov.ph") + '" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>3. CMR Report (Compliance Monitoring Report)</span><span>↗</span></a>' +
+          '<a href="' + (gl.smr || "https://emb.gov.ph") + '" target="_blank" class="btn btn-green" style="padding:11px;text-decoration:none;display:flex;justify-content:space-between"><span>4. SMR Report (Self-Monitoring Report)</span><span>↗</span></a>' +
+        '</div>';
       document.getElementById("entryModal").classList.add("open");
     }
 
-    // CALENDAR & APPROACHING REMINDERS
     function shiftCalMonth(delta) { calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() + delta, 1); renderHsseCalendar(); }
     function renderHsseCalendar() {
       const grid = document.getElementById("hsseCalGrid"), titleEl = document.getElementById("calMonthTitle");
@@ -2182,82 +2457,78 @@
       const year = calViewDate.getFullYear(), month = calViewDate.getMonth();
       const mStr = String(month + 1).padStart(2, "0");
       const names = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
-      titleEl.textContent = `📅 ${names[month]} ${year} EVENTS`;
+      titleEl.textContent = "📅 " + names[month] + " " + year + " EVENTS";
 
       const events = [
-        { date: `${year}-${mStr}-20`, title: "DOLE WAIR Monthly Submission Due", type: "urgent" },
-        { date: `${year}-${mStr}-28`, title: "Monthly HSC Meeting & Site Inspection", type: "soon" },
-        { date: `${year}-01-30`, title: "DOLE AEDR Annual Exposure Due", type: "soon" },
-        { date: `${year}-03-31`, title: "DOLE AMR Annual Medical Due", type: "soon" },
+        { date: year + "-" + mStr + "-20", title: "DOLE WAIR Monthly Submission Due", type: "urgent" },
+        { date: year + "-" + mStr + "-28", title: "Monthly HSC Meeting & Site Inspection", type: "soon" },
+        { date: year + "-01-30", title: "DOLE AEDR Annual Exposure Due", type: "soon" },
+        { date: year + "-03-31", title: "DOLE AMR Annual Medical Due", type: "soon" },
         ...(centralState.calendarEvents || [])
       ];
 
       const firstDay = new Date(year, month, 1).getDay(), daysInMonth = new Date(year, month + 1, 0).getDate();
       const todayStr = getManilaDateStr();
-      let html = ["S","M","T","W","T","F","S"].map(d => `<div class="cal-dow">${d}</div>`).join("");
+      let html = ["S","M","T","W","T","F","S"].map(d => '<div class="cal-dow">' + d + '</div>').join("");
       for (let i = 0; i < firstDay; i++) html += "<div></div>";
       for (let d = 1; d <= daysInMonth; d++) {
-        const dStr = `${year}-${mStr}-${String(d).padStart(2, "0")}`;
+        const dStr = year + "-" + mStr + "-" + String(d).padStart(2, "0");
         const evs = events.filter(e => e.date === dStr);
         const dot = evs.some(e => e.type === "urgent") ? "has-urgent" : (evs.some(e => e.type === "soon") ? "has-soon" : "");
-        html += `<div class="cal-day ${dStr===todayStr?"today":""} ${dot}" onclick="openAddEventModal('${dStr}')">${d}</div>`;
+        html += '<div class="cal-day ' + (dStr === todayStr ? "today" : "") + ' ' + dot + '" onclick="openAddEventModal(\'' + dStr + '\')">' + d + '</div>';
       }
       grid.innerHTML = html;
 
       const urgentRegs = registers.filter(r => r.status === "URGENT" || r.status === "Due Soon");
       document.getElementById("remCountBadge").textContent = urgentRegs.length;
       document.getElementById("approachingRemindersList").innerHTML = urgentRegs.slice(0, 10).map(r =>
-        `<div class="rem-item ${r.status==="URGENT"?"urgent":""}">[${r.status}] ${r.name} (${r.freq})</div>`
+        '<div class="rem-item ' + (r.status === "URGENT" ? "urgent" : "") + '">[' + r.status + '] ' + r.name + ' (' + r.freq + ')</div>'
       ).join("") || '<div class="rem-item ok">✅ All scheduled items complied!</div>';
     }
 
     function openAddEventModal(prefill) {
       document.getElementById("modalTitle").textContent = "📅 Schedule HSSE Calendar Event";
       document.getElementById("saveEntryBtn").style.display = "none";
-      document.getElementById("modalBody").innerHTML = `
-        <div class="grid-2">
-          <div class="field"><label>Event Date</label><input id="ev_date" type="date" value="${prefill||getManilaDateStr()}" /></div>
-          <div class="field"><label>Priority</label><select id="ev_type"><option value="soon">Approaching / Due Soon</option><option value="urgent">Critical Deadline</option></select></div>
-        </div>
-        <div class="field"><label>Event / Drill / Audit Title</label><input id="ev_title" placeholder="e.g., Semi-Annual Fire & Evacuation Drill" /></div>
-        <button type="button" class="btn btn-sky" style="width:100%;padding:9px" onclick="saveCalendarEvent()">Save to Synchronized Calendar</button>`;
+      document.getElementById("modalBody").innerHTML =
+        '<div class="grid-2">' +
+          '<div class="field"><label>Event Date</label><input id="ev_date" type="date" value="' + (prefill || getManilaDateStr()) + '" /></div>' +
+          '<div class="field"><label>Priority</label><select id="ev_type"><option value="soon">Approaching / Due Soon</option><option value="urgent">Critical Deadline</option></select></div>' +
+        '</div>' +
+        '<div class="field"><label>Event / Drill / Audit Title</label><input id="ev_title" placeholder="e.g., Semi-Annual Fire & Evacuation Drill" /></div>' +
+        '<button type="button" class="btn btn-sky" style="width:100%;padding:9px" onclick="saveCalendarEvent()">Save to Synchronized Calendar</button>';
       document.getElementById("entryModal").classList.add("open");
     }
 
     async function saveCalendarEvent() {
       const title = document.getElementById("ev_title").value.trim();
       if (!title) return alert("Enter Event Title.");
-      centralState.calendarEvents.push({ date: document.getElementById("ev_date").value, title, type: document.getElementById("ev_type").value });
+      centralState.calendarEvents.push({ date: document.getElementById("ev_date").value, title: title, type: document.getElementById("ev_type").value });
       recordAuditLog("CREATE_ENTRY", "HSSE Calendar", "EVENT", title);
       await saveCentralStateToCloud();
       closeModal("entryModal");
       renderHsseCalendar();
     }
-
-    // FILE VAULT & HISTORY
     function openVaultModal(modFilter) {
       const filter = modFilter || "ALL";
       const visible = allLogsCache.filter(r => filter === "ALL" || r.module_code === filter);
       document.getElementById("modalTitle").textContent = "🗂️ Consolidated HSSE File Vault & Live History";
       document.getElementById("saveEntryBtn").style.display = "none";
-      document.getElementById("modalBody").innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">
-          ${["ALL","01","02","03","04","05","06","07","08","09","10","11","12"].map(m =>
-            `<button type="button" class="btn ${filter===m?"btn-sky":"btn-dark"}" style="padding:3px 8px;font-size:10px" onclick="openVaultModal('${m}')">${m==="ALL"?"All":"Mod "+m}</button>`
-          ).join("")}
-          <a href="${MASTER_GSHEET_URL}" target="_blank" class="btn btn-green" style="margin-left:auto;padding:4px 10px;font-size:10px;text-decoration:none">📊 Open Master Google Sheet</a>
-        </div>
-        <table><thead><tr><th>Timestamp</th><th>Control No.</th><th>Report / Activity</th><th>Depot</th><th>Status</th><th>File</th></tr></thead><tbody>
-          ${visible.length ? visible.map(r => `<tr>
-            <td style="font-size:10px;color:#94a3b8;white-space:nowrap">${new Date(r.created_at).toLocaleString()}</td>
-            <td class="code-cell">${r.control_no}</td><td style="color:#fff">${r.report_name}</td><td>${r.depot_location}</td><td>${r.status}</td>
-            <td>${r.file_url ? `<a href="${r.file_url}" target="_blank" class="scan-link">📎 File</a>` : "-"}</td>
-          </tr>`).join("") : '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px">No records encoded yet.</td></tr>'}
-        </tbody></table>`;
+      const mods = ["ALL","01","02","03","04","05","06","07","08","09","10","11","12"];
+      document.getElementById("modalBody").innerHTML =
+        '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">' +
+          mods.map(m => '<button type="button" class="btn ' + (filter === m ? "btn-sky" : "btn-dark") + '" style="padding:3px 8px;font-size:10px" onclick="openVaultModal(\'' + m + '\')">' + (m === "ALL" ? "All" : "Mod " + m) + '</button>').join("") +
+          '<a href="' + MASTER_GSHEET_URL + '" target="_blank" class="btn btn-green" style="margin-left:auto;padding:4px 10px;font-size:10px;text-decoration:none">📊 Open Master Google Sheet</a>' +
+        '</div>' +
+        '<table><thead><tr><th>Timestamp</th><th>Control No.</th><th>Report / Activity</th><th>Depot</th><th>Status</th><th>File</th></tr></thead><tbody>' +
+          (visible.length ? visible.map(r => '<tr>' +
+            '<td style="font-size:10px;color:#94a3b8;white-space:nowrap">' + new Date(r.created_at).toLocaleString() + '</td>' +
+            '<td class="code-cell">' + r.control_no + '</td><td style="color:#fff">' + r.report_name + '</td><td>' + r.depot_location + '</td><td>' + r.status + '</td>' +
+            '<td>' + (r.file_url ? '<a href="' + r.file_url + '" target="_blank" class="scan-link">📎 File</a>' : "-") + '</td>' +
+          '</tr>').join("") : '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px">No records encoded yet.</td></tr>') +
+        '</tbody></table>';
       document.getElementById("entryModal").classList.add("open");
     }
 
-    // UNIVERSAL EDIT & DELETE PICKERS (SYNC PORTAL + SUPABASE + GOOGLE SHEET)
     function openUniversalEditEntryPicker(filterCode) {
       if (!canCurrentUserEditOrDelete()) return alert("Access Denied: Only HSSE Officer or authorized editors can edit entries.");
       const rows = allLogsCache.filter(r => !filterCode || r.control_no === filterCode).slice(0, 50);
@@ -2265,10 +2536,10 @@
       document.getElementById("saveEntryBtn").style.display = "none";
       document.getElementById("modalBody").innerHTML = rows.length === 0
         ? '<p style="text-align:center;color:#94a3b8;padding:16px">No entries found to edit.</p>'
-        : rows.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #1e293b">
-            <div><div style="color:#38bdf8;font-weight:700">${r.report_name}</div><div style="font-size:10px;color:#94a3b8">${r.depot_location} • ${r.status}</div></div>
-            <button type="button" class="btn btn-sky" style="padding:4px 10px;font-size:11px" onclick="openEditSingleLog(${r.id})">✏️ Edit</button>
-          </div>`).join("");
+        : rows.map(r => '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #1e293b">' +
+            '<div><div style="color:#38bdf8;font-weight:700">' + r.report_name + '</div><div style="font-size:10px;color:#94a3b8">' + r.depot_location + ' • ' + r.status + '</div></div>' +
+            '<button type="button" class="btn btn-sky" style="padding:4px 10px;font-size:11px" onclick="openEditSingleLog(' + r.id + ')">✏️ Edit</button>' +
+          '</div>').join("");
       document.getElementById("entryModal").classList.add("open");
     }
 
@@ -2276,23 +2547,23 @@
       const log = allLogsCache.find(x => x.id === logId);
       if (!log) return;
       document.getElementById("modalTitle").textContent = "✏️ Edit Entry — " + log.control_no;
-      document.getElementById("modalBody").innerHTML = `
-        <div class="field"><label>Report / Series Title</label><input id="ed_name" value="${(log.report_name||"").replace(/"/g,"&quot;")}" /></div>
-        <div class="grid-2">
-          <div class="field"><label>Depot Location</label><select id="ed_loc">
-            <option ${log.depot_location==="Depot 1"?"selected":""}>Depot 1</option>
-            <option ${log.depot_location==="Depot 2"?"selected":""}>Depot 2</option>
-            <option ${log.depot_location==="Depot 1 & 2"?"selected":""}>Depot 1 &amp; 2</option>
-          </select></div>
-          <div class="field"><label>Status</label><select id="ed_stat">
-            <option value="Complied" ${log.status==="Complied"?"selected":""}>Complied</option>
-            <option value="Due Soon" ${log.status==="Due Soon"?"selected":""}>Due Soon</option>
-            <option value="URGENT" ${log.status==="URGENT"?"selected":""}>URGENT</option>
-          </select></div>
-        </div>
-        <div class="field"><label>File / Drive URL</label><input id="ed_url" value="${log.file_url||""}" /></div>
-        <div class="field"><label>Corrected Details / Remarks</label><textarea id="ed_rem" rows="3">${log.remarks||""}</textarea></div>
-        <button type="button" class="btn btn-green" style="width:100%;padding:9px" onclick="commitEditSingleLog(${log.id})">Save Correction &amp; Update Google Sheet</button>`;
+      document.getElementById("modalBody").innerHTML =
+        '<div class="field"><label>Report / Series Title</label><input id="ed_name" value="' + (log.report_name || "").replace(/"/g, "&quot;") + '" /></div>' +
+        '<div class="grid-2">' +
+          '<div class="field"><label>Depot Location</label><select id="ed_loc">' +
+            '<option ' + (log.depot_location === "Depot 1" ? "selected" : "") + '>Depot 1</option>' +
+            '<option ' + (log.depot_location === "Depot 2" ? "selected" : "") + '>Depot 2</option>' +
+            '<option ' + (log.depot_location === "Depot 1 & 2" ? "selected" : "") + '>Depot 1 &amp; 2</option>' +
+          '</select></div>' +
+          '<div class="field"><label>Status</label><select id="ed_stat">' +
+            '<option value="Complied" ' + (log.status === "Complied" ? "selected" : "") + '>Complied</option>' +
+            '<option value="Due Soon" ' + (log.status === "Due Soon" ? "selected" : "") + '>Due Soon</option>' +
+            '<option value="URGENT" ' + (log.status === "URGENT" ? "selected" : "") + '>URGENT</option>' +
+          '</select></div>' +
+        '</div>' +
+        '<div class="field"><label>File / Drive URL</label><input id="ed_url" value="' + (log.file_url || "") + '" /></div>' +
+        '<div class="field"><label>Corrected Details / Remarks</label><textarea id="ed_rem" rows="3">' + (log.remarks || "") + '</textarea></div>' +
+        '<button type="button" class="btn btn-green" style="width:100%;padding:9px" onclick="commitEditSingleLog(' + log.id + ')">Save Correction &amp; Update Google Sheet</button>';
     }
 
     async function commitEditSingleLog(logId) {
@@ -2303,18 +2574,17 @@
       const status = document.getElementById("ed_stat").value;
       const file_url = document.getElementById("ed_url").value.trim();
       const remarks = document.getElementById("ed_rem").value.trim();
-
       const m = (remarks + " " + report_name).match(/SERIES_NO=([^\s|]+)/);
       const seriesNo = m ? m[1] : "";
 
       await sb.from("hsse_logs").update({ report_name, depot_location, status, file_url, remarks }).eq("id", logId);
-      const audit = recordAuditLog("UPDATE_ENTRY", log.control_no, seriesNo || String(logId), `Edited: ${report_name}`);
+      const audit = recordAuditLog("UPDATE_ENTRY", log.control_no, seriesNo || String(logId), "Edited: " + report_name);
       await saveCentralStateToCloud();
 
       pushToGoogleSheet({
-        action: "UPDATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(),
+        action: "UPDATE_ENTRY", seriesNo: seriesNo, timestamp: getManilaTimestamp(),
         moduleCode: log.module_code, workbookCode: log.control_no, docTitle: report_name,
-        details: remarks, location: depot_location, status, submittedBy: currentUser.email, fileUrl: file_url, audit
+        details: remarks, location: depot_location, status: status, submittedBy: currentUser.email, fileUrl: file_url, audit: audit
       });
 
       closeModal("entryModal");
@@ -2328,29 +2598,28 @@
       document.getElementById("saveEntryBtn").style.display = "none";
       document.getElementById("modalBody").innerHTML = rows.length === 0
         ? '<p style="text-align:center;color:#94a3b8;padding:16px">No entries found to delete.</p>'
-        : rows.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #1e293b">
-            <div><div style="color:#fca5a5;font-weight:700">${r.report_name}</div><div style="font-size:10px;color:#94a3b8">${r.depot_location} • ${r.status}</div></div>
-            <button type="button" class="btn btn-red" style="padding:4px 10px;font-size:11px" onclick="executeDeleteSingleLog(${r.id})">🗑️ Delete</button>
-          </div>`).join("");
+        : rows.map(r => '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #1e293b">' +
+            '<div><div style="color:#fca5a5;font-weight:700">' + r.report_name + '</div><div style="font-size:10px;color:#94a3b8">' + r.depot_location + ' • ' + r.status + '</div></div>' +
+            '<button type="button" class="btn btn-red" style="padding:4px 10px;font-size:11px" onclick="executeDeleteSingleLog(' + r.id + ')">🗑️ Delete</button>' +
+          '</div>').join("");
       document.getElementById("entryModal").classList.add("open");
     }
 
     async function executeDeleteSingleLog(logId) {
       const log = allLogsCache.find(x => x.id === logId);
-      if (!log || !confirm(`Permanently delete "${log.report_name}" across Portal & Google Sheet?`)) return;
+      if (!log || !confirm('Permanently delete "' + log.report_name + '" across Portal & Google Sheet?')) return;
       const m = ((log.remarks || "") + " " + (log.report_name || "")).match(/SERIES_NO=([^\s|]+)/);
       const seriesNo = m ? m[1] : "";
 
       await sb.from("hsse_logs").delete().eq("id", logId);
-      const audit = recordAuditLog("DELETE_ENTRY", log.control_no, seriesNo || String(logId), `Deleted: ${log.report_name}`);
+      const audit = recordAuditLog("DELETE_ENTRY", log.control_no, seriesNo || String(logId), "Deleted: " + log.report_name);
       await saveCentralStateToCloud();
 
-      pushToGoogleSheet({ action: "DELETE_ENTRY", seriesNo, workbookCode: log.control_no, docTitle: log.report_name, submittedBy: currentUser.email, audit });
+      pushToGoogleSheet({ action: "DELETE_ENTRY", seriesNo: seriesNo, workbookCode: log.control_no, docTitle: log.report_name, submittedBy: currentUser.email, audit: audit });
       closeModal("entryModal");
       await syncAllDataFromCloud();
     }
 
-    // 9-TAB ADMIN SETTINGS (HSSE OFFICER OWNER)
     async function openSettingsModal(tab) {
       if (currentUser?.email !== OWNER_EMAIL && currentRole !== "safety_officer") return alert("Restricted to HSSE Officer.");
       const t = tab || "users";
@@ -2363,77 +2632,77 @@
         ["clean", "4. 🧹 Zero Reset"], ["company", "5. 🏢 Branding"], ["govt", "6. 🌐 Gov't Links"],
         ["audit", "7. 🛡️ Activity Tracker"]
       ];
-      let html = `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;background:#020617;padding:5px;border-radius:6px">
-        ${tabs.map(([id, lbl]) => `<button type="button" class="btn ${t===id?"btn-sky":"btn-dark"}" style="font-size:11px" onclick="openSettingsModal('${id}')">${lbl}</button>`).join("")}
-      </div>`;
+      let html = '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;background:#020617;padding:5px;border-radius:6px">' +
+        tabs.map(pair => '<button type="button" class="btn ' + (t === pair[0] ? "btn-sky" : "btn-dark") + '" style="font-size:11px" onclick="openSettingsModal(\'' + pair[0] + '\')">' + pair[1] + '</button>').join("") +
+      '</div>';
 
       if (t === "users") {
         const profRes = await sb.from("profiles").select("*").order("created_at", { ascending: false });
         const users = profRes.data || [];
         const vScopes = ["ALL", ...(centralState.settings.subjectVendors || DEFAULT_VENDORS)];
-        html += `<div style="background:#020617;border:1px solid #1e293b;border-radius:6px;padding:10px;margin-bottom:10px">
-          <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:6px">➕ Register New Portal User</div>
-          <div class="grid-3">
-            <div class="field"><label>Full Name</label><input id="su_name" /></div>
-            <div class="field"><label>Username / Email</label><input id="su_email" /></div>
-            <div class="field"><label>Password</label><input id="su_pass" value="Maersk2026!" /></div>
-            <div class="field"><label>Role</label><select id="su_role"><option value="viewer">Viewer</option><option value="operations">Operations</option><option value="management">Management</option><option value="clinic_nurse">Nurse / First-Aider</option><option value="safety_champion">Safety Champion</option><option value="safety_officer">Safety Officer</option></select></div>
-            <div class="field"><label>Contractor Scope</label><select id="su_con">${vScopes.map(v=>`<option value="${v}">${v}</option>`).join("")}</select></div>
-            <div class="field" style="display:flex;align-items:flex-end"><button type="button" class="btn btn-green" style="width:100%" onclick="adminRegisterUser()">Create User</button></div>
-          </div>
-        </div>
-        <table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Contractor</th><th>Can Edit</th><th>Delete</th></tr></thead><tbody>
-          ${users.map(u => {
+        html += '<div style="background:#020617;border:1px solid #1e293b;border-radius:6px;padding:10px;margin-bottom:10px">' +
+          '<div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:6px">➕ Register New Portal User</div>' +
+          '<div class="grid-3">' +
+            '<div class="field"><label>Full Name</label><input id="su_name" /></div>' +
+            '<div class="field"><label>Username / Email</label><input id="su_email" /></div>' +
+            '<div class="field"><label>Password</label><input id="su_pass" value="Maersk2026!" /></div>' +
+            '<div class="field"><label>Role</label><select id="su_role"><option value="viewer">Viewer</option><option value="operations">Operations</option><option value="management">Management</option><option value="clinic_nurse">Nurse / First-Aider</option><option value="safety_champion">Safety Champion</option><option value="safety_officer">Safety Officer</option></select></div>' +
+            '<div class="field"><label>Contractor Scope</label><select id="su_con">' + vScopes.map(v => '<option value="' + v + '">' + v + '</option>').join("") + '</select></div>' +
+            '<div class="field" style="display:flex;align-items:flex-end"><button type="button" class="btn btn-green" style="width:100%" onclick="adminRegisterUser()">Create User</button></div>' +
+          '</div>' +
+        '</div>' +
+        '<table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Contractor</th><th>Can Edit</th><th>Delete</th></tr></thead><tbody>' +
+          users.map(u => {
             const isOwner = u.email === OWNER_EMAIL;
             const cScope = centralState.settings.userContractors[u.id] || "ALL";
             const canEd = centralState.settings.userCanEdit[u.id] || "no";
-            return `<tr><td style="color:#fff;font-weight:700">${u.full_name||"-"}</td><td style="font-size:11px">${u.email}</td>
-              <td>${isOwner ? '<span class="pill-comp">OWNER</span>' : `<select style="padding:2px;font-size:11px" onchange="adminUpdateUser('${u.id}','role',this.value)"><option value="viewer" ${u.role==="viewer"?"selected":""}>Viewer</option><option value="operations" ${u.role==="operations"?"selected":""}>Operations</option><option value="management" ${u.role==="management"?"selected":""}>Management</option><option value="clinic_nurse" ${u.role==="clinic_nurse"?"selected":""}>Nurse</option><option value="safety_champion" ${u.role==="safety_champion"?"selected":""}>Champion</option><option value="safety_officer" ${u.role==="safety_officer"?"selected":""}>Officer</option></select>`}</td>
-              <td>${isOwner ? "ALL" : `<select style="padding:2px;font-size:11px" onchange="adminUpdateUser('${u.id}','con',this.value)">${vScopes.map(v=>`<option value="${v}" ${cScope===v?"selected":""}>${v}</option>`).join("")}</select>`}</td>
-              <td>${isOwner ? "YES" : `<select style="padding:2px;font-size:11px" onchange="adminUpdateUser('${u.id}','edit',this.value)"><option value="no" ${canEd==="no"?"selected":""}>No</option><option value="yes" ${canEd==="yes"?"selected":""}>Yes</option></select>`}</td>
-              <td>${isOwner ? "-" : `<button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="adminDeleteUser('${u.id}')">Del</button>`}</td></tr>`;
-          }).join("")}
-        </tbody></table>`;
+            return '<tr><td style="color:#fff;font-weight:700">' + (u.full_name || "-") + '</td><td style="font-size:11px">' + u.email + '</td>' +
+              '<td>' + (isOwner ? '<span class="pill-comp">OWNER</span>' : '<select style="padding:2px;font-size:11px" onchange="adminUpdateUser(\'' + u.id + '\',\'role\',this.value)"><option value="viewer" ' + (u.role === "viewer" ? "selected" : "") + '>Viewer</option><option value="operations" ' + (u.role === "operations" ? "selected" : "") + '>Operations</option><option value="management" ' + (u.role === "management" ? "selected" : "") + '>Management</option><option value="clinic_nurse" ' + (u.role === "clinic_nurse" ? "selected" : "") + '>Nurse</option><option value="safety_champion" ' + (u.role === "safety_champion" ? "selected" : "") + '>Champion</option><option value="safety_officer" ' + (u.role === "safety_officer" ? "selected" : "") + '>Officer</option></select>') + '</td>' +
+              '<td>' + (isOwner ? "ALL" : '<select style="padding:2px;font-size:11px" onchange="adminUpdateUser(\'' + u.id + '\',\'con\',this.value)">' + vScopes.map(v => '<option value="' + v + '" ' + (cScope === v ? "selected" : "") + '>' + v + '</option>').join("") + '</select>') + '</td>' +
+              '<td>' + (isOwner ? "YES" : '<select style="padding:2px;font-size:11px" onchange="adminUpdateUser(\'' + u.id + '\',\'edit\',this.value)"><option value="no" ' + (canEd === "no" ? "selected" : "") + '>No</option><option value="yes" ' + (canEd === "yes" ? "selected" : "") + '>Yes</option></select>') + '</td>' +
+              '<td>' + (isOwner ? "-" : '<button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="adminDeleteUser(\'' + u.id + '\')">Del</button>') + '</td></tr>';
+          }).join("") +
+        '</tbody></table>';
       } else if (t === "roles") {
         const rm = centralState.settings.roleModules;
-        html += `<div class="field"><label>Safety Officer Modules</label><input id="rm_so" value="${(rm.safety_officer||[]).join(", ")}" /></div>
-          <div class="field"><label>Safety Champion Modules</label><input id="rm_ch" value="${(rm.safety_champion||[]).join(", ")}" /></div>
-          <div class="field"><label>Management Modules</label><input id="rm_mg" value="${(rm.management||[]).join(", ")}" /></div>
-          <div class="field"><label>Operations Modules</label><input id="rm_op" value="${(rm.operations||[]).join(", ")}" /></div>
-          <div class="field"><label>Nurse / First-Aider Modules</label><input id="rm_cl" value="${(rm.clinic_nurse||[]).join(", ")}" /></div>
-          <button type="button" class="btn btn-sky" style="width:100%" onclick="saveSettingsTab('roles')">Save Role Restrictions</button>`;
+        html += '<div class="field"><label>Safety Officer Modules</label><input id="rm_so" value="' + (rm.safety_officer || []).join(", ") + '" /></div>' +
+          '<div class="field"><label>Safety Champion Modules</label><input id="rm_ch" value="' + (rm.safety_champion || []).join(", ") + '" /></div>' +
+          '<div class="field"><label>Management Modules</label><input id="rm_mg" value="' + (rm.management || []).join(", ") + '" /></div>' +
+          '<div class="field"><label>Operations Modules</label><input id="rm_op" value="' + (rm.operations || []).join(", ") + '" /></div>' +
+          '<div class="field"><label>Nurse / First-Aider Modules</label><input id="rm_cl" value="' + (rm.clinic_nurse || []).join(", ") + '" /></div>' +
+          '<button type="button" class="btn btn-sky" style="width:100%" onclick="saveSettingsTab(\'roles\')">Save Role Restrictions</button>';
       } else if (t === "series") {
-        html += `<div class="grid-2">
-          <div class="field"><label>Series Prefix</label><input id="st_pfx" value="${centralState.settings.seriesPrefix}" /></div>
-          <div class="field"><label>Safe Man-Hours Baseline</label><input id="st_mh" type="number" value="${centralState.settings.manHoursBaseline}" /></div>
-        </div>
-        <div class="field"><label>Subject Contractors (Comma-Separated)</label><input id="st_ven" value="${(centralState.settings.subjectVendors||DEFAULT_VENDORS).join(", ")}" /></div>
-        <button type="button" class="btn btn-sky" style="width:100%" onclick="saveSettingsTab('series')">Save Series &amp; Contractors</button>`;
+        html += '<div class="grid-2">' +
+          '<div class="field"><label>Series Prefix</label><input id="st_pfx" value="' + centralState.settings.seriesPrefix + '" /></div>' +
+          '<div class="field"><label>Safe Man-Hours Baseline</label><input id="st_mh" type="number" value="' + centralState.settings.manHoursBaseline + '" /></div>' +
+        '</div>' +
+        '<div class="field"><label>Subject Contractors (Comma-Separated)</label><input id="st_ven" value="' + (centralState.settings.subjectVendors || DEFAULT_VENDORS).join(", ") + '" /></div>' +
+        '<button type="button" class="btn btn-sky" style="width:100%" onclick="saveSettingsTab(\'series\')">Save Series &amp; Contractors</button>';
       } else if (t === "clean") {
-        html += `<div style="background:rgba(220,38,38,0.12);border:1px solid #ef4444;border-radius:6px;padding:12px">
-          <div style="font-weight:800;color:#fca5a5;margin-bottom:6px">🗑️ Full System Reset to TRUE ZERO (Portal + Supabase + Google Sheet)</div>
-          <p style="font-size:11px;color:#cbd5e1;margin-bottom:10px">Wipes all database records, resets Safe Man-Hours, Incidents, PTW statuses, Rescue JOs, Clinic Inventory, and Google Sheet rows back to ZERO.</p>
-          <button type="button" class="btn btn-red" style="width:100%;padding:10px" onclick="executeFullZeroReset()">ERASE ALL ENTRIES &amp; RESET TO ZERO</button>
-        </div>`;
+        html += '<div style="background:rgba(220,38,38,0.12);border:1px solid #ef4444;border-radius:6px;padding:12px">' +
+          '<div style="font-weight:800;color:#fca5a5;margin-bottom:6px">🗑️ Full System Reset to TRUE ZERO (Portal + Supabase + Google Sheet)</div>' +
+          '<p style="font-size:11px;color:#cbd5e1;margin-bottom:10px">Wipes all database records, resets Safe Man-Hours, Incidents, PTW statuses, Rescue JOs, Clinic Inventory, and Google Sheet rows back to ZERO.</p>' +
+          '<button type="button" class="btn btn-red" style="width:100%;padding:10px" onclick="executeFullZeroReset()">ERASE ALL ENTRIES &amp; RESET TO ZERO</button>' +
+        '</div>';
       } else if (t === "company") {
         const c = centralState.settings.companyDetails;
-        html += `<div class="field"><label>Company Name</label><input id="cp_name" value="${c.name}" /></div>
-          <div class="field"><label>Series Badge</label><input id="cp_ser" value="${c.series}" /></div>
-          <div class="field"><label>Site Address</label><input id="cp_addr" value="${c.address}" /></div>
-          <button type="button" class="btn btn-green" style="width:100%" onclick="saveSettingsTab('company')">Save Branding</button>`;
+        html += '<div class="field"><label>Company Name</label><input id="cp_name" value="' + c.name + '" /></div>' +
+          '<div class="field"><label>Series Badge</label><input id="cp_ser" value="' + c.series + '" /></div>' +
+          '<div class="field"><label>Site Address</label><input id="cp_addr" value="' + c.address + '" /></div>' +
+          '<button type="button" class="btn btn-green" style="width:100%" onclick="saveSettingsTab(\'company\')">Save Branding</button>';
       } else if (t === "govt") {
         const g = centralState.settings.govtLinks;
-        html += `<div class="field"><label>DOLE Portal URL</label><input id="gl_dole" value="${g.dole}" /></div>
-          <div class="field"><label>DENR-EMB URL</label><input id="gl_denr" value="${g.denr}" /></div>
-          <div class="field"><label>CMR URL</label><input id="gl_cmr" value="${g.cmr}" /></div>
-          <div class="field"><label>SMR URL</label><input id="gl_smr" value="${g.smr}" /></div>
-          <button type="button" class="btn btn-green" style="width:100%" onclick="saveSettingsTab('govt')">Save Gov't Links</button>`;
+        html += '<div class="field"><label>DOLE Portal URL</label><input id="gl_dole" value="' + g.dole + '" /></div>' +
+          '<div class="field"><label>DENR-EMB URL</label><input id="gl_denr" value="' + g.denr + '" /></div>' +
+          '<div class="field"><label>CMR URL</label><input id="gl_cmr" value="' + g.cmr + '" /></div>' +
+          '<div class="field"><label>SMR URL</label><input id="gl_smr" value="' + g.smr + '" /></div>' +
+          '<button type="button" class="btn btn-green" style="width:100%" onclick="saveSettingsTab(\'govt\')">Save Gov\'t Links</button>';
       } else if (t === "audit") {
         const logs = centralState.auditLogs || [];
-        html += `<div style="max-height:320px;overflow:auto"><table><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Module</th><th>Series</th><th>Details</th></tr></thead><tbody>
-          ${logs.length ? logs.map(l => `<tr><td style="font-size:10px">${l.timestamp}</td><td>${l.userName}</td><td>${l.action}</td><td>${l.moduleName}</td><td class="code-cell">${l.seriesNo}</td><td style="font-size:10px">${l.summary}</td></tr>`).join("")
-          : '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:14px">No audit transactions recorded yet.</td></tr>'}
-        </tbody></table></div>`;
+        html += '<div style="max-height:320px;overflow:auto"><table><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Module</th><th>Series</th><th>Details</th></tr></thead><tbody>' +
+          (logs.length ? logs.map(l => '<tr><td style="font-size:10px">' + l.timestamp + '</td><td>' + l.userName + '</td><td>' + l.action + '</td><td>' + l.moduleName + '</td><td class="code-cell">' + l.seriesNo + '</td><td style="font-size:10px">' + l.summary + '</td></tr>').join("")
+          : '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:14px">No audit transactions recorded yet.</td></tr>') +
+        '</tbody></table></div>';
       }
 
       document.getElementById("modalBody").innerHTML = html;
@@ -2447,7 +2716,7 @@
       const role = document.getElementById("su_role").value;
       const con = document.getElementById("su_con").value;
       if (!full_name || !raw || pass.length < 6) return alert("Enter Name, Username/Email, and 6+ char Password.");
-      const email = raw.includes("@") ? raw : `${raw}@mfi-hsse.local`;
+      const email = raw.includes("@") ? raw : (raw + "@mfi-hsse.local");
       const { data, error } = await sb.rpc("admin_create_portal_user", { p_email: email, p_password: pass, p_full_name: full_name, p_role: role, p_depot: "Depot 1 & 2" });
       if (error) return alert(error.message);
       if (data) centralState.settings.userContractors[data] = con;
@@ -2511,23 +2780,23 @@
       centralState.settings = preservedSettings;
       const audit = recordAuditLog("ERASE_ALL", "ALL_SYSTEM", "ZERO_RESET", "Reset entire portal and Google Sheet to ZERO");
       await saveCentralStateToCloud();
-      pushToGoogleSheet({ action: "ERASE_ALL", submittedBy: currentUser.email, audit });
+      pushToGoogleSheet({ action: "ERASE_ALL", submittedBy: currentUser.email, audit: audit });
       closeModal("entryModal");
       await syncAllDataFromCloud();
       alert("✅ Portal & Google Sheet reset to TRUE ZERO!");
     }
 
-    // PRINT, MODAL CLOSE, CLOCK & TIBUNGCO WEATHER
     function printRegisterRow(code) {
       const r = registers.find(x => x.code === code);
       if (!r) return;
-      document.getElementById("printArea").innerHTML = `<div style="border:2px solid #00243d;padding:20px">
-        <h2>MAERSK FILIPINAS INC. — TIBUNGCO DEPOT 1 &amp; 2</h2>
-        <h3>${r.code} — ${r.name}</h3>
-        <table><tr><th>Module</th><td>${r.module}</td></tr><tr><th>ISO/DOLE Ref</th><td>${r.ref}</td></tr>
-        <tr><th>Frequency</th><td>${r.freq}</td></tr><tr><th>Location</th><td>${r.location}</td></tr>
-        <tr><th>Status</th><td>${r.status}</td></tr><tr><th>Printed</th><td>${getManilaTimestamp()}</td></tr></table>
-      </div>`;
+      document.getElementById("printArea").innerHTML =
+        '<div style="border:2px solid #00243d;padding:20px">' +
+          '<h2>MAERSK FILIPINAS INC. — TIBUNGCO DEPOT 1 &amp; 2</h2>' +
+          '<h3>' + r.code + ' — ' + r.name + '</h3>' +
+          '<table><tr><th>Module</th><td>' + r.module + '</td></tr><tr><th>ISO/DOLE Ref</th><td>' + r.ref + '</td></tr>' +
+          '<tr><th>Frequency</th><td>' + r.freq + '</td></tr><tr><th>Location</th><td>' + r.location + '</td></tr>' +
+          '<tr><th>Status</th><td>' + r.status + '</td></tr><tr><th>Printed</th><td>' + getManilaTimestamp() + '</td></tr></table>' +
+        '</div>';
       window.print();
     }
 
@@ -2563,3 +2832,4 @@
   </script>
 </body>
 </html>
+
