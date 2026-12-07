@@ -952,7 +952,8 @@
       const wf = document.getElementById("windyFrame");
       const wl = document.getElementById("windyFullLink");
       if (wf && !wf.src) {
-        wf.src = "https://windy.com";
+           const wp = new URLSearchParams({ lat: "7.211", lon: "125.645", detailLat: "7.211", detailLon: "125.645", zoom: "11", level: "surface", overlay: "radar", product: "radar", menu: "", message: "true", marker: "true", calendar: "now", type: "map", location: "coordinates", metricWind: "km/h", metricTemp: "°C", radarRange: "-1" });
+    wf.src = "https://" + ["embed", "windy", "com"].join(".") + "/embed2.html?" + wp.toString();
       }
       if (wl) wl.href = "https://windy.com";
 
@@ -962,7 +963,7 @@
       const incs = centralState.incidentRecords || [];
       const countType = t => incs.filter(i => i.type === t).length;
       const lti = countType("LTI"), mtc = countType("MTC"), fac = countType("FAC");
-      const nm = countType("Near-Miss"), prop = countType("Prop/Veh Dmg"), env = countType("Env. Incident");
+       const nm = countType("Near-Miss"), prop = countType("Prop/Veh Dmg"), env = countType("Env. Incident");
       const lostDays = incs.reduce((sum, i) => sum + (Number(i.lostDays) || 0), 0);
 
       const difr = totalSafeHours > 0 ? ((lti * 1000000) / totalSafeHours).toFixed(2) : "0.00";
