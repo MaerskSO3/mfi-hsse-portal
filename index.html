@@ -294,10 +294,6 @@
             </h4>
             <div id="missingVendorBanner" style="font-size:10px;font-weight:700;padding:4px 8px;border-radius:5px;margin-bottom:6px;background:rgba(245,158,11,0.2);border:1px solid #f59e0b;color:#fcd34d">Checking today's contractor submissions...</div>
             <div style="height:135px"><canvas id="chartManpower"></canvas></div>
-            <div style="font-size:10px;color:#cbd5e1;margin-top:6px;background:#020617;padding:5px 8px;border-radius:5px">
-              <strong>Trainings:</strong> Road Safety Standard &amp; Driver Life-Saving Rule<br/>
-              <strong>Mobile Yard:</strong> MHE (Heavy Equip) • Vendor Rescuer • Mgmt Vehicle
-            </div>
           </div>
           <div class="dash-card">
             <h4><span>📋 Monday PTW &amp; Weekly Rescue Counter</span><span id="ptwWeekLabel" style="color:#fcd34d;font-size:10px">MONDAY OF -</span></h4>
@@ -371,7 +367,7 @@
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     let currentUser = null, currentRole = "viewer", activeModule = "ALL", urgentOnly = false, currentModalContext = null;
 
-    const DEFAULT_VENDORS = ["PBCS", "G-FORTUNE", "RMS", "KTC", "KUDOS", "SHIELDS", "MAERSK"];
+       const DEFAULT_VENDORS = ["PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS", "SHIELDS", "MAERSK"];
     const DEFAULT_MONTHLY_VENDORS = ["MAERSK", "PBCS", "G-FORTUNE", "MRAY", "RMS", "SHIELDS", "KTC", "KUDOS"];
     const DEFAULT_PTW_VENDORS = ["PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS"];
 
@@ -1631,7 +1627,7 @@
       const mode = tab || "update", yr = yearSel || "2026", vSel = vendorSel || "ALL";
       const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
       const mo = monthSel || months[new Date().getMonth()];
-      const vendors = DEFAULT_MONTHLY_VENDORS;
+       const vendors = centralState.settings.subjectVendors || DEFAULT_VENDORS;
       const assignedScope = getCurrentUserContractorScope();
 
       currentModalContext = { type: "MONTHLY_MANPOWER", code: "MFI-DVO-HSSE-CON-01", modCode: "06", name: "Monthly Manpower Summary" };
@@ -1703,7 +1699,7 @@
       centralState.monthlyManpower[yr][mo] = centralState.monthlyManpower[yr][mo] || {};
 
       let total = 0;
-      DEFAULT_MONTHLY_VENDORS.forEach(v => {
+        (centralState.settings.subjectVendors || DEFAULT_VENDORS).forEach(v => {
         const val = Number(document.getElementById("mmp_v_" + v)?.value) || 0;
         if (assignedScope === "ALL" || assignedScope === v) centralState.monthlyManpower[yr][mo][v] = val;
         total += Number(centralState.monthlyManpower[yr][mo][v]) || 0;
@@ -1871,7 +1867,7 @@
     // BP MONITORING & CLINIC INVENTORY
     function openBpMonitoringModal(tab, vFilt) {
       const mode = tab || "new", filter = vFilt || "ALL", todayStr = getManilaDateStr();
-      const vendors = DEFAULT_MONTHLY_VENDORS;
+      const vendors = centralState.settings.subjectVendors || DEFAULT_VENDORS;
       currentModalContext = { type: "BP", code: "MFI-DVO-HSSE-MED-02", modCode: "08", name: "BP Monitoring" };
       document.getElementById("modalTitle").textContent = "🩺 Health Monitoring — Personnel Blood Pressure & Vitals";
       document.getElementById("saveEntryBtn").style.display = "none";
@@ -2519,11 +2515,17 @@
       } else if (tab === "series") {
         centralState.settings.seriesPrefix = document.getElementById("st_pfx").value.trim() || "MFI-DVO-HSSE-";
         centralState.settings.manHoursBaseline = Number(document.getElementById("st_mh").value) || 0;
-        const vList = document.getElementById("st_ven").value.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
-        if (vList.length) {
-          centralState.settings.subjectVendors = vList;
-          vList.forEach(v => { if (v !== "MAERSK" && !centralState.dualDepotPtw[v]) centralState.dualDepotPtw[v] = { d1: "Pending", d2: "Pending" }; });
+           const vList = Array.from(new Set(document.getElementById("st_ven").value.split(",").map(s => s.trim().toUpperCase()).filter(Boolean)));
+    if (vList.length) {
+      centralState.settings.subjectVendors = vList;
+      const updatedPtw = {};
+      vList.forEach(v => {
+        if (v !== "MAERSK") {
+          updatedPtw[v] = centralState.dualDepotPtw[v] || { d1: "Pending", d2: "Pending" };
         }
+      });
+      centralState.dualDepotPtw = updatedPtw;
+    }
       } else if (tab === "company") {
         centralState.settings.companyDetails.name = document.getElementById("cp_name").value.trim();
         centralState.settings.companyDetails.series = document.getElementById("cp_ser").value.trim();
