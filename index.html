@@ -1167,6 +1167,9 @@
       if (!reg) return;
       const wf = MOD_01_04_WIREFRAMES[reg.code];
       if (wf?.useWsorTracker) return openFullWsorModal("open_new");
+  if (reg.code === "MFI-DVO-HSSE-INC-01") return openMod05IncModal(canEditExisting);
+  if (reg.code === "MFI-DVO-HSSE-INV-02") return openMod05InvModal("rca", canEditExisting);
+  if (reg.code === "MFI-DVO-HSSE-KPI-03") return openMod05KpiModal("kpi", canEditExisting);
 
       if (!wf) {
         currentModalContext = { type: "STANDARD", code: reg.code, modCode: reg.modCode, name: reg.name };
@@ -2603,6 +2606,511 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
     }
+    // ============================================================
+// MODULE 05 WORKBOOK ENGINE — PART 1 (HELPERS & LEDGER VIEWER)
+// ============================================================
+centralState.mod05IncLogs = centralState.mod05IncLogs || new Array();
+centralState.mod05InvLogs = centralState.mod05InvLogs || new Array();
+centralState.mod05KpiLogs = centralState.mod05KpiLogs || new Array();
+let mod05NotepadDrafts = {};
+let mod05EditIndex = null;
+
+function openMod05Notepad(fieldKey, fieldTitle) {
+  const existing = mod05NotepadDrafts[fieldKey] || "";
+  let overlay = document.getElementById("m05NotepadOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "m05NotepadOverlay";
+    overlay.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+    document.body.appendChild(overlay);
+  }
+  overlay.style.display = "flex";
+  overlay.innerHTML =
+    '<div style="background:#0f172a;border:1px solid #38bdf8;border-radius:10px;width:100%;max-width:640px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,0.7)">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+        '<strong style="color:#38bdf8;font-size:13px">Notepad Editor - ' + fieldTitle + '</strong>' +
+        '<span style="font-size:10px;color:#94a3b8">Auto-syncs when saved</span>' +
+      '</div>' +
+      '<textarea id="m05_np_text" rows="9" style="width:100%;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:10px;font-size:12px;line-height:1.5">' + existing + '</textarea>' +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">' +
+        '<button type="button" class="btn btn-amber" onclick="document.getElementById(\'m05_np_text\').focus()">EDIT</button>' +
+        '<button type="button" class="btn btn-green" onclick="saveMod05Notepad(\'' + fieldKey + '\')">SAVE &amp; AUTO-SYNC</button>' +
+      '</div>' +
+    '</div>';
+}
+
+function saveMod05Notepad(fieldKey) {
+  const txt = document.getElementById("m05_np_text").value.trim();
+  mod05NotepadDrafts[fieldKey] = txt;
+  const btn = document.getElementById("np_btn_" + fieldKey);
+  if (btn) {
+    btn.textContent = txt ? "Saved (" + txt.slice(0, 30) + "...) - Click to Edit" : "Open Notepad (EDIT / SAVE)";
+    btn.style.borderColor = txt ? "#10b981" : "#334155";
+  }
+  const overlay = document.getElementById("m05NotepadOverlay");
+  if (overlay) overlay.style.display = "none";
+}
+
+function addMod05DynamicRow(containerId, placeholderTxt) {
+  const box = document.getElementById(containerId);
+  if (!box) return;
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;gap:6px;margin-top:4px";
+  row.innerHTML = '<input type="text" class="m05-dyn-inp" placeholder="' + placeholderTxt + '" style="flex:1" /><button type="button" class="btn btn-red" style="padding:2px 8px;font-size:10px" onclick="this.parentElement.remove()">X</button>';
+  box.appendChild(row);
+}
+
+function exportMod05ConsolidatedSheet(tabType) {
+  let headers = new Array(), rows = new Array(), filename = "MFI-DVO-HSSE-MOD05";
+  if (tabType === "INC") {
+    filename = "Tab1.1_Master_Incident_DOLE_Log";
+    headers = new Array("System Series Control No.", "Incident ID", "Date & Time", "Classification", "Depot Location", "Involved Person / Vendor & Area", "Brief Description & Medical Action", "24-Hr DOLE Notification & Status", "Remarks", "Google Drive / File Link");
+    rows = centralState.mod05IncLogs.map(r => new Array(r.series, r.incId, r.dateTime, r.docName, r.depot, r.involved, r.desc, r.status, r.remarks, r.fileUrl));
+  } else if (tabType === "INV") {
+    filename = "Tab2.1_Investigation_5Whys_CAPA";
+    headers = new Array("System Series Control No.", "Investigation ID & Incident Ref", "Mode", "Investigation Date", "Learning Team Members", "Involved Personnel", "Executive Summary & 5-Whys RCA", "CAPA Action Plan", "Target Date & Status", "Photo / Google Drive Links");
+    rows = centralState.mod05InvLogs.map(r => new Array(r.series, r.invId + " / " + r.incRef, r.mode, r.invDate, r.team, r.involved, r.rcaSummary, r.capaSummary, r.targetDate + " (" + r.status + ")", r.fileUrl));
+  } else {
+    filename = "Tab3.1_4.1_Safety_KPI_DIFR_DISR_Trend_Consolidated";
+    headers = new Array("System Series Control No.", "Workbook Type", "Period", "Safe Man-Hours Worked", "LTI / Lost Workdays", "DOLE DIFR", "DOLE DISR", "Top Incident & WSOR Trends", "Repeat Locations / Vendors", "Preventive Program & Owner", "Status", "Google Drive File Link");
+    rows = centralState.mod05KpiLogs.map(r => new Array(r.series, r.docType, r.period, r.manHours, r.ltiDays, r.difr, r.disr, r.trends, r.vendors, r.preventive + " (" + r.owner + ")", r.status, r.fileUrl));
+  }
+  const csv = new Array(headers.join(",")).concat(rows.map(r => r.map(v => '"' + String(v || "").replace(/"/g, '""') + '"').join(","))).join("\n");
+  const blob = new Blob(new Array(csv), { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename + "_" + new Date().toISOString().slice(0, 10) + ".csv";
+  a.click();
+}
+
+function openMod05LedgerViewer(tabType) {
+  const list = tabType === "INC" ? centralState.mod05IncLogs : (tabType === "INV" ? centralState.mod05InvLogs : centralState.mod05KpiLogs);
+  document.getElementById("modalTitle").textContent = "Google Link Folder / Consolidated Records (" + list.length + ")";
+  document.getElementById("saveEntryBtn").style.display = "none";
+  const backFn = tabType === "INC" ? "openMod05IncModal(true)" : (tabType === "INV" ? "openMod05InvModal('rca', true)" : "openMod05KpiModal('kpi', true)");
+
+  document.getElementById("modalBody").innerHTML =
+    '<div style="display:flex;gap:8px;margin-bottom:10px">' +
+      '<button type="button" class="btn btn-dark" onclick="' + backFn + '">Back to Form</button>' +
+      '<button type="button" class="btn btn-green" style="flex:1" onclick="exportMod05ConsolidatedSheet(\'' + tabType + '\')">Export Consolidated Google Sheet (.CSV)</button>' +
+    '</div>' +
+    '<table><thead><tr><th>Series No.</th><th>Date / Period</th><th>Title / Type</th><th>Summary</th><th>Status</th><th>File</th><th>Actions</th></tr></thead><tbody>' +
+    (list.length ? list.map((r, idx) =>
+      '<tr>' +
+        '<td class="code-cell">' + r.series + '</td>' +
+        '<td>' + (r.dateTime || r.invDate || r.period) + '</td>' +
+        '<td style="color:#fff;font-weight:700">' + (r.docName || r.mode || r.docType) + '</td>' +
+        '<td style="font-size:10px">' + (r.desc || r.rcaSummary || ("Hrs: " + r.manHours + " | DIFR: " + r.difr + " | DISR: " + r.disr)) + '</td>' +
+        '<td><span class="pill-comp">' + r.status + '</span></td>' +
+        '<td>' + (r.fileUrl ? '<a href="' + r.fileUrl + '" target="_blank" class="scan-link">Open</a>' : '-') + '</td>' +
+        '<td style="white-space:nowrap">' +
+          '<button type="button" class="btn btn-amber" style="padding:2px 6px;font-size:10px" onclick="editMod05Record(\'' + tabType + '\', ' + idx + ')">Edit</button> ' +
+          '<button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="deleteMod05Record(\'' + tabType + '\', ' + idx + ')">Delete</button>' +
+        '</td>' +
+      '</tr>'
+    ).join("") : '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:14px">No records encoded yet.</td></tr>') +
+    '</tbody></table>';
+  document.getElementById("entryModal").classList.add("open");
+}
+
+function editMod05Record(tabType, idx) {
+  mod05EditIndex = idx;
+  if (tabType === "INC") openMod05IncModal(true);
+  else if (tabType === "INV") openMod05InvModal("rca", true);
+  else openMod05KpiModal("kpi", true);
+}
+
+async function deleteMod05Record(tabType, idx) {
+  if (!confirm("Delete this record permanently?")) return;
+  if (tabType === "INC") centralState.mod05IncLogs.splice(idx, 1);
+  else if (tabType === "INV") centralState.mod05InvLogs.splice(idx, 1);
+  else centralState.mod05KpiLogs.splice(idx, 1);
+  await saveCentralStateToCloud();
+  openMod05LedgerViewer(tabType);
+}
+// ============================================================
+// MODULE 05 WORKBOOK ENGINE — PART 2 (MFI-DVO-HSSE-INC-01)
+// ============================================================
+function openMod05IncModal(canEdit) {
+  const existing = (mod05EditIndex !== null && centralState.mod05IncLogs.at(mod05EditIndex)) ? centralState.mod05IncLogs.at(mod05EditIndex) : null;
+  const seriesNo = existing ? existing.series : "MFI-DVO-HSS-INC-01-2026-" + String(centralState.mod05IncLogs.length + 1).padStart(3, "0");
+  const incId = existing ? existing.incId : "INC-" + Date.now().toString().slice(-6);
+  const nowStr = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Manila" }).slice(0, 16);
+
+  document.getElementById("modalTitle").textContent = "MFI-DVO-HSSE-INC-01 - Unified Incident, Injury & 24-Hour DOLE Notification Workbook";
+  document.getElementById("saveEntryBtn").style.display = "none";
+
+  const choices = new Array(
+    "Lost Time Injury (LTI) / Fatal / Disabling Injury (24-Hr DOLE Alert)",
+    "Medical Treatment Case (MTC) / Restricted Work Case (RWC)",
+    "First Aid Case (FAC) / Non-Work-Related Medical Referral",
+    "Near-Miss / Property & Container Damage / Environmental Spill"
+  );
+  const depots = new Array("Depot 1", "Depot 2", "Depot 1 & 2");
+  const statuses = new Array("Complied / submitted", "Due Soon", "Urgent", "N/A");
+
+  document.getElementById("modalBody").innerHTML =
+    '<div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:8px">' +
+      '<div class="grid-3">' +
+        '<div class="field"><label>System Series Control No.</label><input id="m05_inc_series" value="' + seriesNo + '" readonly style="color:#38bdf8;font-weight:700" /></div>' +
+        '<div class="field"><label>Incident ID</label><input id="m05_inc_id" value="' + incId + '" readonly /></div>' +
+        '<div class="field"><label>Date &amp; Time</label><input id="m05_inc_dt" type="datetime-local" value="' + (existing ? existing.dateTime : nowStr) + '" /></div>' +
+      '</div>' +
+      '<div class="field"><label>Document Name / Classification (Tab 1.1 Built-In Choices)</label>' +
+        '<select id="m05_inc_doc" onchange="document.getElementById(\'m05_dole_alert\').style.display = this.selectedIndex === 0 ? \'block\' : \'none\'">' +
+          choices.map(c => '<option ' + (existing && existing.docName === c ? "selected" : "") + '>' + c + '</option>').join("") +
+        '</select>' +
+      '</div>' +
+      '<div id="m05_dole_alert" style="display:' + (!existing || existing.docName.startsWith("Lost Time") ? "block" : "none") + ';background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fca5a5;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:700;margin-bottom:8px">' +
+        '24-HOUR DOLE NOTIFICATION ALERT: Submit DOLE WAIR / Rule 1050 Notice within 24 hours!' +
+      '</div>' +
+      '<div class="grid-3">' +
+        '<div class="field"><label>Depot Location</label><select id="m05_inc_depot">' + depots.map(d => '<option ' + (existing && existing.depot === d ? "selected" : "") + '>' + d + '</option>').join("") + '</select></div>' +
+        '<div class="field"><label>Status</label><select id="m05_inc_status">' + statuses.map(s => '<option ' + (existing && existing.status === s ? "selected" : "") + '>' + s + '</option>').join("") + '</select></div>' +
+        '<div class="field"><label>Lost Workdays (If LTI)</label><input id="m05_inc_days" type="number" min="0" value="' + (existing ? existing.lostDays || 0 : 0) + '" /></div>' +
+      '</div>' +
+      '<div class="field"><label>Involved Person / Vendor &amp; Area</label><input id="m05_inc_inv" value="' + (existing ? existing.involved : "") + '" placeholder="Full Name, Vendor (PBCS, MRAY, G-FORTUNE...), and Exact Area" /></div>' +
+      '<div class="field"><label>Brief Description &amp; Medical Action</label><textarea id="m05_inc_desc" rows="2" placeholder="Describe incident details, injury, and immediate medical action...">' + (existing ? existing.desc : "") + '</textarea></div>' +
+      '<div class="grid-2">' +
+        '<div class="field"><label>Upload File (WAIR / Incident Report / Photo)</label><input id="m05_inc_file" type="file" accept=".pdf,image/*,.xlsx,.docx" /></div>' +
+        '<div class="field"><label>Paste Google Drive Link</label><input id="m05_inc_drive" type="url" value="' + (existing ? existing.fileUrl || "" : "") + '" placeholder="https://google.com..." /></div>' +
+      '</div>' +
+      '<div class="field"><label>Remarks</label><input id="m05_inc_rem" value="' + (existing ? existing.remarks || "" : "") + '" placeholder="DOLE reference, hospital referral, or follow-up notes..." /></div>' +
+    '</div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+      '<div style="display:flex;gap:6px">' +
+        '<button type="button" class="btn btn-dark" onclick="openMod05LedgerViewer(\'INC\')">Google Link Folder / All Records (' + centralState.mod05IncLogs.length + ')</button>' +
+        (existing ? '<button type="button" class="btn btn-red" onclick="deleteMod05Record(\'INC\', ' + mod05EditIndex + ')">DELETE ENTRY</button>' : '') +
+      '</div>' +
+      '<div style="display:flex;gap:6px">' +
+        '<button type="button" class="btn btn-dark" onclick="mod05EditIndex=null;closeModal(\'entryModal\')">Cancel</button>' +
+        '<button type="button" class="btn btn-green" onclick="saveMod05IncRecord()">Upload &amp; Save Record</button>' +
+      '</div>' +
+    '</div>';
+
+  document.getElementById("entryModal").classList.add("open");
+}
+
+async function saveMod05IncRecord() {
+  const series = document.getElementById("m05_inc_series").value;
+  const incId = document.getElementById("m05_inc_id").value;
+  const dateTime = document.getElementById("m05_inc_dt").value;
+  const docName = document.getElementById("m05_inc_doc").value;
+  const depot = document.getElementById("m05_inc_depot").value;
+  const status = document.getElementById("m05_inc_status").value;
+  const lostDays = Number(document.getElementById("m05_inc_days").value) || 0;
+  const involved = document.getElementById("m05_inc_inv").value.trim();
+  const desc = document.getElementById("m05_inc_desc").value.trim();
+  const remarks = document.getElementById("m05_inc_rem").value.trim();
+  let fileUrl = document.getElementById("m05_inc_drive").value.trim();
+
+  if (!desc) return alert("Please enter Brief Description & Medical Action.");
+
+  const fInp = document.getElementById("m05_inc_file");
+  if (fInp && fInp.files && fInp.files.length > 0 && sb) {
+    const f = fInp.files.item(0);
+    const p = "05/INC-01/" + series + "_" + f.name;
+    const up = await sb.storage.from("hsse-evidence").upload(p, f);
+    if (!up.error) fileUrl = sb.storage.from("hsse-evidence").getPublicUrl(p).data.publicUrl;
+  }
+
+  const entry = { series, incId, dateTime, docName, depot, status, lostDays, involved, desc, remarks, fileUrl };
+  if (mod05EditIndex !== null) {
+    centralState.mod05IncLogs[mod05EditIndex] = entry;
+    mod05EditIndex = null;
+  } else {
+    centralState.mod05IncLogs.unshift(entry);
+  }
+  await saveCentralStateToCloud();
+
+  let lagCat = "Near-Miss";
+  if (docName.startsWith("Lost Time")) lagCat = "LTI";
+  else if (docName.startsWith("Medical Treatment")) lagCat = "MTC";
+  else if (docName.startsWith("First Aid")) lagCat = "FAC";
+
+  if (sb && currentUser) {
+    await sb.from("hsse_logs").insert(new Array({
+      control_no: "MFI-DVO-HSSE-INC-01",
+      module_code: "05",
+      report_name: series + " - " + docName.slice(0, 42),
+      depot_location: depot,
+      status: status.startsWith("Complied") ? "Complied" : (status === "Urgent" ? "URGENT" : "Due Soon"),
+      file_url: fileUrl,
+      remarks: "LAGGING_TYPE=" + lagCat + " | LOST_DAYS=" + lostDays + " | INC_ID=" + incId + " | Involved: " + involved + " | " + desc,
+      submitted_by: currentUser.id
+    }));
+  }
+
+  closeModal("entryModal");
+  await syncAllDataFromCloud();
+  alert("Saved " + series + " (" + incId + ") and synced to Master Incident Log & Google Sheet!");
+}
+// ============================================================
+// MODULE 05 WORKBOOK ENGINE — PART 3 (MFI-DVO-HSSE-INV-02)
+// ============================================================
+function openMod05InvModal(mode, canEdit) {
+  const activeMode = mode || "rca";
+  const existing = (mod05EditIndex !== null && centralState.mod05InvLogs.at(mod05EditIndex)) ? centralState.mod05InvLogs.at(mod05EditIndex) : null;
+  const seriesNo = existing ? existing.series : "MFI-DVO-HSS-INV-02-2026-" + String(centralState.mod05InvLogs.length + 1).padStart(3, "0");
+  const invId = existing ? existing.invId : "INV-" + Date.now().toString().slice(-6);
+  const latestInc = centralState.mod05IncLogs.at(0);
+  const latestIncRef = existing ? existing.incRef : (latestInc ? latestInc.incId + " (" + latestInc.series + ")" : "INC-REF-AUTO");
+  const todayStr = getManilaDateStr();
+
+  if (existing && existing.drafts) Object.assign(mod05NotepadDrafts, existing.drafts);
+
+  document.getElementById("modalTitle").textContent = "MFI-DVO-HSSE-INV-02 - Incident Investigation, 5-Whys RCA & Learning Team Register";
+  document.getElementById("saveEntryBtn").style.display = "none";
+
+  let html =
+    '<div style="display:flex;gap:8px;margin-bottom:10px;background:#020617;padding:4px;border-radius:6px">' +
+      '<button type="button" class="btn ' + (activeMode === "rca" ? "btn-sky" : "btn-dark") + '" style="flex:1" onclick="openMod05InvModal(\'rca\', true)">1. Formal Incident Investigation &amp; 5-Whys Root Cause Analysis (RCA)</button>' +
+      '<button type="button" class="btn ' + (activeMode === "capa" ? "btn-green" : "btn-dark") + '" style="flex:1" onclick="openMod05InvModal(\'capa\', true)">2. Learning Team Operational Review &amp; CAPA Action Plan</button>' +
+    '</div>' +
+    '<div class="grid-3">' +
+      '<div class="field"><label>System Series Control No.</label><input id="m05_inv_series" value="' + seriesNo + '" readonly style="color:#38bdf8;font-weight:700" /></div>' +
+      '<div class="field"><label>Investigation ID</label><input id="m05_inv_id" value="' + invId + '" readonly /></div>' +
+      '<div class="field"><label>Auto-Generated Incident Ref</label><input id="m05_inv_ref" value="' + latestIncRef + '" /></div>' +
+    '</div>';
+
+  if (activeMode === "rca") {
+    const npKeys = new Array(
+      { k: "exec_sum", label: "EXECUTIVE SUMMARY" },
+      { k: "why_1", label: "WHY 1: DESCRIPTION or FINDINGS" },
+      { k: "why_2", label: "WHY 2: DESCRIPTION or FINDINGS" },
+      { k: "why_3", label: "WHY 3: DESCRIPTION or FINDINGS" },
+      { k: "why_4", label: "WHY 4: DESCRIPTION or FINDINGS" },
+      { k: "why_5", label: "WHY 5: DESCRIPTION or FINDINGS" }
+    );
+
+    html +=
+      '<div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">' +
+        '<div class="field"><label>DATE (Report)</label><input id="m05_inv_date" type="date" value="' + (existing ? existing.invDate : todayStr) + '" /></div>' +
+        '<div class="field"><label>Incident Date</label><input id="m05_inv_idate" type="date" value="' + todayStr + '" /></div>' +
+        '<div class="field"><label>Incident Time</label><input id="m05_inv_itime" type="time" value="08:00" /></div>' +
+        '<div class="field"><label>Target Date</label><input id="m05_inv_tdate" type="date" value="' + (existing ? existing.targetDate : todayStr) + '" /></div>' +
+      '</div>' +
+      '<div class="grid-2">' +
+        '<div class="field"><label>Team Member(s) <button type="button" class="btn btn-sky" style="padding:1px 6px;font-size:9px" onclick="addMod05DynamicRow(\'m05_team_box\', \'Team Member Name & Role...\')">+ ADD</button></label>' +
+          '<div id="m05_team_box"><input type="text" class="m05-dyn-inp" placeholder="Lead Investigator / Team Member 1..." /></div>' +
+        '</div>' +
+        '<div class="field"><label>Involved Personnel <button type="button" class="btn btn-sky" style="padding:1px 6px;font-size:9px" onclick="addMod05DynamicRow(\'m05_invp_box\', \'Involved Personnel Name / Vendor...\')">+ ADD</button></label>' +
+          '<div id="m05_invp_box"><input type="text" class="m05-dyn-inp" placeholder="Involved Worker / Witness 1..." /></div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">' +
+        npKeys.map(item =>
+          '<div style="background:#020617;border:1px solid #1e293b;border-radius:6px;padding:6px">' +
+            '<div style="font-size:10px;font-weight:700;color:#cbd5e1;margin-bottom:4px">' + item.label + '</div>' +
+            '<button type="button" id="np_btn_' + item.k + '" class="btn btn-dark" style="width:100%;text-align:left;font-size:10px;border:1px solid ' + (mod05NotepadDrafts[item.k] ? "#10b981" : "#334155") + '" onclick="openMod05Notepad(\'' + item.k + '\', \'' + item.label + '\')">' +
+              (mod05NotepadDrafts[item.k] ? "Saved (" + mod05NotepadDrafts[item.k].slice(0, 26) + "...) - Edit" : "Open Notepad (EDIT / SAVE)") +
+            '</button>' +
+          '</div>'
+        ).join("") +
+      '</div>' +
+      '<div class="grid-3">' +
+        '<div class="field"><label>Incident Photo 1</label><input id="m05_inv_p1" type="file" accept="image/*,.pdf" /></div>' +
+        '<div class="field"><label>Incident Photo 2 (Max 3)</label><input id="m05_inv_p2" type="file" accept="image/*,.pdf" /></div>' +
+        '<div class="field"><label>Incident Photo 3 (Max 3)</label><input id="m05_inv_p3" type="file" accept="image/*,.pdf" /></div>' +
+      '</div>';
+  } else {
+    const capaBoxes = new Array(
+      { k: "capa_1", label: "CAPA ACTION BOX 1 - Immediate Containment & Engineering Control" },
+      { k: "capa_2", label: "CAPA ACTION BOX 2 - Administrative / Procedure / JSA Revision" },
+      { k: "capa_3", label: "CAPA ACTION BOX 3 - Toolbox Talk / Competency Retraining" },
+      { k: "capa_4", label: "CAPA ACTION BOX 4 - Verification & Effectiveness Review" }
+    );
+    const invStatuses = new Array("OPEN", "CLOSED", "PENDING", "DUE");
+
+    html +=
+      '<div class="grid-2">' +
+        '<div class="field"><label>Investigation Date</label><input id="m05_inv_date" type="date" value="' + (existing ? existing.invDate : todayStr) + '" /></div>' +
+        '<div class="field"><label>STATUS</label><select id="m05_inv_status">' + invStatuses.map(s => '<option ' + (existing && existing.status === s ? "selected" : "") + '>' + s + '</option>').join("") + '</select></div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">' +
+        capaBoxes.map(b =>
+          '<div style="background:#020617;border:1px solid #1e293b;border-radius:6px;padding:6px">' +
+            '<div style="font-size:10px;font-weight:700;color:#cbd5e1;margin-bottom:4px">' + b.label + '</div>' +
+            '<button type="button" id="np_btn_' + b.k + '" class="btn btn-dark" style="width:100%;text-align:left;font-size:10px;border:1px solid ' + (mod05NotepadDrafts[b.k] ? "#10b981" : "#334155") + '" onclick="openMod05Notepad(\'' + b.k + '\', \'' + b.label + '\')">' +
+              (mod05NotepadDrafts[b.k] ? "Saved (" + mod05NotepadDrafts[b.k].slice(0, 26) + "...) - Edit" : "Open Notepad (EDIT / SAVE)") +
+            '</button>' +
+          '</div>'
+        ).join("") +
+      '</div>' +
+      '<div class="grid-3">' +
+        '<div class="field"><label>Evidence Photo 1</label><input id="m05_inv_p1" type="file" accept="image/*,.pdf" /></div>' +
+        '<div class="field"><label>Evidence Photo 2 (Max 3)</label><input id="m05_inv_p2" type="file" accept="image/*,.pdf" /></div>' +
+        '<div class="field"><label>Evidence Photo 3 (Max 3)</label><input id="m05_inv_p3" type="file" accept="image/*,.pdf" /></div>' +
+      '</div>';
+  }
+
+  html +=
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">' +
+      '<div style="display:flex;gap:6px">' +
+        '<button type="button" class="btn btn-dark" onclick="openMod05LedgerViewer(\'INV\')">Google Link Folder / All Records (' + centralState.mod05InvLogs.length + ')</button>' +
+        (existing ? '<button type="button" class="btn btn-red" onclick="deleteMod05Record(\'INV\', ' + mod05EditIndex + ')">DELETE ENTRY</button>' : '') +
+      '</div>' +
+      '<div style="display:flex;gap:6px">' +
+        '<button type="button" class="btn btn-dark" onclick="mod05EditIndex=null;closeModal(\'entryModal\')">Cancel</button>' +
+        '<button type="button" class="btn btn-green" onclick="saveMod05InvRecord(\'' + activeMode + '\')">Upload &amp; Save Record</button>' +
+      '</div>' +
+    '</div>';
+
+  document.getElementById("modalBody").innerHTML = html;
+  document.getElementById("entryModal").classList.add("open");
+}
+
+async function saveMod05InvRecord(activeMode) {
+  const series = document.getElementById("m05_inv_series").value;
+  const invId = document.getElementById("m05_inv_id").value;
+  const incRef = document.getElementById("m05_inv_ref").value.trim();
+  const invDate = document.getElementById("m05_inv_date").value;
+  const targetDate = document.getElementById("m05_inv_tdate") ? document.getElementById("m05_inv_tdate").value : invDate;
+  const status = document.getElementById("m05_inv_status") ? document.getElementById("m05_inv_status").value : "OPEN";
+
+  const team = Array.from(document.querySelectorAll("#m05_team_box .m05-dyn-inp")).map(i => i.value.trim()).filter(Boolean).join("; ");
+  const involved = Array.from(document.querySelectorAll("#m05_invp_box .m05-dyn-inp")).map(i => i.value.trim()).filter(Boolean).join("; ");
+
+  const urls = new Array();
+  const photoIds = new Array("m05_inv_p1", "m05_inv_p2", "m05_inv_p3");
+  for (let i = 0; i < photoIds.length; i++) {
+    const inp = document.getElementById(photoIds.at(i));
+    if (inp && inp.files && inp.files.length > 0 && sb) {
+      const f = inp.files.item(0);
+      const p = "05/INV-02/" + series + "_P" + (i + 1) + "_" + f.name;
+      const up = await sb.storage.from("hsse-evidence").upload(p, f);
+      if (!up.error) urls.push(sb.storage.from("hsse-evidence").getPublicUrl(p).data.publicUrl);
+    }
+  }
+  const rcaKeys = new Array("exec_sum", "why_1", "why_2", "why_3", "why_4", "why_5");
+  const capaKeys = new Array("capa_1", "capa_2", "capa_3", "capa_4");
+  const rcaSummary = rcaKeys.map(k => mod05NotepadDrafts[k] ? k.toUpperCase() + ": " + mod05NotepadDrafts[k] : "").filter(Boolean).join(" | ");
+  const capaSummary = capaKeys.map(k => mod05NotepadDrafts[k] ? k.toUpperCase() + ": " + mod05NotepadDrafts[k] : "").filter(Boolean).join(" | ");
+  const entry = { series, invId, incRef, mode: activeMode === "rca" ? "5-Whys Root Cause Analysis (RCA)" : "Learning Team & CAPA Plan", invDate, targetDate, status, team, involved, rcaSummary, capaSummary, drafts: Object.assign({}, mod05NotepadDrafts), fileUrl: urls.join(" , ") };
+  if (mod05EditIndex !== null) { centralState.mod05InvLogs[mod05EditIndex] = entry; mod05EditIndex = null; }
+  else { centralState.mod05InvLogs.unshift(entry); }
+  await saveCentralStateToCloud();
+  if (sb && currentUser) {
+    await sb.from("hsse_logs").insert(new Array({ control_no: "MFI-DVO-HSSE-INV-02", module_code: "05", report_name: series + " (" + invId + " -> " + incRef + ")", depot_location: "Depot 1 & 2", status: status === "CLOSED" ? "Complied" : "Due Soon", file_url: urls.at(0) || "", remarks: rcaSummary || capaSummary || "5-Whys & CAPA Investigation Recorded", submitted_by: currentUser.id }));
+  }
+  closeModal("entryModal");
+  await syncAllDataFromCloud();
+  alert("Saved " + series + " (" + invId + ") with " + urls.length + " photos and synced to Google Sheet!");
+}
+// ============================================================
+// MODULE 05 WORKBOOK ENGINE — PART 4A (MFI-DVO-HSSE-KPI-03)
+// ============================================================
+function openMod05KpiModal(subTab, canEdit) {
+  const mode = subTab || "kpi";
+  const existing = (mod05EditIndex !== null && centralState.mod05KpiLogs.at(mod05EditIndex)) ? centralState.mod05KpiLogs.at(mod05EditIndex) : null;
+  const seriesNo = existing ? existing.series : "MFI-DVO-HSS-KPI-03-2026-" + String(centralState.mod05KpiLogs.length + 1).padStart(3, "0");
+  let liveHours = 0, liveLti = 0, liveLostDays = 0;
+  const catCounts = {}, vendorCounts = {};
+  allLogsCache.forEach(l => {
+    const r = l.remarks || "";
+    const hm = r.match(/HOURS=(\d+(\.\d+)?)/);
+    if (hm) liveHours += Number(hm[1]) || 0;
+    const lm = r.match(/LAGGING_TYPE=([^|]+)/);
+    if (lm) { const c = lm[1].trim(); catCounts[c] = (catCounts[c] || 0) + 1; if (c === "LTI") liveLti++; }
+    const dm = r.match(/LOST_DAYS=(\d+)/);
+    if (dm) liveLostDays += Number(dm[1]) || 0;
+  });
+  (centralState.wsorRecords || []).forEach(w => {
+    const key = "WSOR: " + (w.area || "Yard");
+    catCounts[key] = (catCounts[key] || 0) + 1;
+    if (w.vendor) vendorCounts[w.vendor] = (vendorCounts[w.vendor] || 0) + 1;
+  });
+  const calcDifr = liveHours > 0 ? ((liveLti * 1000000) / liveHours).toFixed(2) : "0.00";
+  const calcDisr = liveHours > 0 ? ((liveLostDays * 1000000) / liveHours).toFixed(2) : "0.00";
+  const autoTopTrends = Object.entries(catCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + " (" + v + ")").join(", ") || "No Incidents / WSOR Recorded";
+  const autoRepeatVendors = Object.entries(vendorCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + " (" + v + ")").join(", ") || "All Vendors Compliant";
+  document.getElementById("modalTitle").textContent = "MFI-DVO-HSSE-KPI-03 - Incident Statistics, Trend Analysis & Safety KPI (DIFR/DISR)";
+  document.getElementById("saveEntryBtn").style.display = "none";
+  const tabTitle = mode === "kpi" ? "Monthly DOLE DIFR & DISR Calculation" : (mode === "scorecard" ? "Quarterly / YTD Safety KPI Scorecard" : "Quarterly Incident, Near-Miss & HSSE WSOR Trend Analysis");
+  const kpiStatuses = new Array("Complied / On Target (0.00)", "Action Required", "Submitted to DOLE");
+  document.getElementById("modalBody").innerHTML =
+    '<div style="display:flex;gap:6px;margin-bottom:10px;background:#020617;padding:4px;border-radius:6px">' +
+      '<button type="button" class="btn ' + (mode === "kpi" ? "btn-sky" : "btn-dark") + '" style="flex:1;font-size:11px" onclick="openMod05KpiModal(\'kpi\', true)">1. Monthly DOLE DIFR &amp; DISR</button>' +
+      '<button type="button" class="btn ' + (mode === "scorecard" ? "btn-sky" : "btn-dark") + '" style="flex:1;font-size:11px" onclick="openMod05KpiModal(\'scorecard\', true)">2. Quarterly / YTD KPI Scorecard</button>' +
+      '<button type="button" class="btn ' + (mode === "trend" ? "btn-green" : "btn-dark") + '" style="flex:1;font-size:11px" onclick="openMod05KpiModal(\'trend\', true)">3. Quarterly Incident &amp; WSOR Trend</button>' +
+    '</div>' +
+    '<div class="grid-3">' +
+      '<div class="field"><label>System Series Control No.</label><input id="m05_kpi_series" value="' + seriesNo + '" readonly style="color:#38bdf8;font-weight:700" /></div>' +
+      '<div class="field"><label>Workbook Tab Selection</label><input id="m05_kpi_type" value="' + tabTitle + '" readonly /></div>' +
+      '<div class="field"><label>Review Period (Month / Quarter)</label><input id="m05_kpi_period" value="' + (existing ? existing.period : "December 2026 / Q4 2026") + '" /></div>' +
+    '</div>' +
+    '<div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">' +
+      '<div class="field"><label>Safe Man-Hours (Auto)</label><input id="m05_kpi_hrs" type="number" value="' + (existing ? existing.manHours : liveHours) + '" oninput="recalcMod05DoleRates()" /></div>' +
+      '<div class="field"><label>LTI / Lost Workdays</label><div style="display:flex;gap:4px"><input id="m05_kpi_lti" type="number" value="' + liveLti + '" oninput="recalcMod05DoleRates()" /><input id="m05_kpi_days" type="number" value="' + liveLostDays + '" oninput="recalcMod05DoleRates()" /></div></div>' +
+      '<div class="field"><label>DOLE DIFR (Freq. Rate)</label><input id="m05_kpi_difr" value="' + calcDifr + '" readonly style="color:#38bdf8;font-weight:700" /></div>' +
+      '<div class="field"><label>DOLE DISR (Sev. Rate)</label><input id="m05_kpi_disr" value="' + calcDisr + '" readonly style="color:#fcd34d;font-weight:700" /></div>' +
+    '</div>' +
+    '<div class="grid-2">' +
+      '<div class="field"><label>Top Incident &amp; WSOR Trends (Auto-Pulled)</label><input id="m05_kpi_trends" value="' + (existing ? existing.trends : autoTopTrends) + '" /></div>' +
+      '<div class="field"><label>Repeat Locations / Vendors (Auto-Pulled)</label><input id="m05_kpi_vendors" value="' + (existing ? existing.vendors : autoRepeatVendors) + '" /></div>' +
+    '</div>' +
+    '<div class="grid-3">' +
+      '<div class="field"><label>Systemic Preventive Program</label><input id="m05_kpi_prog" value="' + (existing ? existing.preventive : "") + '" placeholder="e.g., Yard Traffic & PPE Campaign" /></div>' +
+      '<div class="field"><label>Action Owner</label><input id="m05_kpi_owner" value="' + (existing ? existing.owner : "HSSE Officer & Operations") + '" /></div>' +
+      '<div class="field"><label>Target Comparison &amp; Status</label><select id="m05_kpi_status">' + kpiStatuses.map(s => '<option ' + (existing && existing.status === s ? "selected" : "") + '>' + s + '</option>').join("") + '</select></div>' +
+    '</div>' +
+    '<div class="grid-2">' +
+      '<div class="field"><label>Upload DOLE AEDR / KPI File</label><input id="m05_kpi_file" type="file" accept=".pdf,.xlsx,image/*" /></div>' +
+      '<div class="field"><label>Paste Google Drive File Link</label><input id="m05_kpi_drive" type="url" value="' + (existing ? existing.fileUrl || "" : "") + '" placeholder="https://google.com..." /></div>' +
+    '</div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+      '<div style="display:flex;gap:6px">' +
+        '<button type="button" class="btn btn-dark" onclick="openMod05LedgerViewer(\'KPI\')">Google Link Folder / Consolidated Sheet (' + centralState.mod05KpiLogs.length + ')</button>' +
+        (existing ? '<button type="button" class="btn btn-red" onclick="deleteMod05Record(\'KPI\', ' + mod05EditIndex + ')">DELETE ENTRY</button>' : '') +
+      '</div>' +
+      '<div style="display:flex;gap:6px">' +
+        '<button type="button" class="btn btn-dark" onclick="mod05EditIndex=null;closeModal(\'entryModal\')">Cancel</button>' +
+        '<button type="button" class="btn btn-green" onclick="saveMod05KpiRecord()">Upload &amp; Save Consolidated Record</button>' +
+      '</div>' +
+    '</div>';
+  document.getElementById("entryModal").classList.add("open");
+}
+    function recalcMod05DoleRates() {
+  const hrs = Number(document.getElementById("m05_kpi_hrs").value) || 0;
+  const lti = Number(document.getElementById("m05_kpi_lti").value) || 0;
+  const days = Number(document.getElementById("m05_kpi_days").value) || 0;
+  document.getElementById("m05_kpi_difr").value = hrs > 0 ? ((lti * 1000000) / hrs).toFixed(2) : "0.00";
+  document.getElementById("m05_kpi_disr").value = hrs > 0 ? ((days * 1000000) / hrs).toFixed(2) : "0.00";
+}
+async function saveMod05KpiRecord() {
+  const series = document.getElementById("m05_kpi_series").value;
+  const docType = document.getElementById("m05_kpi_type").value;
+  const period = document.getElementById("m05_kpi_period").value;
+  const manHours = Number(document.getElementById("m05_kpi_hrs").value) || 0;
+  const lti = Number(document.getElementById("m05_kpi_lti").value) || 0;
+  const days = Number(document.getElementById("m05_kpi_days").value) || 0;
+  const difr = document.getElementById("m05_kpi_difr").value;
+  const disr = document.getElementById("m05_kpi_disr").value;
+  const trends = document.getElementById("m05_kpi_trends").value;
+  const vendors = document.getElementById("m05_kpi_vendors").value;
+  const preventive = document.getElementById("m05_kpi_prog").value;
+  const owner = document.getElementById("m05_kpi_owner").value;
+  const status = document.getElementById("m05_kpi_status").value;
+  let fileUrl = document.getElementById("m05_kpi_drive").value.trim();
+  const fInp = document.getElementById("m05_kpi_file");
+  if (fInp && fInp.files && fInp.files.length > 0 && sb) {
+    const f = fInp.files.item(0);
+    const p = "05/KPI-03/" + series + "_" + f.name;
+    const up = await sb.storage.from("hsse-evidence").upload(p, f);
+    if (!up.error) fileUrl = sb.storage.from("hsse-evidence").getPublicUrl(p).data.publicUrl;
+  }
+  const entry = { series, docType, period, manHours, ltiDays: lti + " LTI / " + days + " Days", difr, disr, trends, vendors, preventive, owner, status, fileUrl };
+  if (mod05EditIndex !== null) { centralState.mod05KpiLogs[mod05EditIndex] = entry; mod05EditIndex = null; }
+  else { centralState.mod05KpiLogs.unshift(entry); }
+  await saveCentralStateToCloud();
+  if (sb && currentUser) {
+    await sb.from("hsse_logs").insert(new Array({ control_no: "MFI-DVO-HSSE-KPI-03", module_code: "05", report_name: series + " - " + docType + " (" + period + ")", depot_location: "Depot 1 & 2", status: "Complied", file_url: fileUrl, remarks: "Safe Man-Hours: " + manHours + " | DIFR: " + difr + " | DISR: " + disr + " | Trends: " + trends, submitted_by: currentUser.id }));
+  }
+  closeModal("entryModal");
+  await syncAllDataFromCloud();
+  alert("Saved " + series + " (" + docType + ") and consolidated with Google Sheet!");
+}
+
   </script>
 </body>
 </html>
