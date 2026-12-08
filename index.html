@@ -975,9 +975,11 @@
       const dueRegs = activeRegs.filter(r => r.status === "Due Soon").length;
       const overRegs = activeRegs.filter(r => r.status === "URGENT").length;
 
-      document.getElementById("kpiManHours").textContent = totalSafeHours.toLocaleString();
-      document.getElementById("kpiDifr").textContent = difr;
-      document.getElementById("kpiDisr").textContent = disr;
+        const latestKpi = (centralState.mod05KpiLogs || [])[0];
+  const syncedHours = Math.max(totalSafeHours, latestKpi ? (Number(latestKpi.manHours) || 0) : 0);
+  document.getElementById("kpiManHours").textContent = syncedHours.toLocaleString();
+  document.getElementById("kpiDifr").textContent = (latestKpi && latestKpi.difr) ? latestKpi.difr : difr;
+  document.getElementById("kpiDisr").textContent = (latestKpi && latestKpi.disr) ? latestKpi.disr : disr;
       document.getElementById("kpiCompPct").textContent = ((compRegs / totalRegs) * 100).toFixed(2) + "%";
       document.getElementById("kpiOverdue").textContent = overRegs;
       document.getElementById("docStatusSummary").textContent = `Compliant: ${compRegs} | Due Soon: ${dueRegs} | Overdue: ${overRegs}`;
@@ -3004,17 +3006,19 @@ function openMod05KpiModal(subTab, canEdit) {
   const mode = subTab || "kpi";
   const existing = (mod05EditIndex !== null && centralState.mod05KpiLogs.at(mod05EditIndex)) ? centralState.mod05KpiLogs.at(mod05EditIndex) : null;
   const seriesNo = existing ? existing.series : "MFI-DVO-HSS-KPI-03-2026-" + String(centralState.mod05KpiLogs.length + 1).padStart(3, "0");
-  let liveHours = 0, liveLti = 0, liveLostDays = 0;
+   let liveHours = Number((document.getElementById("kpiManHours")?.textContent || "0").replace(/[^0-9.]/g, "")) || 0;
+  let liveLti = 0, liveLostDays = 0, cacheHours = 0;
   const catCounts = {}, vendorCounts = {};
   allLogsCache.forEach(l => {
     const r = l.remarks || "";
-    const hm = r.match(/HOURS=(\d+(\.\d+)?)/);
-    if (hm) liveHours += Number(hm[1]) || 0;
+    const hm = r.match(/HOURS=(\d+(?:\.\d+)?)/);
+    if (hm) cacheHours += Number(hm[1]) || 0;
     const lm = r.match(/LAGGING_TYPE=([^|]+)/);
     if (lm) { const c = lm[1].trim(); catCounts[c] = (catCounts[c] || 0) + 1; if (c === "LTI") liveLti++; }
     const dm = r.match(/LOST_DAYS=(\d+)/);
     if (dm) liveLostDays += Number(dm[1]) || 0;
   });
+  if (cacheHours > liveHours) liveHours = cacheHours;
   (centralState.wsorRecords || []).forEach(w => {
     const key = "WSOR: " + (w.area || "Yard");
     catCounts[key] = (catCounts[key] || 0) + 1;
@@ -3070,13 +3074,21 @@ function openMod05KpiModal(subTab, canEdit) {
     '</div>';
   document.getElementById("entryModal").classList.add("open");
 }
-    function recalcMod05DoleRates() {
-  const hrs = Number(document.getElementById("m05_kpi_hrs").value) || 0;
-  const lti = Number(document.getElementById("m05_kpi_lti").value) || 0;
-  const days = Number(document.getElementById("m05_kpi_days").value) || 0;
-  document.getElementById("m05_kpi_difr").value = hrs > 0 ? ((lti * 1000000) / hrs).toFixed(2) : "0.00";
-  document.getElementById("m05_kpi_disr").value = hrs > 0 ? ((days * 1000000) / hrs).toFixed(2) : "0.00";
-}
+   function recalcMod05DoleRates() {
+    const hrs = Number(document.getElementById("m05_kpi_hrs").value) || 0;
+    const lti = Number(document.getElementById("m05_kpi_lti").value) || 0;
+    const days = Number(document.getElementById("m05_kpi_days").value) || 0;
+    const difr = hrs > 0 ? ((lti * 1000000) / hrs).toFixed(2) : "0.00";
+    const disr = hrs > 0 ? ((days * 1000000) / hrs).toFixed(2) : "0.00";
+    document.getElementById("m05_kpi_difr").value = difr;
+    document.getElementById("m05_kpi_disr").value = disr;
+    const dHrs = document.getElementById("kpiManHours");
+    const dDifr = document.getElementById("kpiDifr");
+    const dDisr = document.getElementById("kpiDisr");
+    if (dHrs && hrs > 0) dHrs.textContent = hrs.toLocaleString();
+    if (dDifr) dDifr.textContent = difr;
+    if (dDisr) dDisr.textContent = disr;
+  }
 async function saveMod05KpiRecord() {
   const series = document.getElementById("m05_kpi_series").value;
   const docType = document.getElementById("m05_kpi_type").value;
