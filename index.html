@@ -654,8 +654,17 @@
         checkMondayResetIfNeeded();
         applyBrandingAndSettings();
 
-        const logsRes = await sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(1000);
-        allLogsCache = Array.isArray(logsRes?.data) ? logsRes.data : [];
+            const logsRes = await sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(1000);
+    allLogsCache = Array.isArray(logsRes?.data) ? logsRes.data : [];
+    const existingKeys = new Set((centralState.dailyManpower || []).map(r => `${r.shiftDate}|${r.depot}`));
+    allLogsCache.forEach(log => {
+      const m = (log.report_name || "").match(/^Daily Manpower \((\d{4}-\d{2}-\d{2}) • ([^)]+)\) — ([\d,]+) hrs/);
+      if (m && !existingKeys.has(`${m[1]}|${m[2]}`)) {
+        existingKeys.add(`${m[1]}|${m[2]}`);
+        const hrs = Number(m[3].replace(/,/g, "")) || 0;
+        centralState.dailyManpower.push({ seriesNo: `MFI-DVO-HSSE-CON-01-DAILY-${m[1]}-${m[2].replace(/[^A-Za-z0-9]/g, "")}`, shiftDate: m[1], depot: m[2], totalDayPax: Math.round(hrs / 8), totalNightPax: 0, totalPax: Math.round(hrs / 8), totalDotHrs: 0, totalNotHrs: 0, totalAdjHrs: 0, totalHours: hrs, rows: [] });
+      }
+    });
 
         registers.forEach(r => {
           const customF = centralState.settings.customFreqs[r.code];
@@ -1586,35 +1595,31 @@
       const totalAdjHrs = mergedRows.reduce((s, r) => s + r.adjHrs, 0);
       const totalHours = mergedRows.reduce((s, r) => s + r.totalHrs, 0);
       const seriesNo = `MFI-DVO-HSSE-CON-01-DAILY-${shiftDate}-${loc.replace(/[^A-Za-z0-9]/g, "")}`;
-
-      centralState.dailyManpower = (centralState.dailyManpower || []).filter(r => !(r.shiftDate === shiftDate && r.depot === loc));
-      centralState.dailyManpower.unshift({
-        seriesNo, shiftDate, depot: loc, totalDayPax, totalNightPax,
-        totalPax: totalDayPax + totalNightPax, totalDotHrs, totalNotHrs, totalAdjHrs, totalHours, rows: mergedRows
-      });
-
-      const reportTitle = `Daily Manpower (${shiftDate} • ${loc}) — ${totalHours.toLocaleString()} hrs`;
-      const audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "Daily Manpower (06)", seriesNo, reportTitle);
-      await saveCentralStateToCloud();
-
-      await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${seriesNo}%`);
-      await sb.from("hsse_logs").insert([{
-        control_no: "MFI-DVO-HSSE-CON-01", module_code: "06", report_name: reportTitle,
-        depot_location: loc, status: mergedRows.every(r => r.status === "Complied") ? "Complied" : "Due Soon",
-        remarks: `SERIES_NO=${seriesNo} | ${reportTitle}`, submitted_by: currentUser.id
-      }]);
-
-      pushToGoogleSheet({
-        action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(),
-        moduleCode: "06", moduleName: "Contractor Compliance", workbookCode: "MFI-DVO-HSSE-CON-01",
-        tabTitle: "Daily Manpower & Safe Man-Hours", docTitle: reportTitle, details: reportTitle,
-        location: loc, status: "Complied", submittedBy: currentUser.email,
-        fileUrl: MASTER_GSHEET_URL, dailyManpowerRows: mergedRows, audit
-      });
-
-      await syncAllDataFromCloud();
-      openDailyManpowerModal("summary");
-    }
+  const updatedEntry = { seriesNo, shiftDate, depot: loc, totalDayPax, totalNightPax, totalPax: totalDayPax + totalNightPax, totalDotHrs, totalNotHrs, totalAdjHrs, totalHours, rows: mergedRows };
+  centralState.dailyManpower = [updatedEntry, ...(centralState.dailyManpower || []).filter(r => !(r.shiftDate === shiftDate && r.depot === loc))];
+  const reportTitle = `Daily Manpower (${shiftDate} • ${loc}) — ${totalHours.toLocaleString()} hrs`;
+  const audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "Daily Manpower (06)", seriesNo, reportTitle);
+  await saveCentralStateToCloud();
+  await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${seriesNo}%`);
+  await sb.from("hsse_logs").insert([{
+    control_no: "MFI-DVO-HSSE-CON-01", module_code: "06", report_name: reportTitle,
+    depot_location: loc, status: mergedRows.every(r => r.status === "Complied") ? "Complied" : "Due Soon",
+    remarks: `SERIES_NO=${seriesNo} | HOURS=${totalHours} | ${reportTitle}`, submitted_by: currentUser.id
+  }]);
+  pushToGoogleSheet({
+    action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(),
+    moduleCode: "06", moduleName: "Contractor Compliance", workbookCode: "MFI-DVO-HSSE-CON-01",
+    tabTitle: "Daily Manpower & Safe Man-Hours", docTitle: reportTitle, details: reportTitle,
+    location: loc, status: "Complied", submittedBy: currentUser.email,
+    fileUrl: MASTER_GSHEET_URL, dailyManpowerRows: mergedRows, audit
+  });
+  await syncAllDataFromCloud();
+  if (!(centralState.dailyManpower || []).some(r => r.shiftDate === shiftDate && r.depot === loc)) centralState.dailyManpower.unshift(updatedEntry);
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+  const kpiHrsEl = document.getElementById("m05_kpi_hrs");
+  if (kpiHrsEl) { kpiHrsEl.value = (centralState.dailyManpower || []).reduce((s, r) => s + (Number(r.totalHours) || 0), 0); recalcMod05DoleRates(); }
+  openDailyManpowerModal("summary");
+}
 
     async function deleteDailyManpowerRecord(shiftDate, loc) {
       if (!canCurrentUserEditOrDelete()) return alert("Access Denied: Only HSSE Officer or authorized editors can delete entries.");
