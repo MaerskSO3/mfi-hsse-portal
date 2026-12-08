@@ -232,7 +232,7 @@
           <button type="button" class="btn btn-sky" data-mod="08" onclick="openBpMonitoringModal('new', 'ALL')">+ BP Monitoring</button>
           <button type="button" class="btn btn-sky" data-mod="04" onclick="openFullWsorModal('open_new')">+ WSOR Walkthrough</button>
           <button type="button" class="btn btn-sky" data-mod="03" onclick="openUpdateModal('MFI-DVO-HSSE-RSK-01', true, '1.2')">+ JHA Register</button>
-          <button type="button" class="btn btn-sky" data-mod="08" onclick="openUpdateModal('MFI-DVO-HSSE-TRN-01', true)">+ Toolbox Talk</button>
+                 <button type="button" class="btn btn-sky" data-mod="06" onclick="openMod06CfiModal('02D', true)">+ Toolbox Talk</button>
           <button type="button" class="btn btn-sky" data-mod="09" onclick="openUpdateModal('MFI-DVO-HSSE-FEQ-02', true)">+ Fire Ex Check</button>
           <button type="button" class="btn btn-green" data-mod="12" onclick="openCountryGlobalModal('submit')">+ Country Global Task</button>
           <button type="button" id="toolbarManpowerBtn" class="btn btn-green" data-mod="06" onclick="openMonthlyManpowerModal('update', '2026', 'ALL')">+ Manpower (0)</button>
@@ -1178,10 +1178,12 @@
       if (!reg) return;
       const wf = MOD_01_04_WIREFRAMES[reg.code];
       if (wf?.useWsorTracker) return openFullWsorModal("open_new");
-  if (reg.code === "MFI-DVO-HSSE-INC-01") return openMod05IncModal(canEditExisting);
+   if (reg.code === "MFI-DVO-HSSE-INC-01") return openMod05IncModal(canEditExisting);
   if (reg.code === "MFI-DVO-HSSE-INV-02") return openMod05InvModal("rca", canEditExisting);
   if (reg.code === "MFI-DVO-HSSE-KPI-03") return openMod05KpiModal("kpi", canEditExisting);
-
+  if (reg.code === "MFI-DVO-HSSE-CON-01") return openMod06ConModal("01A", canEditExisting);
+  if (reg.code === "MFI-DVO-HSSE-CFI-02") return openMod06CfiModal("02A", canEditExisting);
+  if (reg.code === "MFI-DVO-HSSE-CPF-03") return openMod06CpfModal("scorecard", canEditExisting);
       if (!wf) {
         currentModalContext = { type: "STANDARD", code: reg.code, modCode: reg.modCode, name: reg.name };
         document.getElementById("modalTitle").textContent = `${reg.code} — ${reg.name}`;
@@ -3142,6 +3144,146 @@ async function saveMod05KpiRecord() {
   await syncAllDataFromCloud();
   alert("Saved " + series + " (" + docType + ") and consolidated with Google Sheet!");
 }
+  let mod06EditIdx = null, mod06EditBucket = null;
+  function getMod06Bucket(b) { if (!centralState[b]) centralState[b] = []; return centralState[b]; }
+  function getMod06Vendors() { return [...new Set([...(centralState.settings?.subjectVendors || DEFAULT_VENDORS || []), ...getMod06Bucket("mod06Con01").map(r => r.contractor).filter(Boolean)])]; }
+  async function persistMod06Record(bucket, ctrlNo, tabLabel, entry, reopenFn) {
+    const list = getMod06Bucket(bucket);
+    const isEdit = (mod06EditIdx !== null && mod06EditBucket === bucket);
+    if (isEdit) { list[mod06EditIdx] = entry; mod06EditIdx = null; mod06EditBucket = null; } else { list.unshift(entry); }
+    const audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "Module 06 (" + ctrlNo + ")", entry.series, entry.summary);
+    await saveCentralStateToCloud();
+    if (sb && currentUser) {
+      await sb.from("hsse_logs").delete().ilike("remarks", "%SERIES_NO=" + entry.series + "%");
+      await sb.from("hsse_logs").insert([{ control_no: ctrlNo, module_code: "06", report_name: entry.series + " - " + tabLabel + " (" + entry.contractor + ")", depot_location: entry.depot || "Depot 1 & 2", status: entry.status === "Suspended" || entry.status === "Overdue" ? "URGENT" : (entry.status === "Complied" || entry.status === "Approved" || entry.status === "Closed" ? "Complied" : "Due Soon"), remarks: "SERIES_NO=" + entry.series + " | " + entry.summary, submitted_by: currentUser.id }]);
+    }
+    pushToGoogleSheet({ action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo: entry.series, timestamp: getManilaTimestamp(), moduleCode: "06", moduleName: "Contractor Compliance", workbookCode: ctrlNo, tabTitle: tabLabel, docTitle: entry.series + " - " + entry.contractor, details: entry.summary, location: entry.depot || "Depot 1 & 2", status: entry.status || "Complied", submittedBy: currentUser?.email || "HSSE", fileUrl: MASTER_GSHEET_URL, audit });
+    await syncAllDataFromCloud();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+    if (reopenFn) reopenFn();
+  }
+  async function deleteMod06Record(bucket, ctrlNo, idx, reopenFn) {
+    if (!confirm("Delete this Module 06 record permanently across Portal & Google Sheet?")) return;
+    const list = getMod06Bucket(bucket);
+    const rec = list[idx];
+    list.splice(idx, 1);
+    const audit = recordAuditLog("DELETE_ENTRY", "Module 06 (" + ctrlNo + ")", rec?.series || ctrlNo, rec?.summary || "");
+    await saveCentralStateToCloud();
+    if (sb && rec?.series) await sb.from("hsse_logs").delete().ilike("remarks", "%SERIES_NO=" + rec.series + "%");
+    pushToGoogleSheet({ action: "DELETE_ENTRY", seriesNo: rec?.series || ctrlNo, workbookCode: ctrlNo, submittedBy: currentUser?.email || "HSSE", audit });
+    await syncAllDataFromCloud();
+    if (typeof renderExecDashboard === "function") renderExecDashboard();
+    if (reopenFn) reopenFn();
+  }
+  function openMod06LedgerViewer(bucket, ctrlNo, backCode) {
+    const list = getMod06Bucket(bucket);
+    document.getElementById("modalTitle").textContent = ctrlNo + " — Consolidated Records (" + list.length + ")";
+    document.getElementById("saveEntryBtn").style.display = "none";
+    const backCall = bucket === "mod06Con01" ? "openMod06ConModal('" + backCode + "',true)" : (bucket === "mod06Cfi02" ? "openMod06CfiModal('" + backCode + "',true)" : "openMod06CpfModal('scorecard',true)");
+    const editCall = idx => bucket === "mod06Con01" ? "mod06EditIdx=" + idx + ";mod06EditBucket='mod06Con01';openMod06ConModal('" + (list[idx]?.subTab || "01A") + "',true)" : (bucket === "mod06Cfi02" ? "mod06EditIdx=" + idx + ";mod06EditBucket='mod06Cfi02';openMod06CfiModal('" + (list[idx]?.subTab || "02A") + "',true)" : "mod06EditIdx=" + idx + ";mod06EditBucket='mod06Cpf03';openMod06CpfModal('scorecard',true)");
+    document.getElementById("modalBody").innerHTML = `<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><button type="button" class="btn btn-dark" onclick="${backCall}">← Back to Form</button><button type="button" class="btn btn-green" style="flex:1" onclick="exportMod06Csv('${bucket}','${ctrlNo}')">Export Google Sheet (.CSV)</button><button type="button" class="btn btn-red" onclick="mod06EditIdx=null;closeModal('entryModal')">Close</button></div><table><thead><tr><th>Series No.</th><th>Tab</th><th>Contractor</th><th>Summary</th><th>Status</th><th>Actions</th></tr></thead><tbody>${list.length ? list.map((r, i) => `<tr><td class="code-cell">${r.series}</td><td>${r.subTab || "03"}</td><td style="color:#fff;font-weight:700">${r.contractor}</td><td style="font-size:10px">${r.summary}</td><td><span class="pill-comp">${r.status}</span></td><td style="white-space:nowrap"><button type="button" class="btn btn-amber" style="padding:2px 6px;font-size:10px" onclick="${editCall(i)}">Edit</button> <button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="deleteMod06Record('${bucket}','${ctrlNo}',${i},()=>openMod06LedgerViewer('${bucket}','${ctrlNo}','${backCode}'))">Delete</button></td></tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:12px">No records encoded yet.</td></tr>`}</tbody></table>`;
+    document.getElementById("entryModal").classList.add("open");
+  }
+  function exportMod06Csv(bucket, ctrlNo) {
+    const rows = [["Series", "SubTab", "Contractor", "Depot", "Date", "Status", "Summary"], ...getMod06Bucket(bucket).map(r => [r.series, r.subTab || "", r.contractor, r.depot || "", r.date || "", r.status || "", (r.summary || "").replace(/,/g, ";")])];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+    a.download = ctrlNo + "_" + getManilaDateStr() + ".csv";
+    a.click();
+  }
+  const MOD06_CON_TABS = [
+    { id: "01A", label: "01A Master", fields: [["f1", "Nature of Service / Scope"], ["f2", "Contract Start & End Dates"], ["f3", "Supervisor Name & Contact"], ["f4", "Authorized Headcount"]] },
+    { id: "01B", label: "01B Prequal", fields: [["f1", "DOLE Rule 1020 Reg. No."], ["f2", "OSH Program & HIRAC Status"], ["f3", "Prequal Score (%)"], ["f4", "Valid Until Date"]] },
+    { id: "01C", label: "01C Safety Off.", fields: [["f1", "Safety Officer Full Name"], ["f2", "Accreditation (SO1/SO2/SO3)"], ["f3", "BOSH/COSH Cert No. & Expiry"], ["f4", "Assigned Depot & Shift"]] },
+    { id: "01D", label: "01D Competency", fields: [["f1", "Worker Name & Trade Role"], ["f2", "8-Hr OSH Orientation Date"], ["f3", "NC II / TESDA / Crane Cert"], ["f4", "Permit-to-Work (PTW) Auth."]] },
+    { id: "01E", label: "01E Med/Auth", fields: [["f1", "Worker Name & ID"], ["f2", "Annual PEME / Fit-to-Work"], ["f3", "Drug Test & Clearance"], ["f4", "Issued Depot Gate Pass ID"]] }
+  ];
+  function openMod06ConModal(tabId) {
+    const t = MOD06_CON_TABS.find(x => x.id === tabId) || MOD06_CON_TABS[0];
+    const list = getMod06Bucket("mod06Con01");
+    const ex = (mod06EditIdx !== null && mod06EditBucket === "mod06Con01") ? list[mod06EditIdx] : null;
+    const series = ex ? ex.series : "MFI-DVO-HSS-CON-01-" + t.id + "-" + String(list.length + 1).padStart(3, "0");
+    document.getElementById("modalTitle").textContent = "MFI-DVO-HSSE-CON-01 — Contractor Master, Prequal & Competency";
+    document.getElementById("saveEntryBtn").style.display = "none";
+    document.getElementById("modalBody").innerHTML = `<div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap">${MOD06_CON_TABS.map(x => `<button type="button" class="btn ${x.id===t.id?"btn-sky":"btn-dark"}" style="flex:1;font-size:10px" onclick="mod06EditIdx=null;openMod06ConModal('${x.id}')">${x.label}</button>`).join("")}</div><div class="grid-2"><div class="field"><label>Contractor / Vendor Name</label><input id="m06_c_ven" list="m06_ven_dl" value="${ex?.contractor||""}" placeholder="Select or type contractor..."/><datalist id="m06_ven_dl">${getMod06Vendors().map(v=>`<option value="${v}">`).join("")}</datalist></div><div class="field"><label>Depot & Status</label><div style="display:flex;gap:4px"><select id="m06_c_dep"><option ${ex?.depot==="Depot 1 & 2"?"selected":""}>Depot 1 &amp; 2</option><option ${ex?.depot==="Depot 1"?"selected":""}>Depot 1</option><option ${ex?.depot==="Depot 2"?"selected":""}>Depot 2</option></select><select id="m06_c_st"><option ${ex?.status==="Approved"?"selected":""}>Approved</option><option ${ex?.status==="Complied"?"selected":""}>Complied</option><option ${ex?.status==="Pending"?"selected":""}>Pending</option><option ${ex?.status==="Suspended"?"selected":""}>Suspended</option></select></div></div></div><div class="grid-2">${t.fields.map(f=>`<div class="field"><label>${f[1]}</label><input id="m06_c_${f[0]}" value="${ex?.[f[0]]||""}"/></div>`).join("")}</div><div style="display:flex;justify-content:space-between;gap:6px;margin-top:8px;flex-wrap:wrap"><div style="display:flex;gap:4px"><button type="button" class="btn btn-dark" onclick="openMod06LedgerViewer('mod06Con01','MFI-DVO-HSSE-CON-01','${t.id}')">All Records (${list.length})</button>${ex?`<button type="button" class="btn btn-red" onclick="deleteMod06Record('mod06Con01','MFI-DVO-HSSE-CON-01',${mod06EditIdx},()=>{mod06EditIdx=null;openMod06ConModal('${t.id}')})">Delete</button>`:""}</div><div style="display:flex;gap:4px"><button type="button" class="btn btn-dark" onclick="mod06EditIdx=null;closeModal('entryModal')">Back / Close</button><button type="button" class="btn btn-green" onclick="saveMod06ConRecord('${t.id}','${series}')">Save &amp; Sync Google Sheet</button></div></div>`;
+    document.getElementById("entryModal").classList.add("open");
+  }
+  async function saveMod06ConRecord(subTab, series) {
+    const contractor = (document.getElementById("m06_c_ven")?.value || "").trim();
+    if (!contractor) return alert("Enter or select a Contractor Name.");
+    const depot = document.getElementById("m06_c_dep").value, status = document.getElementById("m06_c_st").value;
+    const f1 = document.getElementById("m06_c_f1").value, f2 = document.getElementById("m06_c_f2").value, f3 = document.getElementById("m06_c_f3").value, f4 = document.getElementById("m06_c_f4").value;
+    if (centralState.settings?.subjectVendors && !centralState.settings.subjectVendors.includes(contractor)) centralState.settings.subjectVendors.push(contractor);
+    const summary = `[${subTab}] ${f1} | ${f2} | ${f3} | ${f4}`;
+    await persistMod06Record("mod06Con01", "MFI-DVO-HSSE-CON-01", subTab, { series, subTab, contractor, depot, date: getManilaDateStr(), status, f1, f2, f3, f4, summary }, () => openMod06ConModal(subTab));
+    alert("Saved " + series + " and synced across Portal & Google Sheet!");
+  }
+  const MOD06_CFI_TABS = [
+    { id: "02A", label: "02A Headcount", fields: [["f1", "Day + Night Pax (Auto/Manual)"], ["f2", "Total Safe Man-Hours (8h+OT)"], ["f3", "Supervisor on Duty"], ["f4", "Area / Zone Assigned"]] },
+    { id: "02B", label: "02B Field Insp.", fields: [["f1", "Work Area / Bay Inspected"], ["f2", "Findings / Observations"], ["f3", "Corrective Action Required"], ["f4", "Target Closure Date"]] },
+    { id: "02C", label: "02C PPE & Equip", fields: [["f1", "PPE Compliance Rate (%)"], ["f2", "Equipment / Tool Inspected"], ["f3", "Defect / Tag-Out Status"], ["f4", "Verified By (HSSE/SO)"]] },
+    { id: "02D", label: "02D Toolbox Talk", fields: [["f1", "TBT Topic & High-Risk Focus"], ["f2", "Attendees Count (Pax)"], ["f3", "Conducted By (SO / Foreman)"], ["f4", "Key Action / Attendance Ref."]] },
+    { id: "02E", label: "02E PTW Log", fields: [["f1", "PTW No. & Activity Type"], ["f2", "Hot Work / Height / Lifting"], ["f3", "Gas Test / LOTO Verified"], ["f4", "Close-Out Time & Sign-Off"]] },
+    { id: "02F", label: "02F Violations", fields: [["f1", "Violation / Stop-Work Notice"], ["f2", "Person / Crew Involved"], ["f3", "Penalty / Suspension Action"], ["f4", "CAPA & Re-Induction Date"]] }
+  ];
+  function openMod06CfiModal(tabId) {
+    const t = MOD06_CFI_TABS.find(x => x.id === tabId) || MOD06_CFI_TABS[0];
+    const list = getMod06Bucket("mod06Cfi02");
+    const ex = (mod06EditIdx !== null && mod06EditBucket === "mod06Cfi02") ? list[mod06EditIdx] : null;
+    const latestMp = (centralState.dailyManpower || [])[0];
+    const autoF1 = (!ex && t.id === "02A" && latestMp) ? (latestMp.totalPax + " Pax (" + latestMp.shiftDate + ")") : (ex?.f1 || "");
+    const autoF2 = (!ex && t.id === "02A" && latestMp) ? (latestMp.totalHours + " hrs") : (ex?.f2 || "");
+    const series = ex ? ex.series : "MFI-DVO-HSS-CFI-02-" + t.id + "-" + String(list.length + 1).padStart(3, "0");
+    document.getElementById("modalTitle").textContent = "MFI-DVO-HSSE-CFI-02 — Contractor Field Inspection, TBT, PTW & Violations";
+    document.getElementById("saveEntryBtn").style.display = "none";
+    document.getElementById("modalBody").innerHTML = `<div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap">${MOD06_CFI_TABS.map(x => `<button type="button" class="btn ${x.id===t.id?"btn-sky":"btn-dark"}" style="flex:1;font-size:10px" onclick="mod06EditIdx=null;openMod06CfiModal('${x.id}')">${x.label}</button>`).join("")}</div><div class="grid-2"><div class="field"><label>Contractor / Vendor Name</label><input id="m06_f_ven" list="m06_ven_dl2" value="${ex?.contractor||""}" placeholder="Select or type contractor..."/><datalist id="m06_ven_dl2">${getMod06Vendors().map(v=>`<option value="${v}">`).join("")}</datalist></div><div class="field"><label>Depot & Status</label><div style="display:flex;gap:4px"><select id="m06_f_dep"><option ${ex?.depot==="Depot 1 & 2"?"selected":""}>Depot 1 &amp; 2</option><option ${ex?.depot==="Depot 1"?"selected":""}>Depot 1</option><option ${ex?.depot==="Depot 2"?"selected":""}>Depot 2</option></select><select id="m06_f_st"><option ${ex?.status==="Complied"?"selected":""}>Complied</option><option ${ex?.status==="Open / Action"?"selected":""}>Open / Action</option><option ${ex?.status==="Closed"?"selected":""}>Closed</option><option ${ex?.status==="Suspended"?"selected":""}>Suspended</option></select></div></div></div><div class="grid-2">${t.fields.map((f,i)=>`<div class="field"><label>${f[1]}</label><input id="m06_f_${f[0]}" value="${i===0?autoF1:(i===1?autoF2:(ex?.[f[0]]||""))}"/></div>`).join("")}</div><div style="display:flex;justify-content:space-between;gap:6px;margin-top:8px;flex-wrap:wrap"><div style="display:flex;gap:4px"><button type="button" class="btn btn-dark" onclick="openMod06LedgerViewer('mod06Cfi02','MFI-DVO-HSSE-CFI-02','${t.id}')">All Records (${list.length})</button>${ex?`<button type="button" class="btn btn-red" onclick="deleteMod06Record('mod06Cfi02','MFI-DVO-HSSE-CFI-02',${mod06EditIdx},()=>{mod06EditIdx=null;openMod06CfiModal('${t.id}')})">Delete</button>`:""}</div><div style="display:flex;gap:4px"><button type="button" class="btn btn-dark" onclick="mod06EditIdx=null;closeModal('entryModal')">Back / Close</button><button type="button" class="btn btn-green" onclick="saveMod06CfiRecord('${t.id}','${series}')">Save &amp; Sync Google Sheet</button></div></div>`;
+    document.getElementById("entryModal").classList.add("open");
+  }
+  async function saveMod06CfiRecord(subTab, series) {
+    const contractor = (document.getElementById("m06_f_ven")?.value || "").trim();
+    if (!contractor) return alert("Enter or select a Contractor Name.");
+    const depot = document.getElementById("m06_f_dep").value, status = document.getElementById("m06_f_st").value;
+    const f1 = document.getElementById("m06_f_f1").value, f2 = document.getElementById("m06_f_f2").value, f3 = document.getElementById("m06_f_f3").value, f4 = document.getElementById("m06_f_f4").value;
+    const summary = `[${subTab}] ${f1} | ${f2} | ${f3} | ${f4}`;
+    await persistMod06Record("mod06Cfi02", "MFI-DVO-HSSE-CFI-02", subTab, { series, subTab, contractor, depot, date: getManilaDateStr(), status, f1, f2, f3, f4, summary }, () => openMod06CfiModal(subTab));
+    alert("Saved " + series + " and synced across Portal & Google Sheet!");
+  }
+  const MOD06_CPF_CATS = [
+    ["01. Prequalification & Legal Compliance", 10], ["02. Safety Officer & Leadership Presence", 10],
+    ["03. Toolbox Talk & OSH Orientation", 10], ["04. PPE Compliance & Housekeeping", 10],
+    ["05. Permit-to-Work (PTW) & High-Risk Control", 15], ["06. Equipment & Tools Readiness", 10],
+    ["07. Field Inspection & Hazard Closure", 10], ["08. Traffic & Yard Safety Compliance", 10],
+    ["09. Environmental & Emergency Readiness", 5], ["10. Incident & Lagging Record (Zero LTI)", 10]
+  ];
+  function recalcMod06Scorecard() {
+    let tot = 0;
+    MOD06_CPF_CATS.forEach((c, i) => { const v = Math.min(c[1], Math.max(0, Number(document.getElementById("m06_s_" + i)?.value) || 0)); tot += v; });
+    const grade = tot >= 90 ? "Excellent (Complied)" : (tot >= 80 ? "Satisfactory (Complied)" : (tot >= 70 ? "Needs Improvement" : "Critical / Suspension Review"));
+    const el = document.getElementById("m06_s_tot");
+    if (el) el.textContent = tot.toFixed(1) + "% — " + grade;
+    return { tot, grade };
+  }
+  function openMod06CpfModal() {
+    const list = getMod06Bucket("mod06Cpf03");
+    const ex = (mod06EditIdx !== null && mod06EditBucket === "mod06Cpf03") ? list[mod06EditIdx] : null;
+    const series = ex ? ex.series : "MFI-DVO-HSS-CPF-03-" + String(list.length + 1).padStart(3, "0");
+    document.getElementById("modalTitle").textContent = "MFI-DVO-HSSE-CPF-03 — Contractor Monthly HSSE Weighted Scorecard (100%)";
+    document.getElementById("saveEntryBtn").style.display = "none";
+    document.getElementById("modalBody").innerHTML = `<div class="grid-2"><div class="field"><label>Contractor / Vendor Name</label><input id="m06_s_ven" list="m06_ven_dl3" value="${ex?.contractor||""}" placeholder="Select contractor..."/><datalist id="m06_ven_dl3">${getMod06Vendors().map(v=>`<option value="${v}">`).join("")}</datalist></div><div class="field"><label>Review Month & Depot</label><div style="display:flex;gap:4px"><input type="month" id="m06_s_mo" value="${ex?.period||getManilaDateStr().slice(0,7)}"/><select id="m06_s_dep"><option ${ex?.depot==="Depot 1 & 2"?"selected":""}>Depot 1 &amp; 2</option><option ${ex?.depot==="Depot 1"?"selected":""}>Depot 1</option><option ${ex?.depot==="Depot 2"?"selected":""}>Depot 2</option></select></div></div></div><div class="grid-2">${MOD06_CPF_CATS.map((c,i)=>`<div class="field"><label>${c[0]} (Max ${c[1]}%)</label><input type="number" step="0.5" min="0" max="${c[1]}" id="m06_s_${i}" oninput="recalcMod06Scorecard()" value="${ex?.scores?.[i]??c[1]}"/></div>`).join("")}</div><div style="background:#0f172a;border:1px solid #38bdf8;border-radius:6px;padding:8px;margin-top:6px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:11px;color:#94a3b8">AUTO WEIGHTED SCORE (100%):</span><strong id="m06_s_tot" style="color:#38bdf8;font-size:13px">100.0% — Excellent (Complied)</strong></div><div style="display:flex;justify-content:space-between;gap:6px;margin-top:8px;flex-wrap:wrap"><div style="display:flex;gap:4px"><button type="button" class="btn btn-dark" onclick="openMod06LedgerViewer('mod06Cpf03','MFI-DVO-HSSE-CPF-03','scorecard')">All Records (${list.length})</button>${ex?`<button type="button" class="btn btn-red" onclick="deleteMod06Record('mod06Cpf03','MFI-DVO-HSSE-CPF-03',${mod06EditIdx},()=>{mod06EditIdx=null;openMod06CpfModal()})">Delete</button>`:""}</div><div style="display:flex;gap:4px"><button type="button" class="btn btn-dark" onclick="mod06EditIdx=null;closeModal('entryModal')">Back / Close</button><button type="button" class="btn btn-green" onclick="saveMod06CpfRecord('${series}')">Save &amp; Sync Google Sheet</button></div></div>`;
+    document.getElementById("entryModal").classList.add("open");
+    recalcMod06Scorecard();
+  }
+  async function saveMod06CpfRecord(series) {
+    const contractor = (document.getElementById("m06_s_ven")?.value || "").trim();
+    if (!contractor) return alert("Enter or select a Contractor Name.");
+    const period = document.getElementById("m06_s_mo").value, depot = document.getElementById("m06_s_dep").value;
+    const scores = MOD06_CPF_CATS.map((c, i) => Math.min(c[1], Math.max(0, Number(document.getElementById("m06_s_" + i)?.value) || 0)));
+    const { tot, grade } = recalcMod06Scorecard();
+    const status = tot >= 80 ? "Complied" : (tot >= 70 ? "Due Soon" : "Suspended");
+    const summary = `[Scorecard ${period}] Total: ${tot.toFixed(1)}% (${grade})`;
+    await persistMod06Record("mod06Cpf03", "MFI-DVO-HSSE-CPF-03", "Scorecard", { series, subTab: "Scorecard", contractor, period, depot, date: getManilaDateStr(), scores, totalScore: tot, status, summary }, () => openMod06CpfModal());
+    alert("Saved " + series + " (" + tot.toFixed(1) + "%) and synced across Portal & Google Sheet!");
+  }
 
   </script>
 </body>
