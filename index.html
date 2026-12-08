@@ -2039,28 +2039,29 @@
         const up = await sb.storage.from("hsse-evidence").upload(`05/${incId}_OPEN_${f.name}`, f);
         if (!up.error) fileUrl = sb.storage.from("hsse-evidence").getPublicUrl(`05/${incId}_OPEN_${f.name}`).data.publicUrl;
       }
+  centralState.incidentRecords.unshift({ incId, type, date: dt, loc, who, desc, lostDays, openFile: fileUrl, status: "OPEN" });
+  const modSeries = `MFI-DVO-HSS-INC-01-2026-${String((centralState.mod05IncLogs || []).length + 1).padStart(3, "0")}`;
+  centralState.mod05IncLogs = [{ series: modSeries, incId, dateTime: `${dt}T08:00`, docName: `${type} — Dashboard Lagging Log`, depot: loc, status: "Urgent", lostDays, involved: who, desc, remarks: "Synced from Dashboard + Log", fileUrl }, ...(centralState.mod05IncLogs || [])];
+  const details = `${incId} | [${type}] OPEN | Date: ${dt} | Involved: ${who} | ${desc}`;
+  const audit = recordAuditLog("CREATE_ENTRY", "Incident Log (05)", incId, details);
+  await saveCentralStateToCloud();
 
-      centralState.incidentRecords.unshift({ incId, type, date: dt, loc, who, desc, lostDays, openFile: fileUrl, status: "OPEN" });
-      const details = `${incId} | [${type}] OPEN | Date: ${dt} | Involved: ${who} | ${desc}`;
-      const audit = recordAuditLog("CREATE_ENTRY", "Incident Log (05)", incId, details);
-      await saveCentralStateToCloud();
-
-      await sb.from("hsse_logs").insert([{
-        control_no: "MFI-DVO-HSSE-INC-01", module_code: "05", report_name: `[${type}] OPEN (${incId}) — ${who || loc}`,
-        depot_location: loc, status: "URGENT", file_url: fileUrl, remarks: `SERIES_NO=${incId} | ${details}`, submitted_by: currentUser.id
-      }]);
-
-      pushToGoogleSheet({
-        action: "CREATE_ENTRY", seriesNo: incId, timestamp: getManilaTimestamp(),
-        moduleCode: "05", moduleName: "Incident & Investigation", workbookCode: "MFI-DVO-HSSE-INC-01",
-        tabTitle: "Incident Log", docTitle: `[${type}] Incident (${incId})`, details,
-        location: loc, status: "URGENT", submittedBy: currentUser.email, fileUrl: fileUrl || MASTER_GSHEET_URL,
-        fileBase64, fileName, fileMime, audit
-      });
-
-      closeModal("entryModal");
-      await syncAllDataFromCloud();
-    }
+  await sb.from("hsse_logs").insert([{
+    control_no: "MFI-DVO-HSSE-INC-01", module_code: "05", report_name: `[${type}] OPEN (${incId}) — ${who || loc}`,
+    depot_location: loc, status: "URGENT", file_url: fileUrl,
+    remarks: `SERIES_NO=${incId} | LAGGING_TYPE=${type} | LOST_DAYS=${lostDays} | ${details}`, submitted_by: currentUser.id
+  }]);
+  pushToGoogleSheet({
+    action: "CREATE_ENTRY", seriesNo: incId, timestamp: getManilaTimestamp(),
+    moduleCode: "05", moduleName: "Incident & Investigation", workbookCode: "MFI-DVO-HSSE-INC-01",
+    tabTitle: "Incident Log", docTitle: `[${type}] Incident (${incId})`, details,
+    location: loc, status: "URGENT", submittedBy: currentUser.email, fileUrl: fileUrl || MASTER_GSHEET_URL,
+    fileBase64, fileName, fileMime, audit
+  });
+  closeModal("entryModal");
+  await syncAllDataFromCloud();
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+}
 
     function openIncidentCapaModal() {
       const todayStr = getManilaDateStr();
@@ -2829,29 +2830,43 @@ async function saveMod05IncRecord() {
     centralState.mod05IncLogs.unshift(entry);
   }
   await saveCentralStateToCloud();
-
   let lagCat = "Near-Miss";
   if (docName.startsWith("Lost Time")) lagCat = "LTI";
   else if (docName.startsWith("Medical Treatment")) lagCat = "MTC";
   else if (docName.startsWith("First Aid")) lagCat = "FAC";
-
+  else if (docName.includes("Property") || docName.includes("Vehicle")) lagCat = "Prop/Veh Dmg";
+  else if (docName.includes("Environmental")) lagCat = "Env. Incident";
+  const dtOnly = (dateTime || "").split("T")[0] || getManilaDateStr();
+  const incStatus = status.startsWith("Complied") ? "CLOSED" : "OPEN";
+  centralState.incidentRecords = [
+    { incId, type: lagCat, date: dtOnly, loc: depot, who: involved, desc, lostDays, openFile: fileUrl, status: incStatus },
+    ...(centralState.incidentRecords || []).filter(r => r.incId !== incId)
+  ];
+  const details = `${series} (${incId}) | [${lagCat}] | Date: ${dateTime} | Involved: ${involved} | ${desc}`;
+  const audit = recordAuditLog("CREATE_ENTRY", "Module 05 INC-01", series, details);
+  await saveCentralStateToCloud();
   if (sb && currentUser) {
-    await sb.from("hsse_logs").insert(new Array({
-      control_no: "MFI-DVO-HSSE-INC-01",
-      module_code: "05",
-      report_name: series + " - " + docName.slice(0, 42),
-      depot_location: depot,
-      status: status.startsWith("Complied") ? "Complied" : (status === "Urgent" ? "URGENT" : "Due Soon"),
-      file_url: fileUrl,
-      remarks: "LAGGING_TYPE=" + lagCat + " | LOST_DAYS=" + lostDays + " | INC_ID=" + incId + " | Involved: " + involved + " | " + desc,
+    await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${incId}%`);
+    await sb.from("hsse_logs").insert([{
+      control_no: "MFI-DVO-HSSE-INC-01", module_code: "05", report_name: `${series} - ${docName.slice(0, 42)}`,
+      depot_location: depot, status: status.startsWith("Complied") ? "Complied" : (status === "Urgent" ? "URGENT" : "Due Soon"),
+      file_url: fileUrl, remarks: `SERIES_NO=${incId} | LAGGING_TYPE=${lagCat} | LOST_DAYS=${lostDays} | INC_ID=${incId} | Involved: ${involved} | ${desc}`,
       submitted_by: currentUser.id
-    }));
+    }]);
   }
-
+  pushToGoogleSheet({
+    action: "CREATE_ENTRY", seriesNo: series, timestamp: getManilaTimestamp(),
+    moduleCode: "05", moduleName: "Incident & Investigation", workbookCode: "MFI-DVO-HSSE-INC-01",
+    tabTitle: "INC-01 Unified Incident", docTitle: `[${lagCat}] ${series} (${incId})`, details,
+    location: depot, status: status.startsWith("Complied") ? "Complied" : "URGENT",
+    submittedBy: currentUser.email, fileUrl: fileUrl || MASTER_GSHEET_URL, audit
+  });
   closeModal("entryModal");
   await syncAllDataFromCloud();
-  alert("Saved " + series + " (" + incId + ") and synced to Master Incident Log & Google Sheet!");
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+  alert(`Saved ${series} (${incId}) and synced to Lagging Chart, CAPA & Google Sheet!`);
 }
+
 // ============================================================
 // MODULE 05 WORKBOOK ENGINE — PART 3 (MFI-DVO-HSSE-INV-02)
 // ============================================================
