@@ -3360,6 +3360,7 @@ const M08_DEFS = {
   "MED-02": { wb: "Occupational Health, Medical Exam & Daily BP Monitoring Workbook", title: "Employee Medical Exam, Referral & Occupational Illness Register", prefix: "MFI-DVO-HSS-MED-02-2026-", opts: ["Annual Physical Examination (APE) & Fit-to-Work Clearance (Rule 1960)", "Pre-Employment / Return-to-Work Medical Evaluation", "Clinic Medical Consultation / Hospital Referral / Occupational Illness Log"], cols: "System Series Control No. | Record ID & Date | Employee Name & Dept | Exam Type | Findings / Fit-to-Work Classification | Physician / Clinic Remarks | Next Due Date & Status | Google Drive File Link" },
   "MED-03": { wb: "Occupational Health, Medical Exam & Daily BP Monitoring Workbook", title: "Daily Blood Pressure & Fit-to-Work Monitoring Log", prefix: "MFI-DVO-HSS-MED-03-2026-", hasBpSync: true, opts: ["Shift BP & Fit-to-Work Screening — Heavy Equipment Operators & Drivers", "Daily Shift BP & Fit-to-Work Screening — High-Risk / Hot Work / Height Personnel"], cols: "System Series Control No. | Date & Shift | Personnel Name & Vendor | BP Reading (mmHg) | Pulse / Temp / SpO2 | Fit-to-Work Decision (Cleared / Rest / Refer) | Nurse / First-Aider Name | Google Drive File Link" },
   "EXP-04": { wb: "Workplace Hygiene, Heat Stress, Fatigue & Drinking Water Workbook", title: "Heat Stress, Fatigue, Noise, Welding Fume & Drinking Water Log", prefix: "MFI-DVO-HSS-EXP-04-2026-", opts: ["Heat Stress Index, Hydration & Shade Rest Break Log (DOLE LA 08-23)", "Weekly Potable Drinking Water & Sanitation Facilities Inspection", "Operator Fatigue Management, Noise & Welding Fume Exposure Check"], cols: "System Series Control No. | Date & Shift | Area / Work Group | Heat Index / Hydration & Rest Breaks | Fatigue / Noise / Welding Fume Controls | Drinking Water & Sanitation Check | Verified By & Status | Google Drive File Link" },
+  "FAD-03": { wb: "First Aider Roster, First Aid Supplies & Health Promotion Workbook", title: "First Aider Availability Roster & First Aid Supplies Inspection", prefix: "MFI-DVO-HSS-FAD-03-2026-", hasClinicSync: true, opts: ["Daily / Shift Certified First Aider Duty Roster (Depot 1 & Depot 2)", "Monthly Clinic & First Aid Box Medicine / Supplies Inventory & Expiry Check"], cols: "System Series Control No. | Date / Month | Certified First Aiders on Duty (D1 & D2) | First Aid Kit / Clinic Box Location | Items Checked & Replenished | Expiry Check Status | Inspected By | Google Drive File Link" },
   "HPR-05": { wb: "First Aider Roster, First Aid Supplies & Health Promotion Workbook", title: "Mandatory Workplace Health Awareness & Promotion Program", prefix: "MFI-DVO-HSS-HPR-05-2026-", opts: ["DOLE DO 53-03 — Drug-Free Workplace Policy & Random Testing Program", "DOLE DO 102-10 / DA 05-10 — HIV/AIDS, Tuberculosis (TB) & Hepatitis B Program", "DOLE DO 208-20 — Mental Health in the Workplace Awareness Program"], cols: "System Series Control No. | Program Date | DOLE Health Topic | Target Audience & Attendance Count | Resource Speaker / Materials | Evaluation / Proof | Status | Google Drive File Link" }
 };
 let m08Store = JSON.parse(localStorage.getItem("mfi_m08_store_v1") || "{}");
@@ -3371,9 +3372,11 @@ function m08MatchKey(str) {
   if (s.includes("employee medical exam") || s.includes("occupational illness") || s.includes("med-02")) return "MED-02";
   if (s.includes("daily blood pressure") || s.includes("fit-to-work monitoring") || s.includes("med-03")) return "MED-03";
   if (s.includes("heat stress") || s.includes("welding fume") || s.includes("drinking water") || s.includes("exp-04")) return "EXP-04";
+  if (s.includes("first aider availability") || s.includes("first aid supplies inspection") || s.includes("fad-03")) return "FAD-03";
   if (s.includes("health awareness") || s.includes("promotion program") || s.includes("hpr-05")) return "HPR-05";
   return null;
 }
+
 function m08NextCtrl(k) {
   const list = (m08Store[k] && m08Store[k].records) || [];
   return M08_DEFS[k].prefix + String(list.length + 1).padStart(3, "0");
@@ -3476,6 +3479,35 @@ if (typeof openUpdateModal === "function" && !openUpdateModal._m08Hooked) {
     return _origUpdM08.apply(this, arguments);
   };
   openUpdateModal._m08Hooked = true;
+}
+function openM08LinkedClinicModal() {
+  if (typeof openClinicInventoryModal === "function") openClinicInventoryModal();
+  else if (typeof openEntryModal === "function") openEntryModal("CLINIC");
+}
+if (typeof openM08Modal === "function" && !openM08Modal._clinicBtnHooked) {
+  const _origM08Modal = openM08Modal;
+  openM08Modal = function(k, editIdx) {
+    _origM08Modal(k, editIdx);
+    const b = document.getElementById("modalBody");
+    if (k === "FAD-03" && b && !b.innerHTML.includes("Clinic & FA Inventory")) {
+      b.insertAdjacentHTML("afterbegin", `<button type="button" class="btn btn-sky" style="margin-bottom:8px;width:100%" onclick="openM08LinkedClinicModal()">+ Clinic &amp; FA Inventory (Auto-Synced Modal)</button>`);
+    }
+  };
+  openM08Modal._clinicBtnHooked = true;
+}
+if (typeof submitAddClinicStock === "function" && !submitAddClinicStock._m08Linked) {
+  const _origClinicSave = submitAddClinicStock;
+  submitAddClinicStock = async function() {
+    const r = await _origClinicSave.apply(this, arguments);
+    const dt = (document.getElementById("cl_date") && document.getElementById("cl_date").value) || new Date().toISOString().slice(0,10);
+    const nm = (document.getElementById("cl_name") && document.getElementById("cl_name").value) || "Clinic Supply Item";
+    const qty = (document.getElementById("cl_qty") && document.getElementById("cl_qty").value) || "";
+    if (!m08Store["FAD-03"]) m08Store["FAD-03"] = { records: [], customOpts: [] };
+    m08Store["FAD-03"].records.unshift({ ctrlNo: m08NextCtrl("FAD-03"), dateEarned: dt, docName: M08_DEFS["FAD-03"].opts[1], depot: "Depot 1 & 2", desc: "Item: " + nm + " • Qty: " + qty, files: [], driveLink: "", remarks: "Auto-synced from + Clinic & FA Inventory Modal", module: "Module 08 - First Aid & Clinic Inventory", updatedAt: new Date().toISOString() });
+    await m08PushCloud(m08Store["FAD-03"].records[0]);
+    return r;
+  };
+  submitAddClinicStock._m08Linked = true;
 }
 
   </script>
