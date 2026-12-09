@@ -3468,6 +3468,15 @@ document.addEventListener("click", function(e) {
   if (key && !document.getElementById("m08_doc")) { e.preventDefault(); e.stopPropagation(); m08PullCloud().then(() => openM08Modal(key)); }
 }, true);
 setTimeout(m08PullCloud, 900);
+if (typeof openUpdateModal === "function" && !openUpdateModal._m08Hooked) {
+  const _origUpdM08 = openUpdateModal;
+  openUpdateModal = function(code, canEdit, tabId) {
+    const k = m08MatchKey((code || "") + " " + (tabId || ""));
+    if (k) { m08PullCloud().then(() => openM08Modal(k)); return; }
+    return _origUpdM08.apply(this, arguments);
+  };
+  openUpdateModal._m08Hooked = true;
+}
 
   </script>
 </body>
