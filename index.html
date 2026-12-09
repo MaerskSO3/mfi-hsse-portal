@@ -1598,7 +1598,7 @@
       const totalAdjHrs = mergedRows.reduce((s, r) => s + r.adjHrs, 0);
       const totalHours = mergedRows.reduce((s, r) => s + r.totalHrs, 0);
       const seriesNo = `MFI-DVO-HSSE-CON-01-DAILY-${shiftDate}-${loc.replace(/[^A-Za-z0-9]/g, "")}`;
-  const encoderName = (currentProfile && (currentProfile.full_name || currentProfile.role)) || (currentUser && currentUser.email) || "User";
+    const encoderName = (typeof userProfile !== "undefined" && userProfile && (userProfile.full_name || userProfile.role)) || (typeof currentUser !== "undefined" && currentUser && currentUser.email) || "User";
   const updatedEntry = { seriesNo, shiftDate, depot: loc, totalDayPax, totalNightPax, totalPax: totalDayPax + totalNightPax, totalDotHrs, totalNotHrs, totalAdjHrs, totalHours, encodedBy: encoderName, rows: mergedRows };
   centralState.dailyManpower = [updatedEntry, ...(centralState.dailyManpower || []).filter(r => !(r.shiftDate === shiftDate && r.depot === loc))];
   const detailLine = `Day:${totalDayPax} | Night:${totalNightPax} | DayOT:${totalDotHrs}h | NightOT:${totalNotHrs}h | ADJ:${totalAdjHrs}h | Total:${totalHours}h | EncodedBy:${encoderName} | ` + mergedRows.filter(r => r.totalHrs > 0 || r.dayPax > 0 || r.nightPax > 0).map(r => `${r.contractor}[D:${r.dayPax},N:${r.nightPax},DOT:${r.dayOtPax}x${r.dayOtHrs}h,NOT:${r.nightOtPax}x${r.nightOtHrs}h,ADJ:${r.adjHrs}h=${r.totalHrs}h]`).join("; ");
