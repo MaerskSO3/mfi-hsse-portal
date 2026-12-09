@@ -3353,6 +3353,121 @@ async function saveMod05KpiRecord() {
       b.insertAdjacentHTML("beforeend", `<div style="margin-top:8px;padding-top:6px;border-top:1px solid #1e293b;display:flex;justify-content:flex-start">${m06GsheetBtn()}</div>`);
     }
   }).observe(document.getElementById("entryModal"), { attributes: true, attributeFilter: ["class"] });
+// === MODULE 08: OCCUPATIONAL HEALTH & TRAINING ===
+const M08_DEFS = {
+  "TRN-01": { wb: "OSH Training Matrix & Operator Authorization Workbook", title: "Mandatory 8-Hr OSH, BOSH/COSH, First Aid & Toolbox Talk Training Matrix", prefix: "MFI-DVO-HSS-TRN-01-2026-", opts: ["Mandatory 8-Hour Workers OSH Orientation", "Maersk Road Safety Standard & Driver Life-Saving Rules Training", "Pre-Shift Toolbox Talk (TBT) Attendance & Topic Log"], cols: "System Series Control No. | Employee ID & Name | Department / Contractor | 8-Hr OSH Orientation Date | BOSH / COSH / First Aid Cert & Expiry | Monthly TBT Attendance % | Training Compliance Status | Google Drive File Link" },
+  "TRN-02": { wb: "OSH Training Matrix & Operator Authorization Workbook", title: "Operator Competency Assessment & Authorization Register", prefix: "MFI-DVO-HSS-TRN-02-2026-", opts: ["Operator Authorization — Reach Stacker / Empty Container Handler (TESDA NC)", "Operator Authorization — Side Lifter / Forklift / Yard Tractor", "Trade Competency Authorization — Certified Welder / Rigger / Electrician"], cols: "System Series Control No. | Auth ID | Operator Name | Equipment / Trade Authorized | TESDA NC / Practical Assessment Date | Medical Fit-to-Work Date | Expiry & Authorization Status | Google Drive File Link" },
+  "MED-02": { wb: "Occupational Health, Medical Exam & Daily BP Monitoring Workbook", title: "Employee Medical Exam, Referral & Occupational Illness Register", prefix: "MFI-DVO-HSS-MED-02-2026-", opts: ["Annual Physical Examination (APE) & Fit-to-Work Clearance (Rule 1960)", "Pre-Employment / Return-to-Work Medical Evaluation", "Clinic Medical Consultation / Hospital Referral / Occupational Illness Log"], cols: "System Series Control No. | Record ID & Date | Employee Name & Dept | Exam Type | Findings / Fit-to-Work Classification | Physician / Clinic Remarks | Next Due Date & Status | Google Drive File Link" },
+  "MED-03": { wb: "Occupational Health, Medical Exam & Daily BP Monitoring Workbook", title: "Daily Blood Pressure & Fit-to-Work Monitoring Log", prefix: "MFI-DVO-HSS-MED-03-2026-", hasBpSync: true, opts: ["Shift BP & Fit-to-Work Screening — Heavy Equipment Operators & Drivers", "Daily Shift BP & Fit-to-Work Screening — High-Risk / Hot Work / Height Personnel"], cols: "System Series Control No. | Date & Shift | Personnel Name & Vendor | BP Reading (mmHg) | Pulse / Temp / SpO2 | Fit-to-Work Decision (Cleared / Rest / Refer) | Nurse / First-Aider Name | Google Drive File Link" },
+  "EXP-04": { wb: "Workplace Hygiene, Heat Stress, Fatigue & Drinking Water Workbook", title: "Heat Stress, Fatigue, Noise, Welding Fume & Drinking Water Log", prefix: "MFI-DVO-HSS-EXP-04-2026-", opts: ["Heat Stress Index, Hydration & Shade Rest Break Log (DOLE LA 08-23)", "Weekly Potable Drinking Water & Sanitation Facilities Inspection", "Operator Fatigue Management, Noise & Welding Fume Exposure Check"], cols: "System Series Control No. | Date & Shift | Area / Work Group | Heat Index / Hydration & Rest Breaks | Fatigue / Noise / Welding Fume Controls | Drinking Water & Sanitation Check | Verified By & Status | Google Drive File Link" },
+  "HPR-05": { wb: "First Aider Roster, First Aid Supplies & Health Promotion Workbook", title: "Mandatory Workplace Health Awareness & Promotion Program", prefix: "MFI-DVO-HSS-HPR-05-2026-", opts: ["DOLE DO 53-03 — Drug-Free Workplace Policy & Random Testing Program", "DOLE DO 102-10 / DA 05-10 — HIV/AIDS, Tuberculosis (TB) & Hepatitis B Program", "DOLE DO 208-20 — Mental Health in the Workplace Awareness Program"], cols: "System Series Control No. | Program Date | DOLE Health Topic | Target Audience & Attendance Count | Resource Speaker / Materials | Evaluation / Proof | Status | Google Drive File Link" }
+};
+let m08Store = JSON.parse(localStorage.getItem("mfi_m08_store_v1") || "{}");
+let m08Files = [];
+function m08MatchKey(str) {
+  const s = String(str || "").toLowerCase();
+  if (s.includes("mandatory 8-hr") || s.includes("toolbox talk training matrix") || s.includes("trn-01")) return "TRN-01";
+  if (s.includes("operator competency") || s.includes("authorization register") || s.includes("trn-02")) return "TRN-02";
+  if (s.includes("employee medical exam") || s.includes("occupational illness") || s.includes("med-02")) return "MED-02";
+  if (s.includes("daily blood pressure") || s.includes("fit-to-work monitoring") || s.includes("med-03")) return "MED-03";
+  if (s.includes("heat stress") || s.includes("welding fume") || s.includes("drinking water") || s.includes("exp-04")) return "EXP-04";
+  if (s.includes("health awareness") || s.includes("promotion program") || s.includes("hpr-05")) return "HPR-05";
+  return null;
+}
+function m08NextCtrl(k) {
+  const list = (m08Store[k] && m08Store[k].records) || [];
+  return M08_DEFS[k].prefix + String(list.length + 1).padStart(3, "0");
+}
+function m08AddCustomOpt(k, sel) {
+  if (sel.value !== "__ADD__") return;
+  const v = prompt("Enter new dropdown option for " + M08_DEFS[k].title + ":");
+  if (!v || !v.trim()) { sel.selectedIndex = 0; return; }
+  if (!m08Store[k]) m08Store[k] = { records: [], customOpts: [] };
+  m08Store[k].customOpts.push(v.trim());
+  m08PushCloud();
+  openM08Modal(k);
+}
+function m08HandleFiles(ev) {
+  const fls = Array.from(ev.target.files || []);
+  fls.forEach(f => {
+    const r = new FileReader();
+    r.onload = e => { m08Files.push({ name: f.name, data: e.target.result }); renderM08FileTags(); };
+    r.readAsDataURL(f);
+  });
+}
+function renderM08FileTags() {
+  const el = document.getElementById("m08FileList");
+  if (el) el.innerHTML = m08Files.map((f, i) => `<span style="background:#1e293b;color:#38bdf8;padding:2px 6px;border-radius:4px;font-size:10px;margin-right:4px">📎 ${f.name} <b style="cursor:pointer;color:#f87171" onclick="m08Files.splice(${i},1);renderM08FileTags()">×</b></span>`).join("");
+}
+async function m08PushCloud(recForSheet) {
+  localStorage.setItem("mfi_m08_store_v1", JSON.stringify(m08Store));
+  if (typeof sb !== "undefined" && sb) {
+    await sb.from("hsse_dashboard_state").upsert({ id: "m08_registers_v1", payload: m08Store }, { onConflict: "id" });
+  }
+  if (typeof broadcastCentralizedState === "function") await broadcastCentralizedState("M08_UPDATE");
+  if (recForSheet && typeof pushEntryToGoogleSheet === "function") pushEntryToGoogleSheet(recForSheet);
+}
+async function m08PullCloud() {
+  if (typeof sb === "undefined" || !sb) return;
+  const res = await sb.from("hsse_dashboard_state").select("payload").eq("id", "m08_registers_v1").maybeSingle();
+  if (res && res.data && res.data.payload) { m08Store = res.data.payload; localStorage.setItem("mfi_m08_store_v1", JSON.stringify(m08Store)); }
+}
+function openM08Modal(k, editIdx) {
+  const def = M08_DEFS[k]; if (!def) return;
+  const st = m08Store[k] || { records: [], customOpts: [] };
+  const rec = (typeof editIdx === "number" && st.records[editIdx]) ? st.records[editIdx] : null;
+  m08Files = rec && rec.files ? rec.files.slice() : [];
+  const allOpts = def.opts.concat(st.customOpts || []);
+  const optHtml = allOpts.map(o => `<option value="${o}" ${rec && rec.docName === o ? "selected" : ""}>${o}</option>`).join("") + `<option value="__ADD__">, +ADD</option>`;
+  const bpBtn = def.hasBpSync ? `<button type="button" class="btn btn-sky" style="margin-bottom:8px;width:100%" onclick="openM08LinkedBpModal()">+ BP Monitoring (Auto-Synced Modal)</button>` : "";
+  const rowsHtml = st.records.map((r, i) => `<tr style="border-bottom:1px solid #1e293b"><td>${r.ctrlNo}</td><td>${r.dateEarned}</td><td>${r.docName}</td><td>${r.depot}</td><td>${r.desc || "-"}</td><td>${(r.files||[]).length} file(s) ${r.driveLink ? `<a href="${r.driveLink}" target="_blank" style="color:#38bdf8">Drive</a>` : ""}</td><td><button type="button" class="btn btn-amber" style="padding:2px 6px;font-size:10px" onclick="openM08Modal('${k}',${i})">✏ Edit</button> <button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="m08DeleteRec('${k}',${i})">🗑 Delete</button></td></tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:10px">No records encoded yet.</td></tr>`;
+  document.getElementById("modalTitle").textContent = "Occupational Health & Training — " + def.title;
+  document.getElementById("saveEntryBtn").style.display = "none";
+  document.getElementById("modalBody").innerHTML = `${bpBtn}<div style="font-size:11px;color:#38bdf8;margin-bottom:6px">Workbook: <b>${def.wb}</b> • Series: <b>${rec ? rec.ctrlNo : m08NextCtrl(k)}</b></div><div class="grid-3"><div class="field"><label>Date EARNED</label><input id="m08_date" type="date" value="${rec ? rec.dateEarned : new Date().toISOString().slice(0,10)}"/></div><div class="field"><label>Document Name</label><select id="m08_doc" onchange="m08AddCustomOpt('${k}',this)">${optHtml}</select></div><div class="field"><label>Depot Location</label><select id="m08_depot"><option ${rec&&rec.depot==="Depot 1"?"selected":""}>Depot 1</option><option ${rec&&rec.depot==="Depot 2"?"selected":""}>Depot 2</option><option ${rec&&rec.depot==="Depot 1 & 2"?"selected":""}>Depot 1 & 2</option></select></div></div><div class="field"><label>Description</label><input id="m08_desc" type="text" placeholder="Enter details / description..." value="${rec ? (rec.desc||"") : ""}"/></div><div class="grid-2"><div class="field"><label>Upload File (can add more files)</label><input type="file" multiple onchange="m08HandleFiles(event)"/><div id="m08FileList" style="margin-top:4px"></div></div><div class="field"><label>Paste GoogleDrive Link</label><input id="m08_drive" type="url" placeholder="https://google.com..." value="${rec ? (rec.driveLink||"") : ""}"/></div></div><div class="field"><label>Remarks</label><input id="m08_rem" type="text" placeholder="Remarks / status..." value="${rec ? (rec.remarks||"") : ""}"/></div><div style="font-size:10px;color:#94a3b8;background:#020617;padding:6px;border-radius:4px;margin-bottom:8px"><b>Google Sheet Columns:</b> ${def.cols}</div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between;margin-bottom:10px"><div style="display:flex;gap:6px">${typeof m06GSheetBtn==="function"?m06GSheetBtn():""}<button type="button" class="btn btn-amber" onclick="openM08Modal('${k}',0)">✏ Edit Entry</button><button type="button" class="btn btn-red" onclick="m08DeleteRec('${k}',0)">🗑 Delete Entry</button></div><div style="display:flex;gap:6px"><button type="button" class="btn btn-dark" onclick="document.getElementById('entryModal').classList.remove('open')">Cancel</button><button type="button" class="btn btn-green" onclick="m08SaveRec('${k}',${typeof editIdx==="number"?editIdx:"null"})">Upload &amp; Save Record</button></div></div><div style="max-height:190px;overflow:auto;border:1px solid #1e293b;border-radius:6px"><table style="width:100%;font-size:11px;border-collapse:collapse"><thead><tr style="background:#0f172a;color:#38bdf8"><th>Series No.</th><th>Date Earned</th><th>Document Name</th><th>Depot</th><th>Description</th><th>Files / Drive</th><th>Actions</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+  renderM08FileTags();
+  document.getElementById("entryModal").classList.add("open");
+}
+async function m08SaveRec(k, editIdx) {
+  const def = M08_DEFS[k]; if (!def) return;
+  if (!m08Store[k]) m08Store[k] = { records: [], customOpts: [] };
+  const isEdit = typeof editIdx === "number" && m08Store[k].records[editIdx];
+  const rec = { ctrlNo: isEdit ? m08Store[k].records[editIdx].ctrlNo : m08NextCtrl(k), dateEarned: document.getElementById("m08_date").value, docName: document.getElementById("m08_doc").value, depot: document.getElementById("m08_depot").value, desc: document.getElementById("m08_desc").value.trim(), files: m08Files.slice(), driveLink: document.getElementById("m08_drive").value.trim(), remarks: document.getElementById("m08_rem").value.trim(), module: "Module 08 - " + def.title, updatedAt: new Date().toISOString() };
+  if (isEdit) m08Store[k].records[editIdx] = rec; else m08Store[k].records.unshift(rec);
+  await m08PushCloud(rec);
+  openM08Modal(k);
+}
+async function m08DeleteRec(k, idx) {
+  if (!m08Store[k] || !m08Store[k].records[idx] || !confirm("Delete this Module 08 record across all users?")) return;
+  m08Store[k].records.splice(idx, 1);
+  await m08PushCloud();
+  openM08Modal(k);
+}
+function openM08LinkedBpModal() {
+  if (typeof openBpVitalsModal === "function") openBpVitalsModal();
+  else if (typeof openEntryModal === "function") openEntryModal("BP");
+}
+if (typeof saveBpVitalEntry === "function" && !saveBpVitalEntry._m08Linked) {
+  const _origBpSave = saveBpVitalEntry;
+  saveBpVitalEntry = async function() {
+    const r = await _origBpSave.apply(this, arguments);
+    const dt = (document.getElementById("bp_date") && document.getElementById("bp_date").value) || new Date().toISOString().slice(0,10);
+    const nm = (document.getElementById("bp_name") && document.getElementById("bp_name").value) || "Personnel";
+    const bp = (document.getElementById("bp_reading") && document.getElementById("bp_reading").value) || "";
+    const pl = (document.getElementById("bp_pulse") && document.getElementById("bp_pulse").value) || "";
+    if (!m08Store["MED-03"]) m08Store["MED-03"] = { records: [], customOpts: [] };
+    m08Store["MED-03"].records.unshift({ ctrlNo: m08NextCtrl("MED-03"), dateEarned: dt, docName: M08_DEFS["MED-03"].opts[0], depot: "Depot 1 & 2", desc: nm + " • BP: " + bp + " mmHg • Pulse: " + pl + " bpm", files: [], driveLink: "", remarks: "Auto-synced from + BP Monitoring Modal", module: "Module 08 - Daily BP Log", updatedAt: new Date().toISOString() });
+    await m08PushCloud(m08Store["MED-03"].records[0]);
+    return r;
+  };
+  saveBpVitalEntry._m08Linked = true;
+}
+document.addEventListener("click", function(e) {
+  const t = e.target.closest("[data-reg],[data-code],.reg-item,.sub-item,button,a,td,li");
+  if (!t) return;
+  const key = m08MatchKey((t.getAttribute("data-reg") || "") + " " + (t.getAttribute("data-code") || "") + " " + (t.textContent || ""));
+  if (key && !document.getElementById("m08_doc")) { e.preventDefault(); e.stopPropagation(); m08PullCloud().then(() => openM08Modal(key)); }
+}, true);
+setTimeout(m08PullCloud, 900);
 
   </script>
 </body>
