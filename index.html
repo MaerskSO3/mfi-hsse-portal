@@ -1490,28 +1490,29 @@
         const sorted = history.slice().sort((a, b) => (b.shiftDate || "").localeCompare(a.shiftDate || ""));
         const summaryRows = sorted.map(rec => {
           cumSafeHours += Number(rec.totalHours) || 0;
-          const breakdown = (rec.rows || []).filter(r => r.totalHrs > 0 || r.dayPax > 0 || r.nightPax > 0).map(r => `${r.contractor}: ${r.totalHrs}h`).join(", ") || "0h";
-          return `<tr>
-            <td style="font-weight:700;color:#fff">${rec.shiftDate}</td><td>${rec.depot}</td>
-            <td style="text-align:center">${rec.totalDayPax}</td><td style="text-align:center">${rec.totalNightPax}</td>
-            <td style="text-align:center;color:#7dd3fc">${rec.totalDotHrs}h</td><td style="text-align:center;color:#c4b5fd">${rec.totalNotHrs}h</td>
-            <td style="text-align:center;color:#fcd34d">${rec.totalAdjHrs}h</td><td style="font-size:10px;color:#94a3b8">${breakdown}</td>
-            <td style="text-align:right;font-weight:800;color:#34d399;font-family:monospace">${Number(rec.totalHours).toLocaleString()} hrs</td>
-            <td style="text-align:right;white-space:nowrap">
-              <button type="button" class="btn btn-sky" style="padding:3px 7px;font-size:10px" onclick="openDailyManpowerModal('inputs','${rec.shiftDate}','${rec.depot}')">✏️ Edit</button>
-              <button type="button" class="btn btn-red" style="padding:3px 7px;font-size:10px" onclick="deleteDailyManpowerRecord('${rec.shiftDate}','${rec.depot}')">🗑️ Delete</button>
-            </td>
-          </tr>`;
-        }).join("");
+              const breakdown = (rec.rows || []).filter(r => r.totalHrs > 0 || r.dayPax > 0 || r.nightPax > 0).map(r => `${r.contractor} (D:${r.dayPax}, N:${r.nightPax}, DOT:${r.dayOtPax}x${r.dayOtHrs}h, NOT:${r.nightOtPax}x${r.nightOtHrs}h, ADJ:${r.adjHrs}h = ${r.totalHrs}h)`).join(" • ") || "0h";
+      return `<tr>
+        <td style="font-weight:700;color:#fff">${rec.shiftDate}</td><td>${rec.depot}</td>
+        <td style="text-align:center">${rec.totalDayPax || 0}</td><td style="text-align:center">${rec.totalNightPax || 0}</td>
+        <td style="text-align:center;color:#7dd3fc">${rec.totalDotHrs || 0}h</td><td style="text-align:center;color:#c4b5fd">${rec.totalNotHrs || 0}h</td>
+        <td style="text-align:center;color:#fcd34d">${rec.totalAdjHrs || 0}h</td><td style="font-size:10px;color:#94a3b8">${breakdown}</td>
+        <td style="color:#38bdf8;font-size:11px;font-weight:600">${rec.encodedBy || "System"}</td>
+        <td style="text-align:right;font-weight:800;color:#34d399;font-family:monospace">${Number(rec.totalHours).toLocaleString()} hrs</td>
+        <td style="text-align:right;white-space:nowrap">
+          <button type="button" class="btn btn-sky" style="padding:3px 7px;font-size:10px" onclick="openDailyManpowerModal('inputs','${rec.shiftDate}','${rec.depot}')">✏️ Edit</button>
+          <button type="button" class="btn btn-red" style="padding:3px 7px;font-size:10px" onclick="deleteDailyManpowerRecord('${rec.shiftDate}','${rec.depot}')">🗑️ Delete</button>
+        </td>
+      </tr>`;
+    }).join("");
+    document.getElementById("modalBody").innerHTML = `${tabHeader}
+      <div style="overflow-x:auto;border:1px solid #1e293b;border-radius:6px;max-height:360px">
+        <table style="min-width:980px">
+          <thead><tr><th>Shift Date</th><th>Depot</th><th>Day</th><th>Night</th><th>Day OT</th><th>Night OT</th><th>ADJ</th><th>Breakdown (D / N / DOT / NOT / ADJ)</th><th>Encoded By</th><th style="text-align:right">Total Safe Hrs</th><th style="text-align:right">Actions</th></tr></thead>
+          <tbody>${summaryRows || '<tr><td colspan="11" style="text-align:center;color:#64748b;padding:18px">No daily manpower shifts encoded yet.</td></tr>'}</tbody>
+          ${summaryRows ? `<tfoot><tr style="background:#0f172a;border-top:2px solid #334155"><td colspan="9" style="font-weight:800;color:#fff">ACCUMULATED SAFE MAN-HOURS</td><td style="text-align:right;font-weight:900;color:#34d399;font-family:monospace">${cumSafeHours.toLocaleString()} hrs</td><td></td></tr></tfoot>` : ""}
+        </table>
+      </div>`;
 
-        document.getElementById("modalBody").innerHTML = `${tabHeader}
-          <div style="overflow-x:auto;border:1px solid #1e293b;border-radius:6px;max-height:360px">
-            <table style="min-width:900px">
-              <thead><tr><th>Shift Date</th><th>Depot</th><th>Day</th><th>Night</th><th>Day OT</th><th>Night OT</th><th>ADJ</th><th>Breakdown</th><th style="text-align:right">Total Safe Hrs</th><th style="text-align:right">Actions</th></tr></thead>
-              <tbody>${summaryRows || '<tr><td colspan="10" style="text-align:center;color:#64748b;padding:18px">No daily manpower shifts encoded yet.</td></tr>'}</tbody>
-              ${summaryRows ? `<tfoot><tr style="background:#0f172a;border-top:2px solid #334155"><td colspan="8" style="font-weight:800;color:#fff">ACCUMULATED SAFE MAN-HOURS</td><td style="text-align:right;font-weight:800;color:#34d399;font-family:monospace">${cumSafeHours.toLocaleString()} hrs</td><td></td></tr></tfoot>` : ""}
-            </table>
-          </div>`;
       }
       document.getElementById("entryModal").classList.add("open");
     }
@@ -1597,27 +1598,28 @@
       const totalAdjHrs = mergedRows.reduce((s, r) => s + r.adjHrs, 0);
       const totalHours = mergedRows.reduce((s, r) => s + r.totalHrs, 0);
       const seriesNo = `MFI-DVO-HSSE-CON-01-DAILY-${shiftDate}-${loc.replace(/[^A-Za-z0-9]/g, "")}`;
-  const updatedEntry = { seriesNo, shiftDate, depot: loc, totalDayPax, totalNightPax, totalPax: totalDayPax + totalNightPax, totalDotHrs, totalNotHrs, totalAdjHrs, totalHours, rows: mergedRows };
+  const encoderName = (currentProfile && (currentProfile.full_name || currentProfile.role)) || (currentUser && currentUser.email) || "User";
+  const updatedEntry = { seriesNo, shiftDate, depot: loc, totalDayPax, totalNightPax, totalPax: totalDayPax + totalNightPax, totalDotHrs, totalNotHrs, totalAdjHrs, totalHours, encodedBy: encoderName, rows: mergedRows };
   centralState.dailyManpower = [updatedEntry, ...(centralState.dailyManpower || []).filter(r => !(r.shiftDate === shiftDate && r.depot === loc))];
+  const detailLine = `Day:${totalDayPax} | Night:${totalNightPax} | DayOT:${totalDotHrs}h | NightOT:${totalNotHrs}h | ADJ:${totalAdjHrs}h | Total:${totalHours}h | EncodedBy:${encoderName} | ` + mergedRows.filter(r => r.totalHrs > 0 || r.dayPax > 0 || r.nightPax > 0).map(r => `${r.contractor}[D:${r.dayPax},N:${r.nightPax},DOT:${r.dayOtPax}x${r.dayOtHrs}h,NOT:${r.nightOtPax}x${r.nightOtHrs}h,ADJ:${r.adjHrs}h=${r.totalHrs}h]`).join("; ");
   const reportTitle = `Daily Manpower (${shiftDate} • ${loc}) — ${totalHours.toLocaleString()} hrs`;
-  const audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "Daily Manpower (06)", seriesNo, reportTitle);
+  const audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "Daily Manpower (06)", seriesNo, detailLine);
   await saveCentralStateToCloud();
   await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${seriesNo}%`);
   await sb.from("hsse_logs").insert([{
     control_no: "MFI-DVO-HSSE-CON-01", module_code: "06", report_name: reportTitle,
     depot_location: loc, status: mergedRows.every(r => r.status === "Complied") ? "Complied" : "Due Soon",
-    remarks: `SERIES_NO=${seriesNo} | HOURS=${totalHours} | ${reportTitle}`, submitted_by: currentUser.id
+    remarks: `SERIES_NO=${seriesNo} | HOURS=${totalHours} | ${detailLine}`, submitted_by: currentUser.id
   }]);
   pushToGoogleSheet({
     action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(),
     moduleCode: "06", moduleName: "Contractor Compliance", workbookCode: "MFI-DVO-HSSE-CON-01",
-    tabTitle: "Daily Manpower & Safe Man-Hours", docTitle: reportTitle, details: reportTitle,
-    location: loc, status: "Complied", submittedBy: currentUser.email,
+    tabTitle: "Daily Manpower & Safe Man-Hours", docTitle: reportTitle, details: detailLine,
+    location: loc, status: "Complied", submittedBy: encoderName + " (" + currentUser.email + ")",
     fileUrl: MASTER_GSHEET_URL, dailyManpowerRows: mergedRows, audit
   });
-  await syncAllDataFromCloud();
-  if (!(centralState.dailyManpower || []).some(r => r.shiftDate === shiftDate && r.depot === loc)) centralState.dailyManpower.unshift(updatedEntry);
   if (typeof renderExecDashboard === "function") renderExecDashboard();
+
   const kpiHrsEl = document.getElementById("m05_kpi_hrs");
   if (kpiHrsEl) { kpiHrsEl.value = (centralState.dailyManpower || []).reduce((s, r) => s + (Number(r.totalHours) || 0), 0); recalcMod05DoleRates(); }
   openDailyManpowerModal("summary");
@@ -3508,6 +3510,32 @@ if (typeof submitAddClinicStock === "function" && !submitAddClinicStock._m08Link
     return r;
   };
   submitAddClinicStock._m08Linked = true;
+}
+// === UNIVERSAL MODAL FIELD-BY-FIELD & ENCODED-BY TRACKER (MODULES 01-12) ===
+function collectModalIndividualFields() {
+  const fields = [];
+  document.querySelectorAll("#modalBody .field").forEach(box => {
+    const lbl = (box.querySelector("label")?.textContent || "").replace(/\s+/g, " ").trim();
+    const inp = box.querySelector("input:not([type='file']),select,textarea");
+    if (lbl && inp && String(inp.value || "").trim()) fields.push(lbl + ": " + String(inp.value).trim());
+  });
+  const enc = (typeof currentProfile !== "undefined" && currentProfile && (currentProfile.full_name || currentProfile.role)) || (typeof currentUser !== "undefined" && currentUser && currentUser.email) || "User";
+  fields.push("Encoded By: " + enc);
+  return fields.join(" | ");
+}
+if (typeof pushToGoogleSheet === "function" && !pushToGoogleSheet._allFieldsHooked) {
+  const _origPushGs = pushToGoogleSheet;
+  pushToGoogleSheet = function(payload) {
+    const p = Object.assign({}, payload);
+    const snap = collectModalIndividualFields();
+    if (snap && (!p.details || !String(p.details).includes("Encoded By:"))) {
+      p.details = p.details ? (p.details + " | " + snap) : snap;
+    }
+    const enc = (typeof currentProfile !== "undefined" && currentProfile && (currentProfile.full_name || currentProfile.role)) || "";
+    if (enc && p.submittedBy && !String(p.submittedBy).includes(enc)) p.submittedBy = enc + " (" + p.submittedBy + ")";
+    return _origPushGs(p);
+  };
+  pushToGoogleSheet._allFieldsHooked = true;
 }
 
   </script>
