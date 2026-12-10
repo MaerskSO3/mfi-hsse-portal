@@ -1115,25 +1115,20 @@
   }
   btn.textContent = `+ Manpower (${liveTotal.toLocaleString()})`;
 }
+function getManilaMondayCycleKey() {
+  return (typeof getActiveMondayCycleInfo === "function") ? getActiveMondayCycleInfo().cycleKey : "";
+}
 
 function getManilaMondayCycleKey() {
-  const mnl = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }));
-  const adj = new Date(mnl.getTime() - 60000);
-  const diff = (adj.getDay() === 0 ? -6 : 1 - adj.getDay());
-  adj.setDate(adj.getDate() + diff);
-  return adj.toISOString().slice(0, 10);
+  return (typeof getActiveMondayCycleInfo === "function") ? getActiveMondayCycleInfo().cycleKey : "";
 }
 function ensureMondayCycleReset() {
-  const wk = getManilaMondayCycleKey();
+  if (typeof checkMondayResetIfNeeded === "function") checkMondayResetIfNeeded();
   const baseVendors = (typeof SUBJECT_VENDORS !== "undefined" ? SUBJECT_VENDORS : ["PBCS","G-FORTUNE","MRAY","RMS","KTC","KUDOS","SHIELDS"]).filter(v => v !== "MAERSK");
-  if (!centralState.dualDepotPtw || centralState.ptwCycleWeek !== wk) {
-    centralState.ptwCycleWeek = wk;
-    centralState.dualDepotPtw = {};
-    centralState.ktcRescueCount = 0;
-    centralState.kodusRescueCount = 0;
-  }
+  if (!centralState.dualDepotPtw) centralState.dualDepotPtw = {};
   baseVendors.forEach(v => { if (!centralState.dualDepotPtw[v]) centralState.dualDepotPtw[v] = { d1: "Pending", d2: "Pending" }; });
 }
+
 function renderDualDepotPtwList() {
   ensureMondayCycleReset();
   const box = document.getElementById("ptwVendorBody"); if (!box) return;
