@@ -673,6 +673,18 @@
         centralState.dailyManpower.push({ seriesNo: `MFI-DVO-HSSE-CON-01-DAILY-${m[1]}-${m[2].replace(/[^A-Za-z0-9]/g, "")}`, shiftDate: m[1], depot: m[2], totalDayPax: dPax, totalNightPax: nPax, totalPax: dPax + nPax, totalDotHrs: num(/DayOT:([\d.]+)h/, 0), totalNotHrs: num(/NightOT:([\d.]+)h/, 0), totalAdjHrs: num(/ADJ:([\d.]+)h/, 0), totalHours: hrs, encodedBy: enc, rows: parsedRows });
       }
     });
+    if (!centralState.monthlyManpower) centralState.monthlyManpower = {};
+    allLogsCache.forEach(log => {
+      const mm = (log.report_name || "").match(/Monthly Manpower \(([A-Za-z]+) (\d{4})\) — Total: (\d+)/);
+      if (mm) {
+        const mo = mm[1], yr = mm[2];
+        if (!centralState.monthlyManpower[yr]) centralState.monthlyManpower[yr] = {};
+        if (!centralState.monthlyManpower[yr][mo]) centralState.monthlyManpower[yr][mo] = {};
+        String(log.remarks || "").replace(/([A-Za-z0-9_-]+):(\d+)/g, (_, v, cnt) => {
+          if (v !== "Total") centralState.monthlyManpower[yr][mo][v] = Number(cnt) || 0;
+        });
+      }
+    });
 
         registers.forEach(r => {
           const customF = centralState.settings.customFreqs[r.code];
@@ -1727,28 +1739,29 @@ function renderDualDepotPtwList() {
         if (assignedScope === "ALL" || assignedScope === v) centralState.monthlyManpower[yr][mo][v] = val;
         total += Number(centralState.monthlyManpower[yr][mo][v]) || 0;
       });
-
-      const seriesNo = `MFI-DVO-HSSE-CON-01-MONTHLY-${yr}-${mo.toUpperCase()}`;
-      const title = `Monthly Manpower (${mo} ${yr}) — Total: ${total}`;
-      const audit = recordAuditLog("UPDATE_ENTRY", "Monthly Manpower (06)", seriesNo, title);
-      await saveCentralStateToCloud();
-
-      await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${seriesNo}%`);
-      await sb.from("hsse_logs").insert([{
-        control_no: "MFI-DVO-HSSE-CON-01", module_code: "06", report_name: title,
-        depot_location: "Depot 1 & 2", status: "Complied", remarks: `SERIES_NO=${seriesNo} | ${title}`, submitted_by: currentUser.id
-      }]);
-
-      pushToGoogleSheet({
-        action: "UPDATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(),
-        moduleCode: "06", moduleName: "Contractor Compliance", workbookCode: "MFI-DVO-HSSE-CON-01",
-        tabTitle: "Monthly Manpower Summary", docTitle: title, details: title,
-        location: "Depot 1 & 2", status: "Complied", submittedBy: currentUser.email, fileUrl: MASTER_GSHEET_URL, audit
-      });
-
-      await syncAllDataFromCloud();
-      openMonthlyManpowerModal("ledger", yr, "ALL");
-    }
+  const vList = (centralState.settings.subjectVendors || DEFAULT_VENDORS);
+  const vBreakdown = vList.map(v => `${v}:${Number(centralState.monthlyManpower[yr][mo][v]) || 0}`).join(" | ");
+  const enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : ((currentUser && currentUser.email) || "HSSE User");
+  const seriesNo = `MFI-DVO-HSSE-CON-01-MONTHLY-${yr}-${mo.toUpperCase()}`;
+  const title = `Monthly Manpower (${mo} ${yr}) — Total: ${total}`;
+  const fullDetails = `${title} | ${vBreakdown} | Encoded By: ${enc}`;
+  const audit = recordAuditLog("UPDATE_ENTRY", "Monthly Manpower (06)", seriesNo, fullDetails);
+  await saveCentralStateToCloud();
+  await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${seriesNo}%`);
+  await sb.from("hsse_logs").insert([{
+    control_no: "MFI-DVO-HSSE-CON-01", module_code: "06", report_name: title,
+    depot_location: "Depot 1 & 2", status: "Complied", remarks: `SERIES_NO=${seriesNo} | ${fullDetails}`, submitted_by: currentUser.id
+  }]);
+  pushToGoogleSheet({
+    action: "UPDATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(),
+    moduleCode: "06", moduleName: "Contractor Compliance", workbookCode: "MFI-DVO-HSSE-CON-01",
+    tabTitle: "Monthly Manpower Summary", docTitle: title, details: fullDetails,
+    location: "Depot 1 & 2", status: "Complied", submittedBy: enc, fileUrl: MASTER_GSHEET_URL, audit
+  });
+  if (typeof updateLiveManpowerButton === "function") updateLiveManpowerButton();
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+  openMonthlyManpowerModal("ledger", yr, "ALL");
+}
 
     async function deleteMonthlyManpowerEntry(yr, mo) {
       if (!canCurrentUserEditOrDelete()) return alert("Access Denied.");
