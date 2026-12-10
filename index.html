@@ -1112,12 +1112,10 @@
           liveTotal = Object.values(yrObj[found]).reduce((s, v) => s + (Number(v) || 0), 0);
           break;
         }
-      }
-      if (liveTotal === 0 && centralState.dailyManpower.length > 0) {
-        liveTotal = centralState.dailyManpower[0].totalPax || 0;
-      }
-      btn.textContent = `+ Manpower (${liveTotal.toLocaleString()})`;
-    }
+  }
+  btn.textContent = `+ Manpower (${liveTotal.toLocaleString()})`;
+}
+
 function getManilaMondayCycleKey() {
   const mnl = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }));
   const adj = new Date(mnl.getTime() - 60000);
