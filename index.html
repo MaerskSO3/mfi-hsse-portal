@@ -657,12 +657,20 @@
             const logsRes = await sb.from("hsse_logs").select("*").order("created_at", { ascending: false }).limit(1000);
     allLogsCache = Array.isArray(logsRes?.data) ? logsRes.data : [];
     const existingKeys = new Set((centralState.dailyManpower || []).map(r => `${r.shiftDate}|${r.depot}`));
-    allLogsCache.forEach(log => {
-      const m = (log.report_name || "").match(/^Daily Manpower \((\d{4}-\d{2}-\d{2}) • ([^)]+)\) — ([\d,]+) hrs/);
+       allLogsCache.forEach(log => {
+      const m = (log.report_name || "").match(/Daily Manpower \((\d{4}-\d{2}-\d{2}) • ([^)]+)\) — ([\d,.]+) hrs/);
       if (m && !existingKeys.has(`${m[1]}|${m[2]}`)) {
         existingKeys.add(`${m[1]}|${m[2]}`);
-        const hrs = Number(m[3].replace(/,/g, "")) || 0;
-        centralState.dailyManpower.push({ seriesNo: `MFI-DVO-HSSE-CON-01-DAILY-${m[1]}-${m[2].replace(/[^A-Za-z0-9]/g, "")}`, shiftDate: m[1], depot: m[2], totalDayPax: Math.round(hrs / 8), totalNightPax: 0, totalPax: Math.round(hrs / 8), totalDotHrs: 0, totalNotHrs: 0, totalAdjHrs: 0, totalHours: hrs, rows: [] });
+        const hrs = Number(m[3].replace(/,/g, "")) || 0, rm = String(log.remarks || "");
+        const num = (rx, fb) => { const x = rm.match(rx); return x ? (Number(x[1]) || 0) : fb; };
+        const encM = rm.match(/EncodedBy:([^|]+)/);
+        const enc = encM ? encM[1].trim() : ((allProfilesCache || []).find(p => p.id === log.submitted_by)?.email || "HSSE User");
+        const parsedRows = [];
+        rm.replace(/([A-Za-z0-9_-]+)\[D:(\d+),N:(\d+),DOT:(\d+)x([\d.]+)h,NOT:(\d+)x([\d.]+)h,ADJ:([\d.]+)h=([\d.]+)h\]/g, (_, c, d, n, dp, dh, np, nh, adj, th) => {
+          parsedRows.push({ shiftDate: m[1], depot: m[2], contractor: c, status: "Complied", dayPax: +d, nightPax: +n, dayOtPax: +dp, dayOtHrs: +dh, nightOtPax: +np, nightOtHrs: +nh, adjHrs: +adj, totalHrs: +th });
+        });
+        const dPax = num(/Day:(\d+)/, Math.round(hrs / 8)), nPax = num(/Night:(\d+)/, 0);
+        centralState.dailyManpower.push({ seriesNo: `MFI-DVO-HSSE-CON-01-DAILY-${m[1]}-${m[2].replace(/[^A-Za-z0-9]/g, "")}`, shiftDate: m[1], depot: m[2], totalDayPax: dPax, totalNightPax: nPax, totalPax: dPax + nPax, totalDotHrs: num(/DayOT:([\d.]+)h/, 0), totalNotHrs: num(/NightOT:([\d.]+)h/, 0), totalAdjHrs: num(/ADJ:([\d.]+)h/, 0), totalHours: hrs, encodedBy: enc, rows: parsedRows });
       }
     });
 
