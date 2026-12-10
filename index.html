@@ -1159,7 +1159,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
   } else if (action === "UPLOAD") {
     openMasterPtwPrefilled(vendor, depotLabel, false);
   }
-
+}
     function openMasterPtwPrefilled(vendorName, depotLabel, isRescueJo) {
       openUpdateModal("MFI-DVO-HSSE-PTW-04", true, "4.1");
       currentModalContext.isRescueJo = !!isRescueJo;
