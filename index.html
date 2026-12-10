@@ -3520,6 +3520,12 @@ if (typeof submitAddClinicStock === "function" && !submitAddClinicStock._m08Link
   submitAddClinicStock._m08Linked = true;
 }
 // === UNIVERSAL MODAL FIELD-BY-FIELD & ENCODED-BY TRACKER (MODULES 01-12) ===
+function getActiveEncoderIdentity() {
+  const p = (typeof userProfile !== "undefined" && userProfile) || (typeof currentProfile !== "undefined" && currentProfile) || null;
+  const em = (typeof currentUser !== "undefined" && currentUser && currentUser.email) || "";
+  const nm = p ? [p.full_name, p.role].filter(Boolean).join(" — ") : "";
+  return nm && em ? `${nm} (${em})` : (nm || em || "Authenticated HSSE User");
+}
 function collectModalIndividualFields() {
   const fields = [];
   document.querySelectorAll("#modalBody .field").forEach(box => {
@@ -3527,24 +3533,55 @@ function collectModalIndividualFields() {
     const inp = box.querySelector("input:not([type='file']),select,textarea");
     if (lbl && inp && String(inp.value || "").trim()) fields.push(lbl + ": " + String(inp.value).trim());
   });
-  const enc = (typeof currentProfile !== "undefined" && currentProfile && (currentProfile.full_name || currentProfile.role)) || (typeof currentUser !== "undefined" && currentUser && currentUser.email) || "User";
-  fields.push("Encoded By: " + enc);
+  fields.push("Encoded By: " + getActiveEncoderIdentity());
   return fields.join(" | ");
 }
 if (typeof pushToGoogleSheet === "function" && !pushToGoogleSheet._allFieldsHooked) {
   const _origPushGs = pushToGoogleSheet;
   pushToGoogleSheet = function(payload) {
-    const p = Object.assign({}, payload);
-    const snap = collectModalIndividualFields();
-    if (snap && (!p.details || !String(p.details).includes("Encoded By:"))) {
-      p.details = p.details ? (p.details + " | " + snap) : snap;
-    }
-    const enc = (typeof currentProfile !== "undefined" && currentProfile && (currentProfile.full_name || currentProfile.role)) || "";
-    if (enc && p.submittedBy && !String(p.submittedBy).includes(enc)) p.submittedBy = enc + " (" + p.submittedBy + ")";
+    const p = Object.assign({}, payload), snap = collectModalIndividualFields(), enc = getActiveEncoderIdentity();
+    if (snap && (!p.details || !String(p.details).includes("Encoded By:"))) p.details = p.details ? (p.details + " | " + snap) : snap;
+    p.submittedBy = enc;
     return _origPushGs(p);
   };
   pushToGoogleSheet._allFieldsHooked = true;
 }
+if (typeof sb !== "undefined" && sb && sb.from && !sb._allModFieldsHooked) {
+  const _origFrom = sb.from.bind(sb);
+  sb.from = function(tbl) {
+    const q = _origFrom(tbl);
+    if (tbl === "hsse_logs" && q && typeof q.insert === "function") {
+      const _origIns = q.insert.bind(q);
+      q.insert = function(rows) {
+        const snap = collectModalIndividualFields();
+        const patched = (Array.isArray(rows) ? rows : [rows]).map(r => {
+          const rm = String(r.remarks || "");
+          return Object.assign({}, r, { remarks: rm.includes("Encoded By:") ? rm : (rm ? rm + " | " + snap : snap) });
+        });
+        return _origIns(patched);
+      };
+    }
+    return q;
+  };
+  sb._allModFieldsHooked = true;
+}
+new MutationObserver(() => {
+  const enc = getActiveEncoderIdentity();
+  document.querySelectorAll("#modalBody table").forEach(tbl => {
+    const hdr = tbl.querySelector("thead tr");
+    if (!hdr || hdr.dataset.encInjected || hdr.textContent.includes("Encoded By")) return;
+    hdr.dataset.encInjected = "1";
+    const ths = Array.from(hdr.children), actIdx = ths.findIndex(th => /action/i.test(th.textContent));
+    const newTh = document.createElement("th"); newTh.textContent = "Encoded By";
+    if (actIdx > -1) hdr.insertBefore(newTh, ths[actIdx]); else hdr.appendChild(newTh);
+    tbl.querySelectorAll("tbody tr").forEach(tr => {
+      if (tr.children.length < 2) return;
+      const td = document.createElement("td"); td.style.cssText = "color:#38bdf8;font-size:11px;font-weight:600";
+      const m = tr.textContent.match(/Encoded By:\s*([^|]+)/); td.textContent = m ? m[1].trim() : enc;
+      if (actIdx > -1 && tr.children[actIdx]) tr.insertBefore(td, tr.children[actIdx]); else tr.appendChild(td);
+    });
+  });
+}).observe(document.body, { childList: true, subtree: true });
 
   </script>
 </body>
