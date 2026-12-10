@@ -3597,8 +3597,8 @@ function syncMondayPtwFromLogs() {
     const loc = String(l.depot_location || "") + " " + blob;
     Object.keys(centralState.dualDepotPtw || {}).forEach(v => {
       if (!blob.includes(v.toUpperCase())) return;
-      if (/DEPOT 1\b|D1\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d1 !== "Complied") { centralState.dualDepotPtw[v].d1 = "Complied"; changed = true; }
-      if (/DEPOT 2\b|D2\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d2 !== "Complied") { centralState.dualDepotPtw[v].d2 = "Complied"; changed = true; }
+           if (/DEPOT 1\b|D1\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d1 === "Pending") { centralState.dualDepotPtw[v].d1 = "Complied"; changed = true; }
+      if (/DEPOT 2\b|D2\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d2 === "Pending") { centralState.dualDepotPtw[v].d2 = "Complied"; changed = true; }
     });
   });
   if (changed && typeof saveCentralStateToCloud === "function") saveCentralStateToCloud();
