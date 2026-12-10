@@ -1106,35 +1106,35 @@
       }
       btn.textContent = `+ Manpower (${liveTotal.toLocaleString()})`;
     }
-
-    function renderDualDepotPtwList() {
-      const box = document.getElementById("ptwVendorBody");
-      if (!box) return;
-      const assigned = getCurrentUserContractorScope();
-      const vendors = Object.keys(centralState.dualDepotPtw || {});
-      box.innerHTML = vendors.filter(v => assigned === "ALL" || assigned === v).map(v => {
-        const st = centralState.dualDepotPtw[v] || { d1: "Pending", d2: "Pending" };
-        const d1Ok = st.d1 === "Complied" || st.d1 === "N/A";
-        const d2Ok = st.d2 === "Complied" || st.d2 === "N/A";
-        return `<tr>
-          <td style="font-weight:700;color:#fff">${v}</td>
-          <td><div style="display:flex;align-items:center;gap:4px">
-            <span style="font-size:10px;color:#94a3b8">D1:</span>
-            <span class="${d1Ok ? "pill-comp" : "pill-over"}" style="font-size:9px;padding:1px 6px">${d1Ok ? st.d1 : "Non-Compliant"}</span>
-            <select style="padding:1px 4px;font-size:10px;width:90px" onchange="handleDepotPtwSelect('${v}','d1',this.value);this.value=''">
-              <option value="">Action...</option><option value="UPLOAD">Upload PTW</option><option value="NA">N/A (Complied)</option>
-            </select>
-          </div></td>
-          <td><div style="display:flex;align-items:center;gap:4px">
-            <span style="font-size:10px;color:#94a3b8">D2:</span>
-            <span class="${d2Ok ? "pill-comp" : "pill-over"}" style="font-size:9px;padding:1px 6px">${d2Ok ? st.d2 : "Non-Compliant"}</span>
-            <select style="padding:1px 4px;font-size:10px;width:90px" onchange="handleDepotPtwSelect('${v}','d2',this.value);this.value=''">
-              <option value="">Action...</option><option value="UPLOAD">Upload PTW</option><option value="NA">N/A (Complied)</option>
-            </select>
-          </div></td>
-        </tr>`;
-      }).join("");
-    }
+function getManilaMondayCycleKey() {
+  const mnl = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }));
+  const adj = new Date(mnl.getTime() - 60000);
+  const diff = (adj.getDay() === 0 ? -6 : 1 - adj.getDay());
+  adj.setDate(adj.getDate() + diff);
+  return adj.toISOString().slice(0, 10);
+}
+function ensureMondayCycleReset() {
+  const wk = getManilaMondayCycleKey();
+  const baseVendors = (typeof SUBJECT_VENDORS !== "undefined" ? SUBJECT_VENDORS : ["PBCS","G-FORTUNE","MRAY","RMS","KTC","KUDOS","SHIELDS"]).filter(v => v !== "MAERSK");
+  if (!centralState.dualDepotPtw || centralState.ptwCycleWeek !== wk) {
+    centralState.ptwCycleWeek = wk;
+    centralState.dualDepotPtw = {};
+    centralState.ktcRescueCount = 0;
+    centralState.kodusRescueCount = 0;
+  }
+  baseVendors.forEach(v => { if (!centralState.dualDepotPtw[v]) centralState.dualDepotPtw[v] = { d1: "Pending", d2: "Pending" }; });
+}
+function renderDualDepotPtwList() {
+  ensureMondayCycleReset();
+  const box = document.getElementById("ptwVendorBody"); if (!box) return;
+  const assigned = getCurrentUserContractorScope();
+  const vendors = Object.keys(centralState.dualDepotPtw || {}).filter(v => v !== "MAERSK" && (assigned === "ALL" || assigned === v));
+  box.innerHTML = vendors.map(v => {
+    const st = centralState.dualDepotPtw[v] || { d1: "Pending", d2: "Pending" };
+    const d1Ok = st.d1 === "Complied" || st.d1 === "N/A", d2Ok = st.d2 === "Complied" || st.d2 === "N/A";
+    return `<tr><td style="font-weight:700;color:#fff">${v}</td><td><div style="display:flex;align-items:center;gap:4px"><span style="font-size:10px;color:#94a3b8">D1:</span><span class="${d1Ok ? "pill-comp" : "pill-over"}" style="font-size:9px;padding:1px 6px">${d1Ok ? st.d1 : "Non-Compliant"}</span><select style="padding:1px 4px;font-size:10px;width:90px" onchange="handleDepotPtwSelect('${v}','d1',this.value);this.value=''"><option value="">Action...</option><option value="UPLOAD">Upload PTW</option><option value="NA">N/A (Complied)</option></select></div></td><td><div style="display:flex;align-items:center;gap:4px"><span style="font-size:10px;color:#94a3b8">D2:</span><span class="${d2Ok ? "pill-comp" : "pill-over"}" style="font-size:9px;padding:1px 6px">${d2Ok ? st.d2 : "Non-Compliant"}</span><select style="padding:1px 4px;font-size:10px;width:90px" onchange="handleDepotPtwSelect('${v}','d2',this.value);this.value=''"><option value="">Action...</option><option value="UPLOAD">Upload PTW</option><option value="NA">N/A (Complied)</option></select></div></td></tr>`;
+  }).join("");
+}
 
     async function handleDepotPtwSelect(vendor, depotKey, action) {
       if (!action) return;
@@ -3582,6 +3582,44 @@ new MutationObserver(() => {
     });
   });
 }).observe(document.body, { childList: true, subtree: true });
+// === MONDAY PTW LIVE AUTO-SYNC (MFI-DVO-HSSE-PTW-04) & MON 00:01 AM RESET ===
+function syncMondayPtwFromLogs() {
+  if (typeof ensureMondayCycleReset === "function") ensureMondayCycleReset();
+  const wk = typeof getManilaMondayCycleKey === "function" ? getManilaMondayCycleKey() : "";
+  const logs = typeof allLogsCache !== "undefined" && Array.isArray(allLogsCache) ? allLogsCache : [];
+  let changed = false;
+  logs.forEach(l => {
+    const dt = new Date(new Date(l.created_at || Date.now()).toLocaleString("en-US", { timeZone: "Asia/Manila" }));
+    const adj = new Date(dt.getTime() - 60000);
+    adj.setDate(adj.getDate() + (adj.getDay() === 0 ? -6 : 1 - adj.getDay()));
+    if (wk && adj.toISOString().slice(0, 10) !== wk) return;
+    const blob = ((l.control_no || "") + " " + (l.report_name || "") + " " + (l.remarks || "")).toUpperCase();
+    if (!blob.includes("PTW-04") && !blob.includes("MONDAY PTW") && !blob.includes("PERMIT TO WORK")) return;
+    if (!String(l.status || "").toLowerCase().includes("compl")) return;
+    const loc = String(l.depot_location || "") + " " + blob;
+    Object.keys(centralState.dualDepotPtw || {}).forEach(v => {
+      if (!blob.includes(v.toUpperCase())) return;
+      if (/DEPOT 1\b|D1\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d1 !== "Complied") { centralState.dualDepotPtw[v].d1 = "Complied"; changed = true; }
+      if (/DEPOT 2\b|D2\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d2 !== "Complied") { centralState.dualDepotPtw[v].d2 = "Complied"; changed = true; }
+    });
+  });
+  if (changed && typeof saveCentralStateToCloud === "function") saveCentralStateToCloud();
+  if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+}
+if (typeof syncAllDataFromCloud === "function" && !syncAllDataFromCloud._ptwSynced) {
+  const _origSyncPtw = syncAllDataFromCloud;
+  syncAllDataFromCloud = async function() { await _origSyncPtw.apply(this, arguments); syncMondayPtwFromLogs(); };
+  syncAllDataFromCloud._ptwSynced = true;
+}
+setInterval(() => {
+  const prev = centralState.ptwCycleWeek;
+  if (typeof ensureMondayCycleReset === "function") ensureMondayCycleReset();
+  if (prev && centralState.ptwCycleWeek !== prev) {
+    if (typeof saveCentralStateToCloud === "function") saveCentralStateToCloud();
+    if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+  }
+}, 30000);
+setTimeout(syncMondayPtwFromLogs, 1200);
 
   </script>
 </body>
