@@ -3653,7 +3653,8 @@ async function saveMyAccountCredentials() {
 }
 
 new MutationObserver(() => {
-  if (currentRole !== "safety_officer" && (!currentUser || currentUser.email !== OWNER_EMAIL)) return;
+   const roleStr = String((typeof userProfile !== "undefined" && userProfile && userProfile.role) || (typeof currentRole !== "undefined" ? currentRole : "")).toLowerCase();
+  if (roleStr !== "owner" && roleStr !== "officer" && roleStr !== "safety_officer" && (!currentUser || currentUser.email !== "maerskhsse.s03@gmail.com")) return;
   const tbl = Array.from(document.querySelectorAll("#modalBody table")).find(t => t.textContent.includes("CONTRACTOR") && !t.dataset.pwCol);
   if (!tbl) return; tbl.dataset.pwCol = "1";
   const hdr = tbl.querySelector("thead tr"), delIdx = Array.from(hdr.children).findIndex(th => /delete/i.test(th.textContent));
