@@ -3662,10 +3662,21 @@ new MutationObserver(() => {
   if (delIdx !== -1) hdr.insertBefore(th, hdr.children[delIdx]); else hdr.appendChild(th);
   sb.from("profiles").select("email,plain_password").then(({ data }) => {
     const map = {}; (data || []).forEach(p => { map[String(p.email || "").toLowerCase()] = p.plain_password; });
-    tbl.querySelectorAll("tbody tr").forEach(tr => {
+       tbl.querySelectorAll("tbody tr").forEach(tr => {
       const em = (tr.children[1]?.textContent || "").trim().toLowerCase();
-      const td = document.createElement("td"); td.style.cssText = "font-family:monospace;font-size:11px;color:#fcd34d;font-weight:700";
-      td.textContent = map[em] || "••••••••";
+      const td = document.createElement("td"); td.style.cssText = "font-family:monospace;font-size:11px;color:#fcd34d;font-weight:700;white-space:nowrap";
+      const sp = document.createElement("span"); sp.textContent = map[em] || "••••••••";
+      const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "Set"; btn.style.cssText = "margin-left:6px;padding:1px 6px;font-size:10px;background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:4px;cursor:pointer";
+      btn.onclick = async () => {
+        const np = prompt("Set new password for " + em + " (min 6 characters):", map[em] || "Maersk2026!");
+        if (!np) return;
+        if (!(np.trim().length >= 6)) return alert("Password must be at least 6 characters.");
+        const { error } = await sb.rpc("admin_set_user_password", { p_email: em, p_new_password: np.trim() });
+        if (error) return alert("Error: " + error.message);
+        sp.textContent = np.trim();
+        alert("Password updated and saved for " + em);
+      };
+      td.append(sp, btn);
       if (delIdx !== -1 && tr.children[delIdx]) tr.insertBefore(td, tr.children[delIdx]); else tr.appendChild(td);
     });
   });
