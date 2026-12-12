@@ -3632,22 +3632,23 @@ function openMyAccountModal() {
   };
   wrap.append(mkField("Current Username / Email", "", curEmail, "", true, false), mkField("New Username or Email (Leave blank to keep)", "myAccNewEmail", "", dispLogin, false, false), mkField("New Password (Leave blank to keep current password)", "myAccNewPass", "", "Enter new password (min 6 characters)", false, true));
   const bar = document.createElement("div"); bar.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:14px";
-  const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn btn-dark"; b1.textContent = "Close"; b1.onclick = () => closeModal();
+    const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn btn-dark"; b1.textContent = "Close"; b1.onclick = () => closeModal("entryModal");
   const b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn btn-emerald"; b2.textContent = "💾 Save Account Changes"; b2.onclick = () => saveMyAccountCredentials();
   bar.append(b1, b2);
   body.append(wrap, bar);
-  document.getElementById("modalBackdrop").style.display = "flex";
+  document.getElementById("saveEntryBtn").style.display = "none";
+  document.getElementById("entryModal").classList.add("open");
 }
 async function saveMyAccountCredentials() {
   const raw = (document.getElementById("myAccNewEmail").value || "").trim().toLowerCase().replace(/\s+/g, "");
   const newPass = (document.getElementById("myAccNewPass").value || "").trim();
   const newEmail = raw ? (raw.includes("@") ? raw : raw + "@mfi-hsse.local") : "";
   if (!newEmail && !newPass) return alert("Enter a new username/email or a new password.");
-   if (newPass && !(newPass.length >= 6)) return alert("Password must be at least 6 characters.");
+  if (newPass && !(newPass.length >= 6)) return alert("Password must be at least 6 characters.");
   const { error } = await sb.rpc("user_update_own_credentials", { p_new_email: newEmail, p_new_password: newPass });
   if (error) return alert("Update failed: " + error.message);
   alert("Account credentials updated! Please sign in again with your new username/email or password.");
-  closeModal();
+  closeModal("entryModal");
   handleLogout();
 }
 
