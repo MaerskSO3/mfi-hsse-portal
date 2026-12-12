@@ -3650,21 +3650,7 @@ async function saveMyAccountCredentials() {
   closeModal();
   handleLogout();
 }
-new MutationObserver(() => {
-  if (currentRole !== "safety_officer" && (!currentUser || currentUser.email !== OWNER_EMAIL)) return;
-  const tbl = Array.from(document.querySelectorAll("#modalBody table")).find(t => t.textContent.includes("CAN EDIT") && !t.dataset.pwCol);
-  if (!tbl) return; tbl.dataset.pwCol = "1";
-  const hdr = tbl.querySelector("thead tr"), delIdx = Array.from(hdr.children).findIndex(th => /delete/i.test(th.textContent));
-  const th = document.createElement("th"); th.textContent = "PASSWORD";
-  if (delIdx !== -1) hdr.insertBefore(th, hdr.children[delIdx]); else hdr.appendChild(th);
-  tbl.querySelectorAll("tbody tr").forEach(tr => {
-    const em = (tr.children[1]?.textContent || "").trim().toLowerCase();
-    const prof = (allProfilesCache || []).find(p => String(p.email || "").toLowerCase() === em);
-    const td = document.createElement("td"); td.style.cssText = "font-family:monospace;font-size:11px;color:#fcd34d;font-weight:700";
-    td.textContent = (prof && prof.plain_password) ? prof.plain_password : "••••••••";
-    if (delIdx !== -1 && tr.children[delIdx]) tr.insertBefore(td, tr.children[delIdx]); else tr.appendChild(td);
-  });
-}).observe(document.body, { childList: true, subtree: true });
+
 new MutationObserver(() => {
   if (currentRole !== "safety_officer" && (!currentUser || currentUser.email !== OWNER_EMAIL)) return;
   const tbl = Array.from(document.querySelectorAll("#modalBody table")).find(t => t.textContent.includes("CONTRACTOR") && !t.dataset.pwCol);
