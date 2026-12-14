@@ -1265,7 +1265,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
           <div class="field"><label>Upload File Evidence</label><input id="wf_uploadFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.docx,.doc,.csv" /></div>
           <div class="field"><label>Or Paste Google Drive Link</label><input id="wf_driveLink" type="url" placeholder="https://google.com..." /></div>
           <div class="field"><label>Remarks</label><textarea id="wf_remarks" rows="2" placeholder="Enter remarks / details..."></textarea></div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #1e293b">
+         <div style="display:${reg.code === "MFI-DVO-HSSE-PTW-04" ? "none" : "flex"};justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #1e293b">
             <a href="${MASTER_GSHEET_URL}" target="_blank" class="btn btn-dark" style="text-decoration:none;border-color:#10b981;color:#6ee7b7">📁 Open Google Sheet</a>
             <button type="button" id="wfSubmitBtn" class="btn btn-sky" onclick="saveWireframeEntry()">Upload &amp; Save Record</button>
           </div>
