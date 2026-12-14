@@ -3913,7 +3913,8 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
     });
 
     if (btn) { btn.disabled = false; btn.textContent = "✅ Save & Submit"; }
-    openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3");
+   if (typeof renderAllModules === "function") renderAllModules();
+renderPtwSummaryTab(false);
   }
 
 function renderPtwSummaryTab(readOnly) {
