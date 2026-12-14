@@ -359,21 +359,9 @@
   <script>
     const SUPABASE_URL = "htt" + "ps://rlhlsusonuxrbwyhibrj.supabase.co";
     const SUPABASE_KEY = "sb_publishable_09jfQP646zzweuP1YLyeGA_DJEXD-Po";
-    const MASTER_SHEET_ID = "1BkkZK7JnggFVSjQgMhS84MZafcm7_4urQZqg_J88Lyc";
-const MASTER_DEPLOY_ID = "AKfycbyQg5mf7bawg_GqZwbcwbFrJuEEKubrN-YgbLfM6OUi2SGDQsgxTkioq6oMi_16Qd7tdg";
-const PTW_SHEET_ID = "1mGLQHa4i6N2h6ozmv43CzY2R4YEtLe1WoxddGW-bI1c";
-const PTW_DEPLOY_ID = "AKfycbyreO70ApXf0K229tgVfSnjKIP9NpE41Wf27_s-nEw1Du24oPf0aL5ZyJ3OokMG7bLzg";
-    const GS_BASE = "https://docs." + "google" + ".com/spreadsheets/d/";
-const EXEC_BASE = "https://script." + "google" + ".com/macros/s/";
-const MASTER_GSHEET_URL = GS_BASE + MASTER_SHEET_ID + "/edit#gid=2085877139";
-const MASTER_GSCRIPT_URL = EXEC_BASE + MASTER_DEPLOY_ID + "/exec";
-const PTW_MASTER_SHEET_URL = GS_BASE + MASTER_SHEET_ID + "/edit#gid=486775681";
-const PTW_HOTWORK_SHEET_URL = GS_BASE + MASTER_SHEET_ID + "/edit#gid=239131800";
-const PTW_GSCRIPT_URL = MASTER_GSCRIPT_URL;
+   
     const WEATHER_URL = "htt" + "ps://api.open-meteo.com/v1/forecast?latitude=7.22&longitude=125.65&current=temperature_2m,precipitation,wind_speed_10m";
     const OWNER_EMAIL = "maerskhsse.s03@gmail.com";
-
-
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     let currentUser = null, currentRole = "viewer", activeModule = "ALL", urgentOnly = false, currentModalContext = null;
 
@@ -3753,7 +3741,7 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
     eqBox.append(ptwMkInp("Equipment To Be Used (1–4 Description)", "ptw_equip", "text", d.equip || "", "e.g., Mobile Crane, Scaffolding, Welding Machine"), ptwMkInp("Rigger / Spotter Name", "ptw_rigger", "text", d.rigger || "", "Authorized Rigger / Spotter"));
     host.appendChild(eqBox);
   } else {
-    host.append(ptwMkChkGrid("Types of Hot Works & Attachment Required", ["Oxy acetylene", "Arc Welding", "Blow Torch", "Power Tools", "Others", "Risk Assessment", "Job Safety Analysis", "Method of Statement", "Drawings"], "ptw_hot_type", "ptw_hot_other"), ptwMkChkGrid("Required Control Measures (1–18 Complied)", PTW_HOT_CONTROLS, "ptw_hot_ctrl", ""));
+    host.append(ptwMkChkGrid("Types of Hot Works & Attachment Required", ["Oxy acetylene", "Arc Welding", "Blow Torch", "Power Tools", "Others", "Risk Assessment", "Job Safety Analysis", "Method of Statement", "Drawings"], "ptw_hot_type", "ptw_hot_other"), ptwMkChkGrid("Required Control Measures (1–18 Complied)", PTW_HOT_MEASURES, "ptw_hot_ctrl", ""));
     const eqBox = document.createElement("div"); eqBox.className = "form-grid"; eqBox.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;";
     eqBox.append(ptwMkInp("Fire Watchman (Name)", "ptw_watchman", "text", d.watchman || "", "Assigned Fire Watcher"), ptwMkInp("Power Tools To Be Used (Desc & Serial)", "ptw_equip", "text", d.equip || "", "Tool 1 / Serial No..."), ptwMkInp("Interfering / Cross-Ref Permits", "ptw_rigger", "text", d.rigger || "", "Confined Space / Electrical No."));
     host.appendChild(eqBox);
@@ -4086,6 +4074,87 @@ async function fillAndPrintRealMaerskPdf(r, pdfUrl) {
   }
   const blobUrl = URL.createObjectURL(new Blob([await pdfDoc.save()], { type: "application/pdf" }));
   w.location.href = blobUrl;
+}
+// === COMPLETE REAL-TIME CLOUD & GOOGLE SHEET SYNC BRIDGE (ALL MODULES) ===
+function pushEntryToGoogleSheet(rec) {
+  if (!rec) return;
+  const det = [
+    rec.dateEarned ? `Date Earned: ${rec.dateEarned}` : "",
+    rec.docName ? `Document Name: ${rec.docName}` : "",
+    rec.desc ? `Description: ${rec.desc}` : "",
+    rec.remarks ? `Remarks: ${rec.remarks}` : "",
+    rec.driveLink ? `Drive Link: ${rec.driveLink}` : ""
+  ].filter(Boolean).join(" | ");
+  pushToGoogleSheet({
+    action: "CREATE_ENTRY",
+    seriesNo: rec.ctrlNo,
+    timestamp: getManilaTimestamp(),
+    moduleCode: "08",
+    moduleName: "Occupational Health & Training",
+    workbookCode: (rec.ctrlNo || "").slice(0, 18) || "MFI-DVO-HSSE-TRN-01",
+    tabTitle: rec.module || "Module 08",
+    docTitle: rec.docName || "",
+    details: det,
+    location: rec.depot || "Depot 1 & 2",
+    status: "Complied",
+    fileUrl: rec.driveLink || MASTER_GSHEET_URL
+  });
+}
+
+if (typeof saveMod05InvRecord === "function" && !saveMod05InvRecord._gsHooked) {
+  const _origInvSave = saveMod05InvRecord;
+  saveMod05InvRecord = async function(activeMode) {
+    await _origInvSave.apply(this, arguments);
+    const latest = (centralState.mod05InvLogs || [])[0];
+    if (latest) {
+      const det = `Investigation ID: ${latest.invId} | Incident Ref: ${latest.incRef} | Mode: ${latest.mode} | Team: ${latest.team} | Involved: ${latest.involved} | RCA: ${latest.rcaSummary} | CAPA: ${latest.capaSummary}`;
+      pushToGoogleSheet({
+        action: "CREATE_ENTRY",
+        seriesNo: latest.series,
+        timestamp: getManilaTimestamp(),
+        moduleCode: "05",
+        moduleName: "Incident & Investigation",
+        workbookCode: "MFI-DVO-HSSE-INV-02",
+        tabTitle: latest.mode,
+        docTitle: `${latest.series} (${latest.invId})`,
+        details: det,
+        location: "Depot 1 & 2",
+        status: latest.status || "OPEN",
+        fileUrl: latest.fileUrl || MASTER_GSHEET_URL
+      });
+    }
+  };
+  saveMod05InvRecord._gsHooked = true;
+}
+
+if (typeof saveMod05KpiRecord === "function" && !saveMod05KpiRecord._gsHooked) {
+  const _origKpiSave = saveMod05KpiRecord;
+  saveMod05KpiRecord = async function() {
+    await _origKpiSave.apply(this, arguments);
+    const latest = (centralState.mod05KpiLogs || [])[0];
+    if (latest) {
+      const det = `Period: ${latest.period} | Safe Man-Hours: ${latest.manHours} | LTI/Days: ${latest.ltiDays} | DOLE DIFR: ${latest.difr} | DOLE DISR: ${latest.disr} | Top Trends: ${latest.trends} | Repeat Vendors: ${latest.vendors} | Preventive Program: ${latest.preventive} | Owner: ${latest.owner}`;
+      pushToGoogleSheet({
+        action: "CREATE_ENTRY",
+        seriesNo: latest.series,
+        timestamp: getManilaTimestamp(),
+        moduleCode: "05",
+        moduleName: "Incident & Investigation",
+        workbookCode: "MFI-DVO-HSSE-KPI-03",
+        tabTitle: latest.docType,
+        docTitle: `${latest.series} - ${latest.period}`,
+        details: det,
+        location: "Depot 1 & 2",
+        status: latest.status || "Complied",
+        fileUrl: latest.fileUrl || MASTER_GSHEET_URL
+      });
+    }
+  };
+  saveMod05KpiRecord._gsHooked = true;
+}
+
+async function broadcastCentralizedState(reason) {
+  await saveCentralStateToCloud();
 }
 
   </script>
