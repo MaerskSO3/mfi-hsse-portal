@@ -3837,10 +3837,16 @@ async function saveOfficialPtwRecord(tplType, editSeries) {
       prec: rec.prec, cat: rec.cat, ppe: rec.ppe, hotType: rec.hotType, hotCtrl: rec.hotCtrl,
       workers
     };
-    const res = await fetch(PTW_GSCRIPT_URL, { method: "POST", body: JSON.stringify(ptwPayload) });
+       const res = await fetch(PTW_GSCRIPT_URL, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(ptwPayload)
+    });
     const out = await res.json();
     if (out && out.url) window.open(out.url, "_blank");
   } catch (err) {
+    console.error("PTW Auto-Fill Error:", err);
     window.open(tplType === "HOTWORK" ? PTW_HOTWORK_SHEET_URL : PTW_MASTER_SHEET_URL, "_blank");
   }
 
