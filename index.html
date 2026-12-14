@@ -3813,21 +3813,87 @@ async function deletePtwRecord(seriesNo) {
   renderPtwSummaryTab(false);
 }
 function printOfficialPtwPdf(r) {
+  if (r.tplType === "HOTWORK" && typeof printOfficialHotWorkPdf === "function") { printOfficialHotWorkPdf(r); return; }
   const w = window.open("", "_blank"); if (!w) return alert("Please allow pop-ups to open the Official PTW PDF Printout.");
-  const isHot = r.tplType === "HOTWORK", doc = w.document;
-  doc.title = (isHot ? "MAERSK HOT WORK PERMIT - " : "MAERSK WORK PERMIT - ") + (r.seriesNo || "");
-  const st = doc.createElement("style"); st.textContent = "body{font-family:Arial,sans-serif;font-size:10px;color:#000;margin:14px}table{width:100%;border-collapse:collapse;margin-bottom:6px}td,th{border:1px solid #000;padding:4px 6px;vertical-align:top}.hdr{background:#00243d;color:#fff;font-weight:bold;text-transform:uppercase}.hot{background:#c00000;color:#fff;font-weight:bold;text-transform:uppercase}.sub{background:#d9e1f2;font-weight:bold}.chk{display:inline-block;width:32%;margin:1px 0}@media print{@page{size:A4 portrait;margin:8mm}}";
+  const doc = w.document; doc.title = "MAERSK WORK PERMIT - " + (r.seriesNo || "");
+  const st = doc.createElement("style"); st.textContent = "*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:8.5px;color:#000;margin:8px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:2px 4px;vertical-align:middle}.nv{background:#00243d;color:#fff;font-weight:bold;text-transform:uppercase;font-size:8.5px}.bl{background:#8ea9db;color:#000;font-weight:bold;text-transform:uppercase;font-size:8.5px}.rd{background:#c00000;color:#fff;font-weight:bold;text-transform:uppercase;font-size:8.5px}.gr{background:#e2efda;font-weight:bold}.c{text-align:center}.b{font-weight:bold}@media print{@page{size:A4 portrait;margin:5mm}}";
   doc.head.appendChild(st);
-  const mkRow = cells => { const tr = doc.createElement("tr"); cells.forEach(([txt, cls, cs]) => { const td = doc.createElement("td"); if (cls) td.className = cls; if (cs) td.colSpan = cs; td.textContent = txt; tr.appendChild(td); }); return tr; };
-  const t1 = doc.createElement("table");
-  t1.append(mkRow([["MAERSK — HEALTH, SAFETY, SECURITY AND ENVIRONMENT", isHot ? "hot" : "hdr", 2], ["PTW Control No.: " + (r.seriesNo || ""), "sub", 1]]), mkRow([[isHot ? "HOT WORK PERMIT" : "WORK PERMIT (24 Hours Advance Application)", isHot ? "hot" : "hdr", 2], ["WMS / Project: " + (r.wms || "—") + " | HIRAC/JHA: " + (r.jha || "—"), "", 1]]), mkRow([["Company / Contractor: " + (r.company || ""), "", 1], ["Depot & Specific Location: " + (r.depot || "") + " — " + (r.location || ""), "", 1], ["Status: " + (r.status || ""), "sub", 1]]), mkRow([["Duration Start: " + (r.start || ""), "", 1], ["Duration End: " + (r.end || ""), "", 1], ["Mode / Risk: " + (r.risk || "") + " | Manpower: " + (r.manpower || ""), "", 1]]), mkRow([["Scope / Specific Work Description: " + (r.scope || ""), "", 3]]));
-  const t2 = doc.createElement("table");
-  const allChecks = isHot ? [...(r.hotType || []), ...(r.hotMeas || [])] : [...(r.prec || []), ...(r.cat || []), ...(r.ppe || [])];
-  t2.append(mkRow([[isHot ? "HOT WORK TYPES & CONTROL MEASURES COMPLIED" : "PRECAUTIONS, PERMIT CATEGORY & PPE REQUIRED", isHot ? "hot" : "hdr", 1]]), mkRow([[allChecks.length ? allChecks.map(x => "[✓] " + x).join("   |   ") : "Standard Controls Verified", "", 1]]), mkRow([["Equipment / Power Tools: " + (r.equip || "—") + "   |   Rigger / Spotter / Cross-Ref Permits: " + (r.rigger || "—") + "   |   Remarks: " + (r.remarks || "—"), "", 1]]));
-  const t3 = doc.createElement("table");
-  t3.append(mkRow([["SIGN-OFFS, APPROVALS & VALIDATION", isHot ? "hot" : "hdr", 3]]), mkRow([["Permit Applicant: " + (r.applicant || "—") + " (" + (r.contact || "") + ")", "", 1], ["PM / Area Supervisor: " + (r.pm || "—"), "", 1], ["Inspected / Approved By (HSSE Officer): " + (r.hsse || "Pending") + " (" + (r.approvedAt || r.timestamp || "") + ")", "sub", 1]]), mkRow([["Noted / Issuing Authority (Maersk HSSE): " + (r.noted || "—"), "", 2], ["Encoded By: " + (r.encodedBy || "—"), "", 1]]), mkRow([["THIS PERMIT MUST BE KEPT ON THE JOB SITE UNTIL WORK IS COMPLETED, PERMIT EXPIRES OR REVOKED.", "sub", 3]]));
-  doc.body.append(t1, t2, t3);
-  setTimeout(() => { w.focus(); w.print(); }, 300);
+  const el = (tag, cls, txt, cs, rs, css) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; if (cs) e.colSpan = cs; if (rs) e.rowSpan = rs; if (css) e.style.cssText = css; return e; };
+  const row = cells => { const tr = doc.createElement("tr"); cells.forEach(c => tr.appendChild(c)); return tr; };
+  const chk = (arr, val) => ((arr || []).includes(val) ? "☑ " : "☐ ") + val;
+  const t = doc.createElement("table");
+  t.append(
+    row([el("td","b","★ MAERSK",2,5,"font-size:18px;color:#00243d;text-align:center"), el("td","b c","WORK PERMIT",3,4,"font-size:16px"), el("td","b c","SAFETY FIRST",1,5,"background:#e2efda;color:#006100;font-size:10px"), el("td","","Control No.: " + (r.seriesNo || ""),1,1)]),
+    row([el("td","","Revision No.: 01",1,1)]),
+    row([el("td","","Effectivity Date: " + (r.start || "").slice(0,10),1,1)]),
+    row([el("td","b","PTW No.: " + (r.seriesNo || ""),1,1)]),
+    row([el("td","c","(Permit application shall be 24 hours advance prior to commencement of work)",3,1,"font-style:italic;font-size:8px"), el("td","","WMS No.: " + (r.wms || "") + " | HIRAC: " + (r.jha || ""),1,1)]),
+    row([el("td","nv","WORK APPLICATION (to be completed by Permit Applicant)",7,1)]),
+    row([el("td","","Company Name: " + (r.company || ""),5,1), el("td","","Date Issued: " + (r.timestamp || "").slice(0,10),2,1)]),
+    row([el("td","","JOB DESCRIPTION / SCOPE OF WORK: " + (r.scope || ""),4,1), el("td","","SPECIFIC LOCATION: " + (r.depot || "") + " - " + (r.location || ""),3,1)]),
+    row([el("td","","DURATION From: " + (r.start || ""),2,1), el("td","","To: " + (r.end || ""),2,1), el("td","","MANPOWER DEPLOYMENT: " + (r.manpower || ""),3,1)]),
+    row([el("td","nv","PRECAUTIONS NECESSARY AND ACTIONS NEEDED PRIOR START OF WORK:",7,1)])
+  );
+  for (let i = 0; i < 8; i++) t.appendChild(row([el("td","",PTW_GEN_PRECAUTIONS[i] ? chk(r.prec, PTW_GEN_PRECAUTIONS[i]) : "",2,1), el("td","",PTW_GEN_PRECAUTIONS[i+8] ? chk(r.prec, PTW_GEN_PRECAUTIONS[i+8]) : "",2,1), el("td","",i === 7 ? "Others: " + (r.precOther || "") : (PTW_GEN_PRECAUTIONS[i+16] ? chk(r.prec, PTW_GEN_PRECAUTIONS[i+16]) : ""),3,1)]));
+  t.appendChild(row([el("td","nv","PERMIT CATEGORY",7,1)]));
+  for (let i = 0; i < 4; i++) t.appendChild(row([el("td","",chk(r.cat, PTW_GEN_CATEGORIES[i]),4,1), el("td","",i === 3 ? "Others: " + (r.catOther || "") : chk(r.cat, PTW_GEN_CATEGORIES[i+4]),3,1)]));
+  t.appendChild(row([el("td","bl","PERSONAL PROTECTIVE EQUIPMENT (PPE)",4,1), el("td","bl","EQUIPMENT TO BE USED",3,1)]));
+  t.appendChild(row([el("td","",chk(r.ppe, PTW_GEN_PPE[0]),2,1), el("td","",chk(r.ppe, PTW_GEN_PPE[5]),1,1), el("td","",chk(r.ppe, PTW_GEN_PPE[10]),1,1), el("td","b c","Description",2,1), el("td","b c","Rigger/Spotter",1,1)]));
+  for (let i = 1; i < 5; i++) t.appendChild(row([el("td","",chk(r.ppe, PTW_GEN_PPE[i]),2,1), el("td","",chk(r.ppe, PTW_GEN_PPE[i+5]),1,1), el("td","",i === 3 ? "Others: " + (r.ppeOther || "") : (i === 4 ? "" : chk(r.ppe, PTW_GEN_PPE[i+10])),1,1), el("td","",i === 1 ? "1. " + (r.equip || "") : i + ".",2,1), el("td","",i === 1 ? "1. " + (r.rigger || "") : i + ".",1,1)]));
+  t.append(
+    row([el("td","nv","PERMIT CONDITIONS AND REQUIREMENTS UNDERSTOOD:",7,1)]),
+    row([el("td","","I have checked the permit and fully understand the nature and extent of the work and precautions to complete the work.",3,2,"font-style:italic;font-size:7.5px"), el("td","b","Prepared/Requested by: " + (r.applicant || ""),2,1), el("td","","Date & Time: " + (r.timestamp || ""),2,1)]),
+    row([el("td","c","Permit Applicant (Name and Signature)",2,1), el("td","","Contact Number: " + (r.contact || ""),2,1)]),
+    row([el("td","bl","APPROVALS:",7,1)]),
+    row([el("td","","Inspected by: " + (r.hsse || ""),2,1), el("td","","Date & Time: " + (r.approvedAt || ""),1,1), el("td","","Approved by: " + (r.pm || ""),2,1), el("td","","Date & Time: " + (r.approvedAt || ""),1,1), el("td","","Noted by: " + (r.noted || "MAERSK - HSE DEPT"),1,2)]),
+    row([el("td","b c","HSSE Officer",2,1), el("td","","Contact: ",1,1), el("td","b c","PM / Engineer / Area Supervisor",2,1), el("td","","Contact: ",1,1)]),
+    row([el("td","nv","WORK PERMIT VALIDATION AND RISK EVALUATION",6,1), el("td","c b",r.risk || "Low Risk",1,1,r.risk === "High Risk" ? "background:#ff0000;color:#fff" : r.risk === "Med Risk" ? "background:#ffff00" : "background:#00b050;color:#fff")]),
+    row([el("td","b c","Days of Validity:  Mon  |  Tue  |  Wed  |  Thu  |  Fri  |  Sat  |  Sun",5,1), el("td","b c","Maersk - HSE Representative: " + (r.hsse || ""),2,1)]),
+    row([el("td","nv","WORK COMPLETED:",7,1)]),
+    row([el("td","","Acknowledged by (Area PM / Applicant / HSSE Officer / Supervisor):",3,1), el("td","","Date & Time:",2,1), el("td","","Contact Number:",2,1)]),
+    row([el("td","rd","CANCELLATION / WORK STOPPAGE ORDER:",7,1)]),
+    row([el("td","","Name of Issuing Authority: " + (r.noted || r.hsse || ""),3,1), el("td","","Date:",2,1), el("td","","Time:",2,1)]),
+    row([el("td","gr c","THIS PERMIT MUST BE KEPT ON THE JOB SITE UNTIL WORK IS COMPLETED, PERMIT EXPIRES OR REVOKED.",7,1)])
+  );
+  doc.body.appendChild(t); setTimeout(() => { w.focus(); w.print(); }, 300);
+}
+function printOfficialHotWorkPdf(r) {
+  const w = window.open("", "_blank"); if (!w) return alert("Please allow pop-ups to open the Official Hot Work PTW PDF.");
+  const doc = w.document; doc.title = "MAERSK HOT WORK PERMIT - " + (r.seriesNo || "");
+  const st = doc.createElement("style"); st.textContent = "*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:8px;color:#000;margin:8px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:2px 4px;vertical-align:middle}.rd{background:#c00000;color:#fff;font-weight:bold;text-transform:uppercase}.pk{background:#fce4d6;font-weight:bold}.c{text-align:center}.b{font-weight:bold}@media print{@page{size:A4 portrait;margin:5mm}}";
+  doc.head.appendChild(st);
+  const el = (tag, cls, txt, cs, rs, css) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; if (cs) e.colSpan = cs; if (rs) e.rowSpan = rs; if (css) e.style.cssText = css; return e; };
+  const row = cells => { const tr = doc.createElement("tr"); cells.forEach(c => tr.appendChild(c)); return tr; };
+  const chk = (arr, val) => ((arr || []).includes(val) ? "☑ " : "☐ ") + val;
+  const isMob = String(r.risk || "").includes("MOBILE");
+  const t = doc.createElement("table");
+  t.append(
+    row([el("td","rd c","All Hot Work activities must be conducted under a valid Hot Work Permit and with full compliance to site safety standards. Ensure that the work area is inspected, combustible materials are cleared, fire watch personnel are assigned, and firefighting equipment is available before, during, and after the activity.",8,1,"font-size:7.5px")]),
+    row([el("td","b","★ MAERSK",2,2,"font-size:15px;color:#00243d;text-align:center"), el("td","b c","Health, Safety, Security and Environment",4,1,"font-size:13px"), el("td","b c","SAFETY FIRST",2,2,"background:#e2efda;color:#006100;font-size:10px")]),
+    row([el("td","b c","HOT WORK PERMIT",4,1,"font-size:14px")]),
+    row([el("td","","Control No.: " + (r.seriesNo || ""),2,1), el("td","rd","Work Permit No.: " + (r.seriesNo || ""),2,1), el("td","rd","Date: " + (r.timestamp || "").slice(0,10),2,1), el("td","","Effectivity / Doc No.: " + (r.wms || "MFI-DVO-HSSE-PTW-04"),2,1)]),
+    row([el("td","rd","DETAILS",4,1), el("td","c","Applied Permit: " + (r.risk || ""),1,3), el("td","b c","MOBILE (24 Hrs)",1,1), el("td","b c","STATIONARY (7 Days)",2,1)]),
+    row([el("td","","Project Name / JHA: " + (r.wms || "") + " / " + (r.jha || ""),4,1), el("td","","Start: " + (isMob ? (r.start || "") : ""),1,1), el("td","","Start: " + (!isMob ? (r.start || "") : ""),2,1)]),
+    row([el("td","","Specific Location: " + (r.depot || "") + " - " + (r.location || "") + " | Company: " + (r.company || ""),4,1), el("td","","End: " + (isMob ? (r.end || "") : ""),1,1), el("td","","End: " + (!isMob ? (r.end || "") : ""),2,1)]),
+    row([el("td","rd","TASK DESCRIPTION",8,1)]),
+    row([el("td","","Specific Hot Works: " + (r.scope || ""),4,2), el("td","","Welder/Operator: " + (r.manpower || ""),2,1), el("td","b c","Power Tools To Be Use",2,1)]),
+    row([el("td","","Watchman: " + (r.applicant || ""),2,1), el("td","","1. " + (r.equip || ""),2,1)]),
+    row([el("td","",["Oxy-acetylene","Arc Welding","Blow Torch","Power Tool"].map(x => chk(r.hotType, x)).join("  ") + "  Others: " + (r.hotOther || ""),4,1), el("td","",["Risk Assessment","Job Safety Analysis","Method of Statement","Drawings"].map(x => chk(r.hotType, x)).join("  "),4,1)]),
+    row([el("td","rd","Required Control Measures:",5,1), el("td","rd c","Yes",1,1), el("td","rd c","No",1,1), el("td","rd c","N/A",1,1)])
+  );
+  PTW_HOT_MEASURES.forEach(m => { const ok = (r.hotMeas || []).includes(m); t.appendChild(row([el("td","",m,5,1), el("td","c",ok ? "☑" : "☐",1,1), el("td","c","☐",1,1), el("td","c",!ok ? "☑" : "☐",1,1)])); });
+  t.append(
+    row([el("td","b","Revoked Conditions: 1. Processing of this permit must NOT continue if any of the above requirements are NOT complied with.  2. This permit will be INVALID for any changes of conditions and work environment.",8,1,"font-size:7.5px")]),
+    row([el("td","rd","CROSS REFERENCES",4,1), el("td","rd","PERMITS & CERTIFICATE REQUIRED",4,1)]),
+    row([el("td","","Other permits in area that could interfere: " + (r.hotCross ? "Yes ☑  No ☐  (" + r.hotCross + ")" : "Yes ☐  No ☑"),4,1), el("td","","Confined Space / Electrical / Other Permit No.: " + (r.rigger || "N/A"),4,1)]),
+    row([el("td","b","Performing Authority / Area Supervisor / Foreman / HSE",3,1), el("td","b","Maersk Operation / Approver",2,1), el("td","b","Maersk-HSSE Issuing Authority",3,1)]),
+    row([el("td","","Name & Sign: " + (r.applicant || "") + " (" + (r.contact || "") + ")",3,1), el("td","","Name & Sign: " + (r.pm || ""),2,1), el("td","","Name & Sign: " + (r.hsse || "") + " (" + (r.approvedAt || "") + ")",3,1)]),
+    row([el("td","rd","DAILY VALIDATION (for approved stationary permit)",8,1)]),
+    row([el("td","b c","Approving Party",2,1), el("td","b c","Monday",1,1), el("td","b c","Tuesday",1,1), el("td","b c","Wednesday",1,1), el("td","b c","Thursday",1,1), el("td","b c","Friday",1,1), el("td","b c","Saturday",1,1)]),
+    row([el("td","b c","Maersk - HSSE",2,1), el("td","","Name/Sign:",1,1), el("td","","Name/Sign:",1,1), el("td","","Name/Sign:",1,1), el("td","","Name/Sign:",1,1), el("td","","Name/Sign:",1,1), el("td","","Name/Sign:",1,1)]),
+    row([el("td","b","Completion — Performing Authority: " + (r.applicant || ""),2,1), el("td","b","Area Supv/Foreman/HSE: " + (r.pm || ""),2,1), el("td","b","Maersk-HSSE Issuing Auth: " + (r.hsse || ""),2,1), el("td","b","Maersk Operation/Approver: " + (r.noted || ""),2,1)])
+  );
+  doc.body.appendChild(t); setTimeout(() => { w.focus(); w.print(); }, 300);
 }
 
   </script>
