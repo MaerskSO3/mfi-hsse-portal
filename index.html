@@ -4378,6 +4378,66 @@ renderPtwSummaryTab = function(readOnly) {
     });
   }
 };
+// === FIX PTW ROW EDIT, BOTTOM EDIT/DELETE ENTRY & CLEAN SUMMARY TABLE ===
+function openWireframeModal(code, readOnly, tabId, editData) {
+  if (code === "MFI-DVO-HSSE-PTW-04") {
+    var b1 = document.getElementById("ptwTabBtn_41"), b2 = document.getElementById("ptwTabBtn_42"), b3 = document.getElementById("ptwTabBtn_43");
+    [b1, b2, b3].forEach(function(b) { if (b) b.className = "btn btn-dark"; });
+    if (tabId === "4.3") { if (b3) b3.className = "btn btn-sky"; renderPtwSummaryTab(readOnly); }
+    else if (tabId === "4.2") { if (b2) b2.className = "btn btn-sky"; renderPtwAuditTab(); }
+    else {
+      if (b1) b1.className = "btn btn-sky";
+      var tpl = (editData && editData.tplType) || "GENERAL";
+      renderOfficialPtwForm(tpl, readOnly, editData || null);
+    }
+  }
+}
+
+var _prevPtwSummaryFix = renderPtwSummaryTab;
+renderPtwSummaryTab = function(readOnly) {
+  _prevPtwSummaryFix(readOnly);
+  var host = document.getElementById("ptwOfficialFormHost");
+  if (!host) return;
+  host.querySelectorAll("tr").forEach(function(tr) {
+    var serCell = tr.querySelector("td");
+    var pdfBtn = Array.from(tr.querySelectorAll("button")).find(function(b) { return b.textContent.indexOf("PDF") !== -1; });
+    if (serCell && pdfBtn) {
+      var sNo = serCell.textContent.trim();
+      var found = (centralState.ptwRecords || []).find(function(r) { return r.seriesNo === sNo; });
+      if (found && found.fileUrl) {
+        var link = document.createElement("a");
+        link.href = found.fileUrl; link.target = "_blank"; link.className = "btn btn-sky";
+        link.style.cssText = "padding:3px 8px;font-size:10px;text-decoration:none;margin-right:4px;";
+        link.textContent = "📎 Open File";
+        pdfBtn.replaceWith(link);
+      } else { pdfBtn.remove(); }
+    }
+  });
+  var modalFoot = document.getElementById("wfSubmitBtn") && document.getElementById("wfSubmitBtn").parentElement;
+  if (modalFoot) {
+    Array.from(modalFoot.querySelectorAll("button")).forEach(function(b) {
+      if (b.textContent.indexOf("Print") !== -1 || b.textContent.indexOf("PDF") !== -1) b.remove();
+      if (b.textContent.indexOf("Edit Entry") !== -1) {
+        b.onclick = function() {
+          var firstRec = (centralState.ptwRecords || [])[0];
+          if (firstRec) openWireframeModal("MFI-DVO-HSSE-PTW-04", false, "4.1", firstRec);
+          else alert("No PTW entries to edit.");
+        };
+      }
+      if (b.textContent.indexOf("Delete Entry") !== -1) {
+        b.onclick = async function() {
+          var firstRec = (centralState.ptwRecords || [])[0];
+          if (!firstRec) return alert("No PTW entries to delete.");
+          if (!confirm("Delete PTW " + firstRec.seriesNo + " from Portal, Supabase & Google Sheet?")) return;
+          centralState.ptwRecords = (centralState.ptwRecords || []).filter(function(r) { return r.seriesNo !== firstRec.seriesNo; });
+          await saveCentralStateToCloud();
+          pushToGoogleSheet({ action: "DELETE_ENTRY", seriesNo: firstRec.seriesNo, workbookCode: "MFI-DVO-HSSE-PTW-04" });
+          renderPtwSummaryTab(false);
+        };
+      }
+    });
+  }
+};
 
   </script>
 </body>
