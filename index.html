@@ -3758,20 +3758,57 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
     eqBox.append(ptwMkInp("Fire Watchman (Name)", "ptw_watchman", "text", d.watchman || "", "Assigned Fire Watcher"), ptwMkInp("Power Tools To Be Used (Desc & Serial)", "ptw_equip", "text", d.equip || "", "Tool 1 / Serial No..."), ptwMkInp("Interfering / Cross-Ref Permits", "ptw_rigger", "text", d.rigger || "", "Confined Space / Electrical No."));
     host.appendChild(eqBox);
   }
-
   const g2 = document.createElement("div"); g2.className = "form-grid"; g2.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;";
-  g2.append(ptwMkInp("Prepared / Requested By (Permit Applicant)", "ptw_applicant", "text", d.applicant || "", "Full Name"), ptwMkInp("Applicant Contact Number", "ptw_contact", "text", d.contact || "", "09XX-XXX-XXXX"), ptwMkInp("PM / Engineer / Area Supervisor", "ptw_pm", "text", d.pm || "", "Area Supervisor / PM Name"), ptwMkInp("Inspected By (HSSE Officer)", "ptw_hsse", "text", d.hsse || "", "HSSE Officer Name"), ptwMkInp("Noted / Issuing Authority (Maersk HSSE)", "ptw_noted", "text", d.noted || "", "Maersk HSSE Representative"), ptwMkInp("Remarks / Notes", "ptw_remarks", "text", d.remarks || "", "Additional notes"));
+  g2.append(
+    ptwMkInp("Prepared / Requested By (Permit Applicant)", "ptw_applicant", "text", d.applicant || "", "Full Name"),
+    ptwMkInp("Applicant Contact Number", "ptw_contact", "text", d.contact || "", "09XX-XXX-XXXX"),
+    ptwMkInp("PM / Engineer / Area Supervisor", "ptw_pm", "text", d.pm || "", "Area Supervisor / PM Name"),
+    ptwMkInp("PM / Supervisor Contact No.", "ptw_pm_contact", "text", d.pmContact || "", "09XX-XXX-XXXX"),
+    ptwMkInp("Inspected By (HSSE Officer)", "ptw_hsse", "text", d.hsse || "", "HSSE Officer Name"),
+    ptwMkInp("HSSE Officer Contact No.", "ptw_hsse_contact", "text", d.hsseContact || "", "09XX-XXX-XXXX"),
+    ptwMkInp("Noted / Issuing Authority (Maersk HSSE)", "ptw_noted", "text", d.noted || "", "Maersk HSSE Representative"),
+    ptwMkInp("Remarks / Notes", "ptw_remarks", "text", d.remarks || "", "Additional notes")
+  );
   host.appendChild(g2);
 
-  // Workers List Box (Day Shift & Night Shift)
+  // Digital Signature Pads (Sign over Printed Name)
+  const sigBox = document.createElement("div"); sigBox.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px;";
+  [["sig_applicant", "Permit Applicant Signature"], ["sig_hsse", "HSSE Officer Signature"], ["sig_pm", "PM / Area Supervisor Signature"], ["sig_noted", "Maersk HSE Dept Signature"]].forEach(([sid, slbl]) => {
+    const sc = document.createElement("div"); sc.style.cssText = "background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px;";
+    sc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span style="font-size:10px;font-weight:700;color:#94a3b8;">${slbl}</span><button type="button" class="btn btn-dark" style="padding:1px 6px;font-size:10px;" onclick="const c=document.getElementById('${sid}');c.getContext('2d').clearRect(0,0,c.width,c.height);c.dataset.signed='';">Clear</button></div><canvas id="${sid}" width="220" height="60" style="width:100%;height:60px;background:#ffffff;border-radius:4px;cursor:crosshair;touch-action:none;"></canvas>`;
+    sigBox.appendChild(sc);
+  });
+  host.appendChild(sigBox);
+  setTimeout(() => {
+    ["sig_applicant", "sig_hsse", "sig_pm", "sig_noted"].forEach(sid => {
+      const c = document.getElementById(sid); if (!c) return;
+      const ctx = c.getContext("2d"); ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2; ctx.lineCap = "round";
+      let draw = false;
+      const pos = e => { const r = c.getBoundingClientRect(), t = e.touches ? e.touches[0] : e; return [(t.clientX - r.left) * (c.width / r.width), (t.clientY - r.top) * (c.height / r.height)]; };
+      c.onpointerdown = e => { draw = true; c.dataset.signed = "1"; const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); };
+      c.onpointermove = e => { if (!draw) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); };
+      c.onpointerup = c.onpointerleave = () => { draw = false; };
+    });
+  }, 50);
+
+  // Workers List Box with Searchable Dropdown + Auto-Position
+  const workerMap = {};
+  (centralState.ptwRecords || []).forEach(r => (r.workers || []).forEach(w => { if (w.name) workerMap[w.name.trim()] = w.position || ""; }));
+  (centralState.manpower || []).forEach(m => { const n = m.name || m.workerName || m.fullName; if (n) workerMap[n.trim()] = m.position || m.role || ""; });
+  let dl = document.getElementById("ptw_worker_roster_dl");
+  if (!dl) { dl = document.createElement("datalist"); dl.id = "ptw_worker_roster_dl"; document.body.appendChild(dl); }
+  dl.innerHTML = Object.keys(workerMap).sort().map(n => `<option value="${n}">${workerMap[n]}</option>`).join("");
+
   const wBox = document.createElement("div"); wBox.style.cssText = "background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-top:8px;";
   const wHead = document.createElement("div"); wHead.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;";
-  const wTitle = document.createElement("span"); wTitle.style.cssText = "font-size:11px;font-weight:800;color:#38bdf8;"; wTitle.textContent = "LIST OF WORKERS (DAY SHIFT & NIGHT SHIFT)";
+  const wTitle = document.createElement("span"); wTitle.style.cssText = "font-size:11px;font-weight:800;color:#38bdf8;"; wTitle.textContent = "LIST OF WORKERS (SELECT FROM ROSTER OR TYPE NEW)";
   const wAdd = document.createElement("button"); wAdd.type = "button"; wAdd.className = "btn btn-dark"; wAdd.style.padding = "3px 8px"; wAdd.textContent = "+ Add Worker Row";
   const wRows = document.createElement("div"); wRows.id = "ptw_workers_list"; wRows.style.cssText = "display:flex;flex-direction:column;gap:6px;";
   const addWorkerRow = (w = {}) => {
     const r = document.createElement("div"); r.className = "ptw-worker-row"; r.style.cssText = "display:grid;grid-template-columns:1fr 2fr 1.5fr auto;gap:6px;";
-    r.innerHTML = `<select class="w-shift"><option value="DAY SHIFT" ${w.shift === "NIGHT SHIFT" ? "" : "selected"}>DAY SHIFT</option><option value="NIGHT SHIFT" ${w.shift === "NIGHT SHIFT" ? "selected" : ""}>NIGHT SHIFT</option></select><input type="text" class="w-name" placeholder="Worker Full Name" value="${w.name || ""}"><input type="text" class="w-pos" placeholder="Position (e.g., Welder, Rigger)" value="${w.position || ""}"><button type="button" class="btn btn-danger" style="padding:2px 8px;" onclick="this.parentElement.remove()">✕</button>`;
+    r.innerHTML = `<select class="w-shift"><option value="DAY SHIFT" ${w.shift === "NIGHT SHIFT" ? "" : "selected"}>DAY SHIFT</option><option value="NIGHT SHIFT" ${w.shift === "NIGHT SHIFT" ? "selected" : ""}>NIGHT SHIFT</option></select><input type="text" list="ptw_worker_roster_dl" class="w-name" placeholder="Select or type Worker Name..." value="${w.name || ""}"><input type="text" class="w-pos" placeholder="Position (e.g., Welder, Rigger)" value="${w.position || ""}"><button type="button" class="btn btn-danger" style="padding:2px 8px;" onclick="this.parentElement.remove()">✕</button>`;
+    const nInp = r.querySelector(".w-name"), pInp = r.querySelector(".w-pos");
+    nInp.onchange = nInp.oninput = () => { if (workerMap[nInp.value.trim()] && !pInp.value) pInp.value = workerMap[nInp.value.trim()]; };
     wRows.appendChild(r);
   };
   (d.workers && d.workers.length ? d.workers : [{}]).forEach(addWorkerRow);
@@ -3793,6 +3830,7 @@ async function saveOfficialPtwRecord(tplType, editSeries) {
   const btn = document.getElementById("ptwOfficialSaveBtn"); if (btn) { btn.disabled = true; btn.textContent = "Saving & Filling Sheet..."; }
   const gv = id => (document.getElementById(id)?.value || "").trim();
   const gc = cls => Array.from(document.querySelectorAll("." + cls + ":checked")).map(x => x.value);
+  const gSig = id => { const c = document.getElementById(id); return (c && c.dataset.signed === "1") ? c.toDataURL("image/png") : ""; };
   const workers = Array.from(document.querySelectorAll("#ptw_workers_list .ptw-worker-row")).map(r => ({
     shift: r.querySelector(".w-shift")?.value || "DAY SHIFT",
     name: (r.querySelector(".w-name")?.value || "").trim(),
@@ -3808,7 +3846,8 @@ async function saveOfficialPtwRecord(tplType, editSeries) {
     start: gv("ptw_start"), end: gv("ptw_end"), wms: gv("ptw_wms"), jha: gv("ptw_jha"),
     manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"), rigger: gv("ptw_rigger"),
     watchman: gv("ptw_watchman"), applicant: gv("ptw_applicant"), contact: gv("ptw_contact"),
-    pm: gv("ptw_pm"), hsse: gv("ptw_hsse"), noted: gv("ptw_noted"), remarks: gv("ptw_remarks"),
+    pm: gv("ptw_pm"), pmContact: gv("ptw_pm_contact"), hsse: gv("ptw_hsse"), hsseContact: gv("ptw_hsse_contact"),
+    noted: gv("ptw_noted"), remarks: gv("ptw_remarks"),
     prec: gc("ptw_prec"), precOther: gv("ptw_prec_other"), cat: gc("ptw_cat"), catOther: gv("ptw_cat_other"),
     ppe: gc("ptw_ppe"), ppeOther: gv("ptw_ppe_other"), hotType: gc("ptw_hot_type"), hotOther: gv("ptw_hot_other"),
     hotCtrl: gc("ptw_hot_ctrl"), workers, encodedBy: enc, timestamp: getManilaTimestamp()
@@ -3828,16 +3867,26 @@ async function saveOfficialPtwRecord(tplType, editSeries) {
   try {
     const ptwPayload = {
       permitType: tplType, ptwNo: seriesNo, dateIssued: rec.timestamp.slice(0, 10),
-      projectName: rec.wms, company: rec.company, location: `${rec.depot} - ${rec.location}`,
+      projectName: rec.wms, company: `${rec.company} - ${rec.depot}`, location: rec.location,
       durationFrom: rec.start, durationTo: rec.end, manpowerCount: rec.manpower,
       description: rec.scope, welderName: rec.manpower, watchmanName: rec.watchman,
-      requestedBy: rec.applicant, contactNo: rec.contact, pmName: rec.pm,
-      hsseOfficer: rec.hsse, notedBy: rec.noted, equip: rec.equip, rigger: rec.rigger,
+      requestedBy: rec.applicant, contactNo: rec.contact,
+      pmName: rec.pm, pmContact: rec.pmContact,
+      hsseOfficer: rec.hsse, hsseContact: rec.hsseContact,
+      notedBy: rec.noted, equip: rec.equip, rigger: rec.rigger,
       riskMode: rec.risk, wmsNo: rec.wms, jhaNo: rec.jha,
-      prec: rec.prec, cat: rec.cat, ppe: rec.ppe, hotType: rec.hotType, hotCtrl: rec.hotCtrl,
+      precIdx: rec.prec.map(v => PTW_GEN_PRECAUTIONS.indexOf(v)).filter(i => i !== -1),
+      precOther: rec.precOther,
+      catIdx: rec.cat.map(v => PTW_GEN_CATEGORIES.indexOf(v)).filter(i => i !== -1),
+      catOther: rec.catOther,
+      ppeIdx: rec.ppe.map(v => PTW_GEN_PPE.indexOf(v)).filter(i => i !== -1),
+      ppeOther: rec.ppeOther,
+      hotType: rec.hotType, hotCtrl: rec.hotCtrl,
+      sigApplicant: gSig("sig_applicant"), sigHsse: gSig("sig_hsse"),
+      sigPm: gSig("sig_pm"), sigNoted: gSig("sig_noted"),
       workers
     };
-       const res = await fetch(PTW_GSCRIPT_URL, {
+    const res = await fetch(PTW_GSCRIPT_URL, {
       method: "POST",
       redirect: "follow",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -3849,6 +3898,10 @@ async function saveOfficialPtwRecord(tplType, editSeries) {
     console.error("PTW Auto-Fill Error:", err);
     window.open(tplType === "HOTWORK" ? PTW_HOTWORK_SHEET_URL : PTW_MASTER_SHEET_URL, "_blank");
   }
+
+  if (btn) { btn.disabled = false; btn.textContent = "📤 Submit & Auto-Fill PTW Sheet"; }
+  openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3");
+}
 
   if (btn) { btn.disabled = false; btn.textContent = "📤 Submit & Auto-Fill PTW Sheet"; }
   openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3");
