@@ -3891,8 +3891,7 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
       depot_location: rec.depot,
       status: rec.status,
       file_url: MASTER_GSHEET_URL,
-      remarks: `SERIES_NO=${seriesNo} | ${det}`,
-      submitted_by: currentUser.id
+      remarks: `SERIES_NO=${seriesNo} | ${det}`
     }]);
 
     pushToGoogleSheet({
