@@ -359,7 +359,17 @@
   <script>
     const SUPABASE_URL = "htt" + "ps://rlhlsusonuxrbwyhibrj.supabase.co";
     const SUPABASE_KEY = "sb_publishable_09jfQP646zzweuP1YLyeGA_DJEXD-Po";
-   
+       const MASTER_SHEET_ID = "1_edqxQb7KZ4dat4dUgS-aDQURD7v3TRW0WunTkDvLiU";
+    const MASTER_DEPLOY_ID = "AKfycbxAo0V7tG2KkAggtFD_LxA0-GeeH2XWnPWvPzU7CLCa08HLFME6TS9uATdqsGFDKKyc";
+    const PTW_SHEET_ID = MASTER_SHEET_ID;
+    const PTW_DEPLOY_ID = MASTER_DEPLOY_ID;
+    const GS_BASE = "https://docs." + "google" + ".com/spreadsheets/d/";
+    const EXEC_BASE = "https://script." + "google" + ".com/macros/s/";
+    const MASTER_GSHEET_URL = GS_BASE + MASTER_SHEET_ID + "/edit#gid=0";
+    const MASTER_GSCRIPT_URL = EXEC_BASE + MASTER_DEPLOY_ID + "/exec";
+    const PTW_MASTER_SHEET_URL = MASTER_GSHEET_URL;
+    const PTW_HOTWORK_SHEET_URL = MASTER_GSHEET_URL;
+    const PTW_GSCRIPT_URL = MASTER_GSCRIPT_URL;
     const WEATHER_URL = "htt" + "ps://api.open-meteo.com/v1/forecast?latitude=7.22&longitude=125.65&current=temperature_2m,precipitation,wind_speed_10m";
     const OWNER_EMAIL = "maerskhsse.s03@gmail.com";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
