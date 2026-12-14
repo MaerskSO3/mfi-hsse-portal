@@ -3902,11 +3902,6 @@ async function saveOfficialPtwRecord(tplType, editSeries) {
   if (btn) { btn.disabled = false; btn.textContent = "📤 Submit & Auto-Fill PTW Sheet"; }
   openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3");
 }
-
-  if (btn) { btn.disabled = false; btn.textContent = "📤 Submit & Auto-Fill PTW Sheet"; }
-  openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3");
-}
-
 function renderPtwSummaryTab(readOnly) {
   const body = document.getElementById("modalBody"), switcher = body.firstElementChild;
   const isOfficer = ["owner","officer","safety_officer"].includes(String((typeof userProfile !== "undefined" && userProfile?.role) || currentRole || "").toLowerCase()) || currentUser?.email === "maerskhsse.s03@gmail.com";
