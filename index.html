@@ -359,8 +359,17 @@
   <script>
     const SUPABASE_URL = "htt" + "ps://rlhlsusonuxrbwyhibrj.supabase.co";
     const SUPABASE_KEY = "sb_publishable_09jfQP646zzweuP1YLyeGA_DJEXD-Po";
-    const MASTER_GSHEET_URL = "htt" + "ps://docs.google.com/spreadsheets/d/1BkkZK7JnggFVSjQgMhS84MZafcm7_4urQZqg_J88Lyc/edit?gid=759507455#gid=759507455";
-    const MASTER_GSCRIPT_URL = "htt" + "ps://script.google.com/macros/s/AKfycbywel5ABnKWZJyeUVVs3XEiXa5eUcA5Q9_-4XN_sDr_vBseRWKcsNweXAy-JSro8ERiyg/exec";
+    const MASTER_SHEET_ID = "1BkkZK7JnggFVSjQgMhS84Mzafcm7_4urQZqg_J88Lyc";
+const MASTER_DEPLOY_ID = "AKfycbyOg5mf7bawg_GqZwbcbFrJuEEKubrN-YgblFM60Ui2SGDQsgxTkioq6oMi_16Qd7tdg";
+const PTW_SHEET_ID = "1mGLQha4i6N2h6ozmv43CzY2R4YetLe1WoxddGW-bI1c";
+const PTW_DEPLOY_ID = "AKfycbw3G7gvgDZ7NzdpEEki6BgLucJps4Y1lkfXBB1btHWSS8ANoXBknuq9mPX7GlRut7kVdg";
+    const GS_BASE = "https://docs." + "google" + ".com/spreadsheets/d/";
+const EXEC_BASE = "https://script." + "google" + ".com/macros/s/";
+const MASTER_GSHEET_URL = GS_BASE + MASTER_SHEET_ID + "/edit#gid=2085877139";
+const MASTER_GSCRIPT_URL = EXEC_BASE + MASTER_DEPLOY_ID + "/exec";
+const PTW_MASTER_SHEET_URL = GS_BASE + PTW_SHEET_ID + "/edit#gid=0";
+const PTW_HOTWORK_SHEET_URL = GS_BASE + PTW_SHEET_ID + "/edit#gid=412478347";
+const PTW_GSCRIPT_URL = EXEC_BASE + PTW_DEPLOY_ID + "/exec";
     const WEATHER_URL = "htt" + "ps://api.open-meteo.com/v1/forecast?latitude=7.22&longitude=125.65&current=temperature_2m,precipitation,wind_speed_10m";
     const OWNER_EMAIL = "maerskhsse.s03@gmail.com";
 
@@ -3722,57 +3731,125 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
   const host = document.getElementById("ptwOfficialFormHost"); if (!host) return;
   const d = editData || {}, isHot = (d.tplType || tplType) === "HOTWORK";
   const series = d.seriesNo || peekNextSeriesNo("MFI-DVO-HSSE-PTW-04");
-  const assigned = getCurrentUserContractorScope(), vList = getVendorChoices().filter(o => assigned === "ALL" || o.toUpperCase().startsWith(assigned));
+  const assigned = getCurrentUserContractorScope(), vList = getVendorChoices().filter(c => assigned === "ALL" || c.toUpperCase().startsWith(assigned));
   host.innerHTML = "";
-  const top = document.createElement("div"); top.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#0f172a;padding:10px;border:1px solid #334155;border-radius:8px;margin-bottom:8px";
-    const bGen = document.createElement("button"); bGen.type = "button"; bGen.className = "btn " + (!isHot ? "btn-emerald" : "btn-dark"); bGen.textContent = "1. MAERSK WORK PERMIT (General)"; bGen.onclick = () => renderOfficialPtwForm("GENERAL", readOnly, d);
+
+  const top = document.createElement("div"); top.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#0f172a;padding:10px;border:1px solid #334155;border-radius:8px;margin-bottom:8px;";
+  const bGen = document.createElement("button"); bGen.type = "button"; bGen.className = "btn " + (!isHot ? "btn-emerald" : "btn-dark"); bGen.textContent = "1. MAERSK WORK PERMIT (General)"; bGen.onclick = () => renderOfficialPtwForm("GENERAL", readOnly, d);
   const bHot = document.createElement("button"); bHot.type = "button"; bHot.className = "btn " + (isHot ? "btn-emerald" : "btn-dark"); bHot.textContent = "2. MAERSK HOT WORK PERMIT"; bHot.onclick = () => renderOfficialPtwForm("HOTWORK", readOnly, d);
-  const bTpl = document.createElement("button"); bTpl.type = "button"; bTpl.className = "btn btn-sky"; bTpl.textContent = "📎 Upload Real PDF (" + (isHot ? "Hot Work" : "Work Permit") + ")"; bTpl.onclick = () => uploadRealPtwTemplate(isHot ? "HOTWORK" : "GENERAL");
-  const bMore = document.createElement("span"); bMore.style.cssText = "font-size:11px;color:#94a3b8"; bMore.textContent = "Series: " + series + ((centralState.ptwTemplates || {})[isHot ? "HOTWORK" : "GENERAL"] ? " | ✅ Real PDF Ready" : " | ⚠️ Upload PDF Once");
-  top.append(bGen, bHot, bTpl, bMore); host.appendChild(top);
-  const g1 = document.createElement("div"); g1.className = "form-grid"; g1.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px";
+  const bMore = document.createElement("span"); bMore.style.cssText = "font-size:11px;color:#94a3b8;"; bMore.textContent = "Series: " + series + " | Auto-Fills Google Sheet Template";
+  top.append(bGen, bHot, bMore); host.appendChild(top);
+
+  const g1 = document.createElement("div"); g1.className = "form-grid"; g1.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;";
   const fComp = document.createElement("div"); fComp.className = "field"; const lComp = document.createElement("label"); lComp.textContent = "Company Name / Contractor"; const sComp = document.createElement("select"); sComp.id = "ptw_company"; vList.forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = v; if (d.company === v) o.selected = true; sComp.appendChild(o); }); fComp.append(lComp, sComp);
-  const fDep = document.createElement("div"); fDep.className = "field"; const lDep = document.createElement("label"); lDep.textContent = "Depot Location"; const sDep = document.createElement("select"); sDep.id = "ptw_depot"; ["Depot 1","Depot 2","Depot 1 & 2"].forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = v; if (d.depot === v) o.selected = true; sDep.appendChild(o); }); fDep.append(lDep, sDep);
-  const fRisk = document.createElement("div"); fRisk.className = "field"; const lRisk = document.createElement("label"); lRisk.textContent = "Risk Level / Permit Mode"; const sRisk = document.createElement("select"); sRisk.id = "ptw_risk"; (isHot ? ["MOBILE (24 Hrs)","STATIONARY (7 Days)"] : ["Low Risk","Med Risk","High Risk"]).forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = v; if (d.risk === v) o.selected = true; sRisk.appendChild(o); }); fRisk.append(lRisk, sRisk);
-  g1.append(fComp, fDep, fRisk, ptwMkInp("Specific Location", "ptw_loc", "text", d.location || "", "e.g., Reefer Rack Bay 2"), ptwMkInp("Date & Time Start", "ptw_start", "datetime-local", d.start || "", ""), ptwMkInp("Date & Time End", "ptw_end", "datetime-local", d.end || "", ""), ptwMkInp("WMS No. / Project Name", "ptw_wms", "text", d.wms || "", "WMS / Project Ref"), ptwMkInp("HIRAC / JHA No.", "ptw_jha", "text", d.jha || "", "HIRAC / JHA Ref"), ptwMkInp("Manpower / Welder & Watchman", "ptw_manpower", "text", d.manpower || "", "Pax / Welder & Fire Watchman"), ptwMkInp("Job Description / Specific Hot Works", "ptw_scope", "textarea", d.scope || "", "Full scope of work...", 3));
+  const fDep = document.createElement("div"); fDep.className = "field"; const lDep = document.createElement("label"); lDep.textContent = "Depot Location"; const sDep = document.createElement("select"); sDep.id = "ptw_depot"; ["Depot 1", "Depot 2", "Depot 1 & 2"].forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = v; if (d.depot === v) o.selected = true; sDep.appendChild(o); }); fDep.append(lDep, sDep);
+  const fRisk = document.createElement("div"); fRisk.className = "field"; const lRisk = document.createElement("label"); lRisk.textContent = isHot ? "Applied Permit Mode" : "Risk Level / Permit Mode"; const sRisk = document.createElement("select"); sRisk.id = "ptw_risk"; (isHot ? ["MOBILE (24 Hrs)", "STATIONARY (7 Days)"] : ["Low Risk", "Med Risk", "High Risk"]).forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = v; if (d.risk === v) o.selected = true; sRisk.appendChild(o); }); fRisk.append(lRisk, sRisk);
+  g1.append(fComp, fDep, fRisk, ptwMkInp("Specific Location", "ptw_loc", "text", d.location || "", "e.g., Reefer Rack Bay 2"), ptwMkInp("Date & Time Start", "ptw_start", "datetime-local", d.start || "", ""), ptwMkInp("Date & Time End", "ptw_end", "datetime-local", d.end || "", ""), ptwMkInp(isHot ? "Project Name" : "WMS No. / Project Name", "ptw_wms", "text", d.wms || "", "Project / WMS Ref"), ptwMkInp("HIRAC / JHA No.", "ptw_jha", "text", d.jha || "", "HIRAC / JHA Ref"), ptwMkInp(isHot ? "Welder / Operator Name" : "Manpower Deployment (Count)", "ptw_manpower", "text", d.manpower || "", isHot ? "Welder / Operator Full Name" : "e.g., 6 Pax"), ptwMkInp(isHot ? "Specific Hot Works Undertaken" : "Job Description / Scope of Work", "ptw_scope", "textarea", d.scope || "", "Full scope of work...", 3));
   host.appendChild(g1);
+
   if (!isHot) {
     host.append(ptwMkChkGrid("Precautions Necessary Prior Start of Work", PTW_GEN_PRECAUTIONS, "ptw_prec", "ptw_prec_other"), ptwMkChkGrid("Permit Category", PTW_GEN_CATEGORIES, "ptw_cat", "ptw_cat_other"), ptwMkChkGrid("Personal Protective Equipment (PPE)", PTW_GEN_PPE, "ptw_ppe", "ptw_ppe_other"));
-    const eqBox = document.createElement("div"); eqBox.className = "form-grid"; eqBox.style.cssText = "grid-template-columns:1fr 1fr;gap:8px;margin-top:8px";
-    eqBox.append(ptwMkInp("Equipment To Be Used (Description)", "ptw_equip", "text", d.equip || "", "e.g., Mobile Crane, Scaffolding, Welding Machine"), ptwMkInp("Rigger / Spotter Name", "ptw_rigger", "text", d.rigger || "", "Authorized Rigger / Spotter"));
+    const eqBox = document.createElement("div"); eqBox.className = "form-grid"; eqBox.style.cssText = "grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;";
+    eqBox.append(ptwMkInp("Equipment To Be Used (1–4 Description)", "ptw_equip", "text", d.equip || "", "e.g., Mobile Crane, Scaffolding, Welding Machine"), ptwMkInp("Rigger / Spotter Name", "ptw_rigger", "text", d.rigger || "", "Authorized Rigger / Spotter"));
     host.appendChild(eqBox);
   } else {
-    host.append(ptwMkChkGrid("Types of Hot Works & Attachments Required", ["Oxy-acetylene","Arc Welding","Blow Torch","Power Tool","Risk Assessment","Job Safety Analysis","Method of Statement","Drawings"], "ptw_hot_type", "ptw_hot_other"), ptwMkChkGrid("Required Control Measures (1–18 Complied)", PTW_HOT_MEASURES, "ptw_hot_meas", "ptw_hot_cross"));
-    const eqBox = document.createElement("div"); eqBox.className = "form-grid"; eqBox.style.cssText = "grid-template-columns:1fr 1fr;gap:8px;margin-top:8px";
-    eqBox.append(ptwMkInp("Power Tools To Be Used (Description & Serial No.)", "ptw_equip", "text", d.equip || "", "Tool 1 / Serial No..."), ptwMkInp("Interfering / Cross-Ref Permits (Confined Space / Electrical No.)", "ptw_rigger", "text", d.rigger || "", "Permit Nos. if any"));
+    host.append(ptwMkChkGrid("Types of Hot Works & Attachment Required", ["Oxy acetylene", "Arc Welding", "Blow Torch", "Power Tools", "Others", "Risk Assessment", "Job Safety Analysis", "Method of Statement", "Drawings"], "ptw_hot_type", "ptw_hot_other"), ptwMkChkGrid("Required Control Measures (1–18 Complied)", PTW_HOT_CONTROLS, "ptw_hot_ctrl", ""));
+    const eqBox = document.createElement("div"); eqBox.className = "form-grid"; eqBox.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;";
+    eqBox.append(ptwMkInp("Fire Watchman (Name)", "ptw_watchman", "text", d.watchman || "", "Assigned Fire Watcher"), ptwMkInp("Power Tools To Be Used (Desc & Serial)", "ptw_equip", "text", d.equip || "", "Tool 1 / Serial No..."), ptwMkInp("Interfering / Cross-Ref Permits", "ptw_rigger", "text", d.rigger || "", "Confined Space / Electrical No."));
     host.appendChild(eqBox);
   }
-  const g2 = document.createElement("div"); g2.className = "form-grid"; g2.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px";
-  g2.append(ptwMkInp("Prepared / Requested By (Permit Applicant)", "ptw_applicant", "text", d.applicant || "", "Full Name"), ptwMkInp("Applicant Contact Number", "ptw_contact", "text", d.contact || "", "09XX-XXX-XXXX"), ptwMkInp("PM / Engineer / Area Supervisor", "ptw_pm", "text", d.pm || "", "Area Supervisor / PM Name"), ptwMkInp("Inspected By (HSSE Officer)", "ptw_hsse", "text", d.hsse || "", "HSSE Officer Name"), ptwMkInp("Noted / Issuing Authority (Maersk HSSE)", "ptw_noted", "text", d.noted || "", "Maersk HSSE Representative"), ptwMkInp("Remarks / Google Drive Evidence Link", "ptw_remarks", "text", d.remarks || "", "Notes or Drive URL"));
+
+  const g2 = document.createElement("div"); g2.className = "form-grid"; g2.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;";
+  g2.append(ptwMkInp("Prepared / Requested By (Permit Applicant)", "ptw_applicant", "text", d.applicant || "", "Full Name"), ptwMkInp("Applicant Contact Number", "ptw_contact", "text", d.contact || "", "09XX-XXX-XXXX"), ptwMkInp("PM / Engineer / Area Supervisor", "ptw_pm", "text", d.pm || "", "Area Supervisor / PM Name"), ptwMkInp("Inspected By (HSSE Officer)", "ptw_hsse", "text", d.hsse || "", "HSSE Officer Name"), ptwMkInp("Noted / Issuing Authority (Maersk HSSE)", "ptw_noted", "text", d.noted || "", "Maersk HSSE Representative"), ptwMkInp("Remarks / Notes", "ptw_remarks", "text", d.remarks || "", "Additional notes"));
   host.appendChild(g2);
-  const foot = document.createElement("div"); foot.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #1e293b";
-  const aGs = document.createElement("a"); aGs.href = MASTER_GSHEET_URL; aGs.target = "_blank"; aGs.className = "btn btn-dark"; aGs.style.cssText = "text-decoration:none;border-color:#10b981;color:#6ee7b7"; aGs.textContent = "📁 Open Google Sheet";
-  const bSub = document.createElement("button"); bSub.type = "button"; bSub.id = "ptwOfficialSaveBtn"; bSub.className = "btn btn-emerald"; bSub.textContent = d.seriesNo ? "💾 Update PTW Record" : "📨 Submit PTW for HSSE Approval"; bSub.onclick = () => saveOfficialPtwRecord(isHot ? "HOTWORK" : "GENERAL", d.seriesNo || "");
-  foot.append(aGs, bSub); host.appendChild(foot);
+
+  // Workers List Box (Day Shift & Night Shift)
+  const wBox = document.createElement("div"); wBox.style.cssText = "background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-top:8px;";
+  const wHead = document.createElement("div"); wHead.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;";
+  const wTitle = document.createElement("span"); wTitle.style.cssText = "font-size:11px;font-weight:800;color:#38bdf8;"; wTitle.textContent = "LIST OF WORKERS (DAY SHIFT & NIGHT SHIFT)";
+  const wAdd = document.createElement("button"); wAdd.type = "button"; wAdd.className = "btn btn-dark"; wAdd.style.padding = "3px 8px"; wAdd.textContent = "+ Add Worker Row";
+  const wRows = document.createElement("div"); wRows.id = "ptw_workers_list"; wRows.style.cssText = "display:flex;flex-direction:column;gap:6px;";
+  const addWorkerRow = (w = {}) => {
+    const r = document.createElement("div"); r.className = "ptw-worker-row"; r.style.cssText = "display:grid;grid-template-columns:1fr 2fr 1.5fr auto;gap:6px;";
+    r.innerHTML = `<select class="w-shift"><option value="DAY SHIFT" ${w.shift === "NIGHT SHIFT" ? "" : "selected"}>DAY SHIFT</option><option value="NIGHT SHIFT" ${w.shift === "NIGHT SHIFT" ? "selected" : ""}>NIGHT SHIFT</option></select><input type="text" class="w-name" placeholder="Worker Full Name" value="${w.name || ""}"><input type="text" class="w-pos" placeholder="Position (e.g., Welder, Rigger)" value="${w.position || ""}"><button type="button" class="btn btn-danger" style="padding:2px 8px;" onclick="this.parentElement.remove()">✕</button>`;
+    wRows.appendChild(r);
+  };
+  (d.workers && d.workers.length ? d.workers : [{}]).forEach(addWorkerRow);
+  wAdd.onclick = () => addWorkerRow();
+  wHead.append(wTitle, wAdd); wBox.append(wHead, wRows); host.appendChild(wBox);
+
+  const foot = document.createElement("div"); foot.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #1e293b;";
+  const links = document.createElement("div"); links.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+  const mkLink = (lbl, url, color) => { const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.className = "btn btn-dark"; a.style.cssText = `text-decoration:none;border-color:${color};color:${color};font-size:11px;`; a.textContent = lbl; return a; };
+  links.append(
+    mkLink("📂 Transaction Registry (Mod 01–12)", MASTER_GSHEET_URL, "#6ee7b7"),
+    mkLink("📋 Master PTW Sheet", PTW_MASTER_SHEET_URL, "#38bdf8"),
+    mkLink("🔥 Hot Work Permit Sheet", PTW_HOTWORK_SHEET_URL, "#fb923c")
+  );
+  const bSub = document.createElement("button"); bSub.type = "button"; bSub.id = "ptwOfficialSaveBtn"; bSub.className = "btn btn-emerald"; bSub.textContent = d.seriesNo ? "💾 Update & Fill PTW Sheet" : "📤 Submit & Auto-Fill PTW Sheet"; bSub.onclick = () => saveOfficialPtwRecord(isHot ? "HOTWORK" : "GENERAL", d.seriesNo || "");
+  foot.append(links, bSub); host.appendChild(foot);
+}
+
 }
 async function saveOfficialPtwRecord(tplType, editSeries) {
-  const btn = document.getElementById("ptwOfficialSaveBtn"); if (btn) { btn.disabled = true; btn.textContent = "Saving & Syncing..."; }
+  const btn = document.getElementById("ptwOfficialSaveBtn"); if (btn) { btn.disabled = true; btn.textContent = "Saving & Filling Sheet..."; }
   const gv = id => (document.getElementById(id)?.value || "").trim();
   const gc = cls => Array.from(document.querySelectorAll("." + cls + ":checked")).map(x => x.value);
+  const workers = Array.from(document.querySelectorAll("#ptw_workers_list .ptw-worker-row")).map(r => ({
+    shift: r.querySelector(".w-shift")?.value || "DAY SHIFT",
+    name: (r.querySelector(".w-name")?.value || "").trim(),
+    position: (r.querySelector(".w-pos")?.value || "").trim()
+  })).filter(w => w.name);
+
   const seriesNo = editSeries || commitNextSeriesNo("MFI-DVO-HSSE-PTW-04");
   const enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : currentUser.email;
-  const isOfficer = ["owner","officer","safety_officer"].includes(String((typeof userProfile !== "undefined" && userProfile?.role) || currentRole || "").toLowerCase()) || currentUser?.email === "maerskhsse.s03@gmail.com";
-  const rec = { seriesNo, tplType, status: isOfficer ? "Approved / Active" : "Pending HSSE Approval", company: gv("ptw_company"), depot: gv("ptw_depot"), risk: gv("ptw_risk"), location: gv("ptw_loc"), start: gv("ptw_start"), end: gv("ptw_end"), wms: gv("ptw_wms"), jha: gv("ptw_jha"), manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"), rigger: gv("ptw_rigger"), applicant: gv("ptw_applicant"), contact: gv("ptw_contact"), pm: gv("ptw_pm"), hsse: gv("ptw_hsse") || (isOfficer ? enc : ""), noted: gv("ptw_noted"), remarks: gv("ptw_remarks"), prec: gc("ptw_prec"), precOther: gv("ptw_prec_other"), cat: gc("ptw_cat"), catOther: gv("ptw_cat_other"), ppe: gc("ptw_ppe"), ppeOther: gv("ptw_ppe_other"), hotType: gc("ptw_hot_type"), hotOther: gv("ptw_hot_other"), hotMeas: gc("ptw_hot_meas"), hotCross: gv("ptw_hot_cross"), encodedBy: enc, timestamp: getManilaTimestamp() };
+  const isOfficer = ["owner", "officer", "safety_officer"].includes(String(typeof userProfile !== "undefined" && userProfile?.role || currentRole || "").toLowerCase()) || currentUser?.email === "maerskhsse.s03@gmail.com";
+  const rec = {
+    seriesNo, tplType, status: isOfficer ? "Approved / Active" : "Pending HSSE Approval",
+    company: gv("ptw_company"), depot: gv("ptw_depot"), risk: gv("ptw_risk"), location: gv("ptw_loc"),
+    start: gv("ptw_start"), end: gv("ptw_end"), wms: gv("ptw_wms"), jha: gv("ptw_jha"),
+    manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"), rigger: gv("ptw_rigger"),
+    watchman: gv("ptw_watchman"), applicant: gv("ptw_applicant"), contact: gv("ptw_contact"),
+    pm: gv("ptw_pm"), hsse: gv("ptw_hsse"), noted: gv("ptw_noted"), remarks: gv("ptw_remarks"),
+    prec: gc("ptw_prec"), precOther: gv("ptw_prec_other"), cat: gc("ptw_cat"), catOther: gv("ptw_cat_other"),
+    ppe: gc("ptw_ppe"), ppeOther: gv("ptw_ppe_other"), hotType: gc("ptw_hot_type"), hotOther: gv("ptw_hot_other"),
+    hotCtrl: gc("ptw_hot_ctrl"), workers, encodedBy: enc, timestamp: getManilaTimestamp()
+  };
+
   if (!centralState.ptwRecords) centralState.ptwRecords = [];
   const idx = centralState.ptwRecords.findIndex(r => r.seriesNo === seriesNo);
   if (idx !== -1) centralState.ptwRecords[idx] = rec; else centralState.ptwRecords.unshift(rec);
-  const det = `Template: ${tplType === "HOTWORK" ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT"} | Vendor: ${rec.company} | Depot: ${rec.depot} | Risk/Mode: ${rec.risk} | Location: ${rec.location} | Start: ${rec.start} | End: ${rec.end} | WMS: ${rec.wms} | HIRAC/JHA: ${rec.jha} | Manpower: ${rec.manpower} | Scope: ${rec.scope} | Equipment: ${rec.equip} | Rigger/Ref: ${rec.rigger} | Applicant: ${rec.applicant} (${rec.contact}) | PM/Supv: ${rec.pm} | HSSE: ${rec.hsse} | Noted: ${rec.noted} | Remarks: ${rec.remarks} | Encoded By: ${enc}`;
+
+  const det = `Template: ${tplType === "HOTWORK" ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT"} | Vendor: ${rec.company} | Depot: ${rec.depot} | Risk/Mode: ${rec.risk} | Location: ${rec.location} | Start: ${rec.start} | End: ${rec.end} | WMS/Proj: ${rec.wms} | HIRAC/JHA: ${rec.jha} | Workers: ${workers.length} | Scope: ${rec.scope}`;
   const audit = recordAuditLog(editSeries ? "UPDATE_ENTRY" : "CREATE_ENTRY", "MFI-DVO-HSSE-PTW-04", seriesNo, det);
   await saveCentralStateToCloud();
-  await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-PTW-04", module_code: "03", report_name: `PERMIT TO WORK (${tplType}) [${seriesNo}]`, depot_location: rec.depot, status: rec.status, remarks: `SERIES_NO=${seriesNo} | ${det}`, submitted_by: currentUser.id }]);
-  pushToGoogleSheet({ action: editSeries ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo, timestamp: rec.timestamp, moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: "PERMIT TO WORK SUMMARY", docTitle: `${tplType === "HOTWORK" ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT"} — ${rec.company}`, details: det, location: rec.depot, status: rec.status, submittedBy: enc, audit });
-  if (isOfficer) { alert("PTW Approved! Redirecting to Official Maersk PTW PDF Printout..."); printOfficialPtwPdf(rec); } else { alert("PTW Submitted (" + seriesNo + ")! Awaiting HSSE Officer Approval."); openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3"); }
+
+  await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-PTW-04", module_code: "03", report_name: `PERMIT TO WORK (${tplType}) [${seriesNo}]`, depot_location: rec.depot, status: rec.status, file_url: tplType === "HOTWORK" ? PTW_HOTWORK_SHEET_URL : PTW_MASTER_SHEET_URL, remarks: `SERIES_NO=${seriesNo} | ${det}`, submitted_by: currentUser.id }]);
+  pushToGoogleSheet({ action: editSeries ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo, timestamp: rec.timestamp, moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: "PERMIT TO WORK SUMMARY", docTitle: `${tplType === "HOTWORK" ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT"} - ${rec.company}`, details: det, location: rec.depot, status: rec.status, submittedBy: enc, fileUrl: tplType === "HOTWORK" ? PTW_HOTWORK_SHEET_URL : PTW_MASTER_SHEET_URL, audit });
+
+  try {
+    const ptwPayload = {
+      permitType: tplType, ptwNo: seriesNo, dateIssued: rec.timestamp.slice(0, 10),
+      projectName: rec.wms, company: rec.company, location: `${rec.depot} - ${rec.location}`,
+      durationFrom: rec.start, durationTo: rec.end, manpowerCount: rec.manpower,
+      description: rec.scope, welderName: rec.manpower, watchmanName: rec.watchman,
+      requestedBy: rec.applicant, contactNo: rec.contact, pmName: rec.pm,
+      hsseOfficer: rec.hsse, notedBy: rec.noted, equip: rec.equip, rigger: rec.rigger,
+      riskMode: rec.risk, wmsNo: rec.wms, jhaNo: rec.jha,
+      prec: rec.prec, cat: rec.cat, ppe: rec.ppe, hotType: rec.hotType, hotCtrl: rec.hotCtrl,
+      workers
+    };
+    const res = await fetch(PTW_GSCRIPT_URL, { method: "POST", body: JSON.stringify(ptwPayload) });
+    const out = await res.json();
+    if (out && out.url) window.open(out.url, "_blank");
+  } catch (err) {
+    window.open(tplType === "HOTWORK" ? PTW_HOTWORK_SHEET_URL : PTW_MASTER_SHEET_URL, "_blank");
+  }
+
+  if (btn) { btn.disabled = false; btn.textContent = "📤 Submit & Auto-Fill PTW Sheet"; }
+  openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3");
 }
+
 function renderPtwSummaryTab(readOnly) {
   const body = document.getElementById("modalBody"), switcher = body.firstElementChild;
   const isOfficer = ["owner","officer","safety_officer"].includes(String((typeof userProfile !== "undefined" && userProfile?.role) || currentRole || "").toLowerCase()) || currentUser?.email === "maerskhsse.s03@gmail.com";
