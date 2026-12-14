@@ -3902,27 +3902,7 @@ async function saveOfficialPtwRecord(tplType, editSeries) {
   if (btn) { btn.disabled = false; btn.textContent = "📤 Submit & Auto-Fill PTW Sheet"; }
   openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.3");
 }
-function renderPtwSummaryTab(readOnly) {
-  const body = document.getElementById("modalBody"), switcher = body.firstElementChild;
-  const isOfficer = ["owner","officer","safety_officer"].includes(String((typeof userProfile !== "undefined" && userProfile?.role) || currentRole || "").toLowerCase()) || currentUser?.email === "maerskhsse.s03@gmail.com";
-  const scope = getCurrentUserContractorScope(), list = (centralState.ptwRecords || []).filter(r => scope === "ALL" || String(r.company || "").toUpperCase().startsWith(scope));
-  const wrap = document.createElement("div"); wrap.style.cssText = "overflow-x:auto;margin-top:10px;border:1px solid #1e293b;border-radius:8px";
-  const tbl = document.createElement("table"); tbl.style.cssText = "width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap";
-  const thead = document.createElement("thead"); const hr = document.createElement("tr");
-  ["Series Control No.","PTW Template","Status","Vendor / Contractor","Depot","Risk / Mode","Specific Location","Start Date & Time","End Date & Time","WMS / Project","HIRAC / JHA","Manpower / Welder","Scope of Work","Equipment / Tools","Rigger / Cross-Ref","Permit Applicant","Contact No.","PM / Supervisor","HSSE Officer","Noted By","Remarks","Encoded By","Actions"].forEach(h => { const th = document.createElement("th"); th.textContent = h; hr.appendChild(th); });
-  thead.appendChild(hr); const tbody = document.createElement("tbody");
-  list.forEach(r => {
-    const tr = document.createElement("tr");
-    [r.seriesNo, r.tplType === "HOTWORK" ? "HOT WORK PERMIT" : "WORK PERMIT (General)", r.status, r.company, r.depot, r.risk, r.location, r.start, r.end, r.wms, r.jha, r.manpower, r.scope, r.equip, r.rigger, r.applicant, r.contact, r.pm, r.hsse, r.noted, r.remarks, r.encodedBy].forEach(v => { const td = document.createElement("td"); td.textContent = v || "—"; tr.appendChild(td); });
-    const act = document.createElement("td"); act.style.cssText = "display:flex;gap:4px";
-    if (isOfficer && r.status !== "Approved / Active") { const ba = document.createElement("button"); ba.type = "button"; ba.className = "btn btn-emerald"; ba.style.padding = "2px 6px"; ba.textContent = "✅ Approve & Print PDF"; ba.onclick = () => approvePtwRecord(r.seriesNo); act.appendChild(ba); }
-    const bp = document.createElement("button"); bp.type = "button"; bp.className = "btn btn-sky"; bp.style.padding = "2px 6px"; bp.textContent = "🖨️ PDF"; bp.onclick = () => printOfficialPtwPdf(r); act.appendChild(bp);
-    const be = document.createElement("button"); be.type = "button"; be.className = "btn btn-dark"; be.style.padding = "2px 6px"; be.textContent = "✏️ Edit"; be.onclick = () => { openWireframeModal("MFI-DVO-HSSE-PTW-04", true, "4.1"); setTimeout(() => renderOfficialPtwForm(r.tplType, false, r), 30); }; act.appendChild(be);
-    if (isOfficer) { const bd = document.createElement("button"); bd.type = "button"; bd.className = "btn btn-danger"; bd.style.padding = "2px 6px"; bd.textContent = "🗑️"; bd.onclick = () => deletePtwRecord(r.seriesNo); act.appendChild(bd); }
-    tr.appendChild(act); tbody.appendChild(tr);
-  });
-  tbl.append(thead, tbody); wrap.appendChild(tbl); body.innerHTML = ""; body.append(switcher, wrap);
-}
+
 async function approvePtwRecord(seriesNo) {
   const rec = (centralState.ptwRecords || []).find(r => r.seriesNo === seriesNo); if (!rec) return;
   const enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : currentUser.email;
