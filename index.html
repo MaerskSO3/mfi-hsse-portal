@@ -4380,6 +4380,110 @@ renderPtwSummaryTab = function(readOnly) {
     });
   }
 };
+async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
+  var btn = document.getElementById("ptwOfficialSaveBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Saving & Syncing..."; }
+  var gv = function(id) { return (document.getElementById(id) && document.getElementById(id).value || "").trim(); };
+  var gc = function(cls) { return Array.from(document.querySelectorAll("." + cls + ":checked")).map(function(x) { return x.value; }); };
+  var workers = Array.from(document.querySelectorAll("#ptw_workers_list .ptw-worker-row")).map(function(r) {
+    return {
+      shift: (r.querySelector(".w-shift") && r.querySelector(".w-shift").value) || "DAY SHIFT",
+      name: (r.querySelector(".w-name") && r.querySelector(".w-name").value || "").trim(),
+      position: (r.querySelector(".w-pos") && r.querySelector(".w-pos").value || "").trim()
+    };
+  }).filter(function(w) { return w.name; });
+
+  var isEdit = Boolean(editSeries);
+  var seriesNo = editSeries || commitNextSeriesNo("MFI-DVO-HSSE-PTW-04");
+  var enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : currentUser.email;
+  var roleVal = String((typeof userProfile !== "undefined" && userProfile && userProfile.role) || currentRole || "").toLowerCase();
+  var isOfficer = ["owner", "officer", "safety_officer"].indexOf(roleVal) !== -1 || (currentUser && currentUser.email === "maerskhsse.s03@gmail.com");
+
+  // Upload optional evidence file to Supabase Storage if selected
+  var fileUrl = existingFileUrl || "";
+  var fileInput = document.getElementById("ptw_evidence_file");
+  if (fileInput && fileInput.files && fileInput.files[0]) {
+    var fObj = fileInput.files[0];
+    var cleanName = seriesNo.replace(/[^A-Za-z0-9_-]/g, "_") + "_" + Date.now() + "_" + fObj.name.replace(/[^A-Za-z0-9._-]/g, "_");
+    var upRes = await sb.storage.from("hsse-evidence").upload("ptw/" + cleanName, fObj, { upsert: true });
+    if (!upRes.error) {
+      var pub = sb.storage.from("hsse-evidence").getPublicUrl("ptw/" + cleanName);
+      if (pub && pub.data && pub.data.publicUrl) fileUrl = pub.data.publicUrl;
+    }
+  }
+
+  var rec = {
+    seriesNo: seriesNo, tplType: tplType, status: isOfficer ? "Approved / Active" : "Pending HSSE Approval",
+    company: gv("ptw_company"), depot: gv("ptw_depot"), risk: gv("ptw_risk"), location: gv("ptw_loc"),
+    start: gv("ptw_start"), end: gv("ptw_end"), wms: gv("ptw_wms"), jha: gv("ptw_jha"),
+    manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"), rigger: gv("ptw_rigger"),
+    watchman: gv("ptw_watchman"), applicant: gv("ptw_applicant"), contact: gv("ptw_contact"),
+    pm: gv("ptw_pm"), pmContact: gv("ptw_pm_contact"), hsse: gv("ptw_hsse"), hsseContact: gv("ptw_hsse_contact"),
+    noted: gv("ptw_noted"), remarks: gv("ptw_remarks"), prec: gc("ptw_prec"), precOther: gv("ptw_prec_other"),
+    cat: gc("ptw_cat"), catOther: gv("ptw_cat_other"), ppe: gc("ptw_ppe"), ppeOther: gv("ptw_ppe_other"),
+    hotType: gc("ptw_hot_type"), hotOther: gv("ptw_hot_other"), hotCtrl: gc("ptw_hot_ctrl"),
+    workers: workers, fileUrl: fileUrl, encodedBy: enc, timestamp: getManilaTimestamp()
+  };
+
+  if (!centralState.ptwRecords) centralState.ptwRecords = [];
+  var idx = centralState.ptwRecords.findIndex(function(r) { return r.seriesNo === seriesNo; });
+  if (idx !== -1) centralState.ptwRecords[idx] = rec; else centralState.ptwRecords.unshift(rec);
+
+  var vUp = String(rec.company || "").toUpperCase(), baseV = vUp.replace(" RESCUE", "").replace("KODUS", "KUDOS");
+  if (centralState.dualDepotPtw && centralState.dualDepotPtw[baseV]) {
+    if (rec.depot === "Depot 1") centralState.dualDepotPtw[baseV].d1 = "Complied";
+    else if (rec.depot === "Depot 2") centralState.dualDepotPtw[baseV].d2 = "Complied";
+    else { centralState.dualDepotPtw[baseV].d1 = "Complied"; centralState.dualDepotPtw[baseV].d2 = "Complied"; }
+  }
+  if (!isEdit && (vUp.indexOf("RESCUE") !== -1 || (currentModalContext && currentModalContext.isRescueJo))) {
+    if (baseV === "KTC") centralState.ktcRescueCount = (centralState.ktcRescueCount || 0) + 1;
+    if (baseV === "KUDOS") centralState.kodusRescueCount = (centralState.kodusRescueCount || 0) + 1;
+  }
+
+  var isHot = tplType === "HOTWORK";
+  var det = ["Permit Template: " + (isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT"), "Company / Contractor: " + rec.company, "Depot Location: " + rec.depot, "Risk / Permit Mode: " + rec.risk, "Specific Location: " + rec.location, "Start Date & Time: " + rec.start, "End Date & Time: " + rec.end, "WMS / Project: " + rec.wms, "HIRAC / JHA: " + rec.jha, "No. of Manpower: " + rec.manpower, "Scope of Work: " + rec.scope, (isHot ? "Power Tools / Equipment: " : "Equipment To Be Used: ") + rec.equip, (isHot ? "Fire Watchman: " : "Rigger / Spotter: ") + (isHot ? rec.watchman : rec.rigger), isHot ? ("Hot Work Types: " + rec.hotType.join(", ")) : "", isHot ? ("Hot Work Controls (1-18): " + rec.hotCtrl.join("; ")) : "", !isHot ? ("Prior Precautions: " + rec.prec.join(", ")) : "", !isHot ? ("Permit Category: " + rec.cat.join(", ")) : "", !isHot ? ("Required PPE: " + rec.ppe.join(", ")) : "", "Permit Applicant: " + rec.applicant, "Applicant Contact: " + rec.contact, "PM / Area Supervisor: " + rec.pm, "PM Contact: " + rec.pmContact, "HSSE Officer: " + rec.hsse, "HSSE Contact: " + rec.hsseContact, "Noted By (Maersk HSE): " + rec.noted, "Remarks / Notes: " + rec.remarks, "Assigned Workers: " + workers.map(function(w) { return w.name + " (" + (w.position || "Worker") + " - " + w.shift + ")"; }).join("; ")].filter(Boolean).join(" | ");
+
+  var audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "MFI-DVO-HSSE-PTW-04", seriesNo, det);
+  await saveCentralStateToCloud();
+  await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-PTW-04", module_code: "03", report_name: "PERMIT TO WORK (" + tplType + ") [" + seriesNo + "]", depot_location: rec.depot, status: rec.status, file_url: fileUrl, remarks: "SERIES_NO=" + seriesNo + " | " + det }]);
+  pushToGoogleSheet({ action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo: seriesNo, timestamp: rec.timestamp, moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT", docTitle: (isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT") + " (" + seriesNo + ")", details: det, location: rec.depot, company: rec.company, status: rec.status, submittedBy: enc, workers: workers, fileUrl: fileUrl, audit: audit });
+
+  if (btn) { btn.disabled = false; btn.textContent = "💾 Save"; }
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+  renderPtwSummaryTab(false);
+}
+
+var _prevRenderPtwSummaryClean = renderPtwSummaryTab;
+renderPtwSummaryTab = function(readOnly) {
+  _prevRenderPtwSummaryClean(readOnly);
+  var host = document.getElementById("ptwOfficialFormHost");
+  if (!host) return;
+  host.querySelectorAll("tr").forEach(function(tr) {
+    var serCell = tr.querySelector("td");
+    var pdfBtn = Array.from(tr.querySelectorAll("button")).find(function(b) { return b.textContent.indexOf("PDF") !== -1; });
+    if (serCell && pdfBtn) {
+      var sNo = serCell.textContent.trim();
+      var found = (centralState.ptwRecords || []).find(function(r) { return r.seriesNo === sNo; });
+      if (found && found.fileUrl) {
+        var link = document.createElement("a");
+        link.href = found.fileUrl;
+        link.target = "_blank";
+        link.className = "btn btn-sky";
+        link.style.cssText = "padding:3px 8px;font-size:10px;text-decoration:none;margin-right:4px;";
+        link.textContent = "📎 Open File";
+        pdfBtn.replaceWith(link);
+      } else {
+        pdfBtn.remove();
+      }
+    }
+  });
+  var modalFoot = document.getElementById("wfSubmitBtn") && document.getElementById("wfSubmitBtn").parentElement;
+  if (modalFoot) {
+    Array.from(modalFoot.querySelectorAll("button")).forEach(function(b) {
+      if (b.textContent.indexOf("Print") !== -1 || b.textContent.indexOf("PDF") !== -1) b.remove();
+    });
+  }
+};
 
   </script>
 </body>
