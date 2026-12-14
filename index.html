@@ -4380,9 +4380,21 @@ renderPtwSummaryTab = function(readOnly) {
     });
   }
 };
+async function uploadCanvasSigPng(canvasId, seriesNo, roleKey, existingUrl) {
+  var c = document.getElementById(canvasId);
+  if (!c || c.dataset.signed !== "1") return existingUrl || "";
+  var blob = await new Promise(function(res) { c.toBlob(res, "image/png"); });
+  if (!blob) return existingUrl || "";
+  var path = "ptw/signatures/" + seriesNo.replace(/[^A-Za-z0-9_-]/g, "_") + "_" + roleKey + "_" + Date.now() + ".png";
+  var up = await sb.storage.from("hsse-evidence").upload(path, blob, { contentType: "image/png", upsert: true });
+  if (up.error) return existingUrl || "";
+  var pub = sb.storage.from("hsse-evidence").getPublicUrl(path);
+  return (pub && pub.data && pub.data.publicUrl) ? pub.data.publicUrl : (existingUrl || "");
+}
+
 async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
   var btn = document.getElementById("ptwOfficialSaveBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Saving & Syncing..."; }
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Saving & Uploading PNGs..."; }
   var gv = function(id) { return (document.getElementById(id) && document.getElementById(id).value || "").trim(); };
   var gc = function(cls) { return Array.from(document.querySelectorAll("." + cls + ":checked")).map(function(x) { return x.value; }); };
   var workers = Array.from(document.querySelectorAll("#ptw_workers_list .ptw-worker-row")).map(function(r) {
@@ -4395,12 +4407,20 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
 
   var isEdit = Boolean(editSeries);
   var seriesNo = editSeries || commitNextSeriesNo("MFI-DVO-HSSE-PTW-04");
+  var prevRec = isEdit ? ((centralState.ptwRecords || []).find(function(r) { return r.seriesNo === seriesNo; }) || {}) : {};
+  var prevSigs = prevRec.sigPngs || {};
   var enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : currentUser.email;
   var roleVal = String((typeof userProfile !== "undefined" && userProfile && userProfile.role) || currentRole || "").toLowerCase();
   var isOfficer = ["owner", "officer", "safety_officer"].indexOf(roleVal) !== -1 || (currentUser && currentUser.email === "maerskhsse.s03@gmail.com");
 
-  // Upload optional evidence file to Supabase Storage if selected
-  var fileUrl = existingFileUrl || "";
+  var sigPngs = {
+    app: await uploadCanvasSigPng("sig_applicant", seriesNo, "applicant", prevSigs.app || ""),
+    hsse: await uploadCanvasSigPng("sig_hsse", seriesNo, "hsse", prevSigs.hsse || ""),
+    pm: await uploadCanvasSigPng("sig_pm", seriesNo, "pm", prevSigs.pm || ""),
+    noted: await uploadCanvasSigPng("sig_noted", seriesNo, "maersk_hse", prevSigs.noted || "")
+  };
+
+  var fileUrl = existingFileUrl || prevRec.fileUrl || "";
   var fileInput = document.getElementById("ptw_evidence_file");
   if (fileInput && fileInput.files && fileInput.files[0]) {
     var fObj = fileInput.files[0];
@@ -4422,7 +4442,7 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
     noted: gv("ptw_noted"), remarks: gv("ptw_remarks"), prec: gc("ptw_prec"), precOther: gv("ptw_prec_other"),
     cat: gc("ptw_cat"), catOther: gv("ptw_cat_other"), ppe: gc("ptw_ppe"), ppeOther: gv("ptw_ppe_other"),
     hotType: gc("ptw_hot_type"), hotOther: gv("ptw_hot_other"), hotCtrl: gc("ptw_hot_ctrl"),
-    workers: workers, fileUrl: fileUrl, encodedBy: enc, timestamp: getManilaTimestamp()
+        workers: workers, fileUrl: fileUrl, sigPngs: sigPngs, encodedBy: enc, timestamp: getManilaTimestamp()
   };
 
   if (!centralState.ptwRecords) centralState.ptwRecords = [];
@@ -4442,6 +4462,7 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
 
   var isHot = tplType === "HOTWORK";
   var det = ["Permit Template: " + (isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT"), "Company / Contractor: " + rec.company, "Depot Location: " + rec.depot, "Risk / Permit Mode: " + rec.risk, "Specific Location: " + rec.location, "Start Date & Time: " + rec.start, "End Date & Time: " + rec.end, "WMS / Project: " + rec.wms, "HIRAC / JHA: " + rec.jha, "No. of Manpower: " + rec.manpower, "Scope of Work: " + rec.scope, (isHot ? "Power Tools / Equipment: " : "Equipment To Be Used: ") + rec.equip, (isHot ? "Fire Watchman: " : "Rigger / Spotter: ") + (isHot ? rec.watchman : rec.rigger), isHot ? ("Hot Work Types: " + rec.hotType.join(", ")) : "", isHot ? ("Hot Work Controls (1-18): " + rec.hotCtrl.join("; ")) : "", !isHot ? ("Prior Precautions: " + rec.prec.join(", ")) : "", !isHot ? ("Permit Category: " + rec.cat.join(", ")) : "", !isHot ? ("Required PPE: " + rec.ppe.join(", ")) : "", "Permit Applicant: " + rec.applicant, "Applicant Contact: " + rec.contact, "PM / Area Supervisor: " + rec.pm, "PM Contact: " + rec.pmContact, "HSSE Officer: " + rec.hsse, "HSSE Contact: " + rec.hsseContact, "Noted By (Maersk HSE): " + rec.noted, "Remarks / Notes: " + rec.remarks, "Assigned Workers: " + workers.map(function(w) { return w.name + " (" + (w.position || "Worker") + " - " + w.shift + ")"; }).join("; ")].filter(Boolean).join(" | ");
+  det = [det, sigPngs.app ? ("Applicant Signature PNG: " + sigPngs.app) : "", sigPngs.hsse ? ("HSSE Signature PNG: " + sigPngs.hsse) : "", sigPngs.pm ? ("PM Signature PNG: " + sigPngs.pm) : "", sigPngs.noted ? ("Maersk HSE Signature PNG: " + sigPngs.noted) : ""].filter(Boolean).join(" | ");
 
   var audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "MFI-DVO-HSSE-PTW-04", seriesNo, det);
   await saveCentralStateToCloud();
