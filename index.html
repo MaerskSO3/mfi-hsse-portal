@@ -3789,8 +3789,6 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
   const bSub = document.createElement("button"); bSub.type = "button"; bSub.id = "ptwOfficialSaveBtn"; bSub.className = "btn btn-emerald"; bSub.textContent = d.seriesNo ? "💾 Update & Fill PTW Sheet" : "📤 Submit & Auto-Fill PTW Sheet"; bSub.onclick = () => saveOfficialPtwRecord(isHot ? "HOTWORK" : "GENERAL", d.seriesNo || "");
   foot.append(links, bSub); host.appendChild(foot);
 }
-
-}
 async function saveOfficialPtwRecord(tplType, editSeries) {
   const btn = document.getElementById("ptwOfficialSaveBtn"); if (btn) { btn.disabled = true; btn.textContent = "Saving & Filling Sheet..."; }
   const gv = id => (document.getElementById(id)?.value || "").trim();
