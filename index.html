@@ -4596,10 +4596,28 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-dark" onclick="openCleanPtwForm(\'GENERAL\')">← Back to Permit Form</button>' + pillHtml + '</div>' +
       '<div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>';
   };
-  window.openSavedPtwForEdit = function(seriesNo) {
+    window.openSavedPtwForEdit = function(seriesNo) {
     const rec = (centralState.ptwRecords || []).find(r => r.seriesNo === seriesNo);
     if (!rec) return;
-    openCleanPtwForm(rec.tplType || "GENERAL", false, rec);
+    const tpl = (rec.tplType || "GENERAL").toUpperCase();
+    document.getElementById("modalTitle").textContent = "Review & Approve PTW — " + rec.seriesNo + " (" + tpl + ")";
+    const saveBtn = document.getElementById("saveEntryBtn");
+    if (saveBtn) saveBtn.style.display = "none";
+    const gBox = document.getElementById("globalMultiFileBox");
+    if (gBox) gBox.remove();
+    document.getElementById("modalBody").innerHTML = '<div id="ptwOfficialFormHost"></div>';
+    document.getElementById("entryModal").classList.add("open");
+    renderOfficialPtwForm(tpl, false, rec);
+    setTimeout(() => {
+      if (rec.sigPngs) {
+        [["sig_applicant", rec.sigPngs.app], ["sig_hsse", rec.sigPngs.hsse], ["sig_pm", rec.sigPngs.pm], ["sig_noted", rec.sigPngs.noted]].forEach(([cid, url]) => {
+          const c = document.getElementById(cid);
+          if (c && url) { const img = new Image(); img.crossOrigin = "anonymous"; img.onload = () => { c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); c.dataset.signed = "1"; }; img.src = url; }
+        });
+      }
+      const subBtn = document.getElementById("ptwOfficialSaveBtn");
+      if (subBtn) { subBtn.textContent = "✅ Approve & Sync PTW (" + rec.seriesNo + ")"; subBtn.onclick = () => saveCleanPtwRecord(tpl, rec.seriesNo); }
+    }, 120);
   };
   (function() {
     window._globalModalUploadedUrls = [];
@@ -4607,7 +4625,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       const mBody = document.getElementById("modalBody");
       const mModal = document.getElementById("entryModal");
       if (!mBody || !mModal || !mModal.classList.contains("open")) return;
-      if (document.getElementById("globalMultiFileBox") || document.getElementById("ptwOfficialFormHost")) return;
+      if (document.getElementById("globalMultiFileBox") || document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwQueueNoUpload")) return;
       const box = document.createElement("div");
       box.id = "globalMultiFileBox";
       box.style.cssText = "margin-top:12px;padding:10px;background:#0f172a;border:1px dashed #38bdf8;border-radius:8px;";
@@ -4693,31 +4711,41 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     }
   })();
   (function() {
+    const st = document.createElement("style");
+    st.textContent = "@keyframes mfiBlinkRed{0%,100%{background:#dc2626;box-shadow:0 0 12px rgba(220,38,38,.85)}50%{background:#7f1d1d;box-shadow:none}}.mfi-ptw-blink{animation:mfiBlinkRed 1s infinite;color:#fff!important;border-color:#fca5a5!important}.mfi-ptw-sky{background:#0077C0!important;color:#fff!important;border-color:#38bdf8!important}";
+    document.head.appendChild(st);
+    function isHsseApprover() {
+      const r = String((typeof userProfile !== "undefined" && userProfile?.role) || currentUser?.role || "").toLowerCase();
+      return ["owner", "officer", "safety_officer", "safety_champion", "admin"].some(k => r.includes(k)) || (currentUser?.email === "maerskhsse.s03@gmail.com");
+    }
     window.openPtwApprovalQueue = function() {
+      if (!isHsseApprover()) return;
       const pend = (centralState.ptwRecords || []).filter(r => !String(r.status || "").toLowerCase().includes("compli"));
       document.getElementById("modalTitle").textContent = "⏳ PTW for Approval — Pending Permits (" + pend.length + ")";
       const saveBtn = document.getElementById("saveEntryBtn");
       if (saveBtn) saveBtn.style.display = "none";
-      const rows = pend.length ? pend.map(r => '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td><span class="badge b-amber">Pending Approval</span></td><td><button type="button" class="btn btn-emerald" style="padding:4px 10px;font-size:11px;font-weight:800" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">✅ Approve</button></td></tr>').join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:20px">✅ All permits are approved and complied! No pending PTWs right now.</td></tr>';
-      document.getElementById("modalBody").innerHTML = '<div style="margin-bottom:8px;font-size:12px;color:#cbd5e1">Click <b>✅ Approve</b> on any pending permit below to open the form, sign <b>Maersk HSSE Dept Signature</b>, and save as <b>Complied</b>.</div><div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      const gBox = document.getElementById("globalMultiFileBox");
+      if (gBox) gBox.remove();
+      const rows = pend.length ? pend.map(r => '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td><span class="badge b-amber">Pending Approval</span></td><td><button type="button" class="btn btn-emerald" style="padding:4px 10px;font-size:11px;font-weight:800;pointer-events:auto!important;opacity:1!important;cursor:pointer!important" onclick="event.stopPropagation();openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">✅ Approve</button></td></tr>').join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:20px">✅ All permits are approved and complied! No pending PTWs right now.</td></tr>';
+      document.getElementById("modalBody").innerHTML = '<div id="ptwQueueNoUpload"><div style="margin-bottom:8px;font-size:12px;color:#cbd5e1">Click <b>✅ Approve</b> on any pending permit below to review all applied details, sign <b>Maersk HSSE Dept Signature</b>, and save as <b>Complied</b>.</div><div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table data-no-pw="1"><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
       document.getElementById("entryModal").classList.add("open");
     };
     function syncPtwApprovalPromptBtn() {
       const clinicBtn = Array.from(document.querySelectorAll("button")).find(b => /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || ""));
       if (!clinicBtn || !clinicBtn.parentElement) return;
-      const pendCnt = (centralState.ptwRecords || []).filter(r => !String(r.status || "").toLowerCase().includes("compli")).length;
       let btn = document.getElementById("ptwApprovalPromptBtn");
+      if (!isHsseApprover()) { if (btn) btn.remove(); return; }
+      const pendCnt = (centralState.ptwRecords || []).filter(r => !String(r.status || "").toLowerCase().includes("compli")).length;
       if (!btn) {
         btn = document.createElement("button");
         btn.id = "ptwApprovalPromptBtn";
         btn.type = "button";
-        btn.className = "btn btn-amber";
         btn.style.cssText = "font-weight:800;white-space:nowrap;";
         btn.onclick = openPtwApprovalQueue;
         clinicBtn.parentElement.insertBefore(btn, clinicBtn);
       }
       btn.innerHTML = pendCnt > 0 ? ("⏳ PTW for Approval (" + pendCnt + ")") : "✅ PTW for Approval (0)";
-      btn.className = "btn " + (pendCnt > 0 ? "btn-amber" : "btn-dark");
+      btn.className = "btn " + (pendCnt > 0 ? "mfi-ptw-blink" : "mfi-ptw-sky");
     }
     setInterval(syncPtwApprovalPromptBtn, 1500);
     setTimeout(syncPtwApprovalPromptBtn, 400);
