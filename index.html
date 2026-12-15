@@ -4750,6 +4750,30 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     setInterval(syncPtwApprovalPromptBtn, 1500);
     setTimeout(syncPtwApprovalPromptBtn, 400);
   })();
+  (function() {
+    const vendors = ["KTC", "RMS", "MRAY", "PBCS", "KUDOS", "SHIELDS", "G-FORTUNE"];
+    function syncMondayPtwFromApprovedRecords() {
+      if (!window.centralState || !Array.isArray(centralState.ptwRecords)) return;
+      if (!centralState.dualDepotPtw) centralState.dualDepotPtw = {};
+      let changed = false;
+      centralState.ptwRecords.forEach(r => {
+        if (!String(r.status || "").toLowerCase().includes("compli")) return;
+        const comp = String(r.company || "").toUpperCase().replace("KODUS", "KUDOS");
+        const vKey = vendors.find(v => comp.includes(v));
+        if (!vKey) return;
+        if (!centralState.dualDepotPtw[vKey]) centralState.dualDepotPtw[vKey] = { d1: "Non-Compliant", d2: "Non-Compliant" };
+        const dep = String(r.depot || "");
+        if ((dep.includes("1") || !dep) && centralState.dualDepotPtw[vKey].d1 !== "Complied") { centralState.dualDepotPtw[vKey].d1 = "Complied"; changed = true; }
+        if ((dep.includes("2") || !dep) && centralState.dualDepotPtw[vKey].d2 !== "Complied") { centralState.dualDepotPtw[vKey].d2 = "Complied"; changed = true; }
+      });
+      if (changed) {
+        if (typeof renderExecDashboard === "function") renderExecDashboard();
+        if (typeof saveCentralStateToCloud === "function") saveCentralStateToCloud();
+      }
+    }
+    setInterval(syncMondayPtwFromApprovedRecords, 2000);
+    setTimeout(syncMondayPtwFromApprovedRecords, 800);
+  })();
 
   </script>
 </body>
