@@ -4369,43 +4369,42 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
       if (pub && pub.data && pub.data.publicUrl) fileUrl = pub.data.publicUrl;
     }
   }
+    var rec = {
+      seriesNo: seriesNo, tplType: tplType, status: "Complied",
+      company: gv("ptw_company"), depot: gv("ptw_depot"), risk: gv("ptw_risk"), location: gv("ptw_loc"),
+      start: gv("ptw_start"), end: gv("ptw_end"), wmo: gv("ptw_wmo"), jha: gv("ptw_jha"),
+      manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"), rigger: gv("ptw_rigger"),
+      watchman: gv("ptw_watchman"), applicant: gv("ptw_applicant"), contact: gv("ptw_contact"),
+      pm: gv("ptw_pm"), pmContact: gv("ptw_pm_contact"), hsse: gv("ptw_hsse"), hsseContact: gv("ptw_hsse_contact"),
+      noted: gv("ptw_noted"), remarks: gv("ptw_remarks"), prec: gc("ptw_prec"), precOther: gv("ptw_prec_other"),
+      cat: gc("ptw_cat"), catOther: gv("ptw_cat_other"), ppe: gc("ptw_ppe"), ppeOther: gv("ptw_ppe_other"),
+      hotType: gc("ptw_hot_type"), hotOther: gv("ptw_hot_other"), hotCtrl: gc("ptw_hot_ctrl"),
+      workers: workers, fileUrl: fileUrl, sigPngs: sigPngs, encodedBy: enc, timestamp: getManilaTimestamp()
+    };
 
-  var rec = {
-    seriesNo: seriesNo, tplType: tplType, status: isOfficer ? "Approved / Active" : "Pending HSSE Approval",
-    company: gv("ptw_company"), depot: gv("ptw_depot"), risk: gv("ptw_risk"), location: gv("ptw_loc"),
-    start: gv("ptw_start"), end: gv("ptw_end"), wms: gv("ptw_wms"), jha: gv("ptw_jha"),
-    manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"), rigger: gv("ptw_rigger"),
-    watchman: gv("ptw_watchman"), applicant: gv("ptw_applicant"), contact: gv("ptw_contact"),
-    pm: gv("ptw_pm"), pmContact: gv("ptw_pm_contact"), hsse: gv("ptw_hsse"), hsseContact: gv("ptw_hsse_contact"),
-    noted: gv("ptw_noted"), remarks: gv("ptw_remarks"), prec: gc("ptw_prec"), precOther: gv("ptw_prec_other"),
-    cat: gc("ptw_cat"), catOther: gv("ptw_cat_other"), ppe: gc("ptw_ppe"), ppeOther: gv("ptw_ppe_other"),
-    hotType: gc("ptw_hot_type"), hotOther: gv("ptw_hot_other"), hotCtrl: gc("ptw_hot_ctrl"),
-        workers: workers, fileUrl: fileUrl, sigPngs: sigPngs, encodedBy: enc, timestamp: getManilaTimestamp()
-  };
+    if (!centralState.ptwRecords) centralState.ptwRecords = [];
+    var idx = centralState.ptwRecords.findIndex(function(r) { return r.seriesNo === seriesNo; });
+    if (idx !== -1) centralState.ptwRecords[idx] = rec; else centralState.ptwRecords.unshift(rec);
 
-  if (!centralState.ptwRecords) centralState.ptwRecords = [];
-  var idx = centralState.ptwRecords.findIndex(function(r) { return r.seriesNo === seriesNo; });
-  if (idx !== -1) centralState.ptwRecords[idx] = rec; else centralState.ptwRecords.unshift(rec);
+    var vUp = String(rec.company || "").toUpperCase(), baseV = vUp.split(" - ")[0].replace(" RESCUE", "").replace("KODUS", "KUDOS").trim();
+    if (centralState.dualDepotPtw && centralState.dualDepotPtw[baseV]) {
+      if (rec.depot === "Depot 1") centralState.dualDepotPtw[baseV].d1 = "Complied";
+      else if (rec.depot === "Depot 2") centralState.dualDepotPtw[baseV].d2 = "Complied";
+      else { centralState.dualDepotPtw[baseV].d1 = "Complied"; centralState.dualDepotPtw[baseV].d2 = "Complied"; }
+    }
+    if (!isEdit && (vUp.indexOf("RESCUE") !== -1 || (currentModalContext && currentModalContext.isRescueJo))) {
+      if (baseV === "KTC") centralState.ktcRescueCount = (centralState.ktcRescueCount || 0) + 1;
+      if (baseV === "KUDOS") centralState.kodosRescueCount = (centralState.kodosRescueCount || 0) + 1;
+    }
 
-  var vUp = String(rec.company || "").toUpperCase(), baseV = vUp.replace(" RESCUE", "").replace("KODUS", "KUDOS");
-  if (centralState.dualDepotPtw && centralState.dualDepotPtw[baseV]) {
-    if (rec.depot === "Depot 1") centralState.dualDepotPtw[baseV].d1 = "Complied";
-    else if (rec.depot === "Depot 2") centralState.dualDepotPtw[baseV].d2 = "Complied";
-    else { centralState.dualDepotPtw[baseV].d1 = "Complied"; centralState.dualDepotPtw[baseV].d2 = "Complied"; }
-  }
-  if (!isEdit && (vUp.indexOf("RESCUE") !== -1 || (currentModalContext && currentModalContext.isRescueJo))) {
-    if (baseV === "KTC") centralState.ktcRescueCount = (centralState.ktcRescueCount || 0) + 1;
-    if (baseV === "KUDOS") centralState.kodusRescueCount = (centralState.kodusRescueCount || 0) + 1;
-  }
-
-  var isHot = tplType === "HOTWORK";
-  var det = ["Permit Template: " + (isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT"), "Company / Contractor: " + rec.company, "Depot Location: " + rec.depot, "Risk / Permit Mode: " + rec.risk, "Specific Location: " + rec.location, "Start Date & Time: " + rec.start, "End Date & Time: " + rec.end, "WMS / Project: " + rec.wms, "HIRAC / JHA: " + rec.jha, "No. of Manpower: " + rec.manpower, "Scope of Work: " + rec.scope, (isHot ? "Power Tools / Equipment: " : "Equipment To Be Used: ") + rec.equip, (isHot ? "Fire Watchman: " : "Rigger / Spotter: ") + (isHot ? rec.watchman : rec.rigger), isHot ? ("Hot Work Types: " + rec.hotType.join(", ")) : "", isHot ? ("Hot Work Controls (1-18): " + rec.hotCtrl.join("; ")) : "", !isHot ? ("Prior Precautions: " + rec.prec.join(", ")) : "", !isHot ? ("Permit Category: " + rec.cat.join(", ")) : "", !isHot ? ("Required PPE: " + rec.ppe.join(", ")) : "", "Permit Applicant: " + rec.applicant, "Applicant Contact: " + rec.contact, "PM / Area Supervisor: " + rec.pm, "PM Contact: " + rec.pmContact, "HSSE Officer: " + rec.hsse, "HSSE Contact: " + rec.hsseContact, "Noted By (Maersk HSE): " + rec.noted, "Remarks / Notes: " + rec.remarks, "Assigned Workers: " + workers.map(function(w) { return w.name + " (" + (w.position || "Worker") + " - " + w.shift + ")"; }).join("; ")].filter(Boolean).join(" | ");
-  det = [det, sigPngs.app ? ("Applicant Signature PNG: " + sigPngs.app) : "", sigPngs.hsse ? ("HSSE Signature PNG: " + sigPngs.hsse) : "", sigPngs.pm ? ("PM Signature PNG: " + sigPngs.pm) : "", sigPngs.noted ? ("Maersk HSE Signature PNG: " + sigPngs.noted) : ""].filter(Boolean).join(" | ");
+    var isHot = tplType === "HOTWORK";
+    var det = ["Permit Template: " + tplType, "Company / Contractor: " + rec.company, "Depot Location: " + rec.depot, "Risk / Permit Mode: " + rec.risk, "Specific Location: " + rec.location, "Start Date & Time: " + rec.start, "End Date & Time: " + rec.end, "Status: Complied"].join(" | ");
+    det = [det, sigPngs.app ? ("Applicant Signature PNG: " + sigPngs.app) : "", sigPngs.hsse ? ("HSSE Signature PNG: " + sigPngs.hsse) : "", sigPngs.pm ? ("PM Signature PNG: " + sigPngs.pm) : "", sigPngs.noted ? ("Maersk HSE Signature PNG: " + sigPngs.noted) : ""].filter(Boolean).join(" | ");
     var audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "MFI-DVO-HSSE-PTW-04", seriesNo, det);
     await saveCentralStateToCloud();
-    const logRes = await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-PTW-04", module_code: "03", report_name: "PERMIT TO WORK (" + tplType + ") [" + seriesNo + "]", depot_location: rec.depot, status: rec.status, file_url: fileUrl, remarks: "SERIES_NO=" + seriesNo + " | " + det, submitted_by: currentUser?.id }]);
+    const logRes = await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-PTW-04", module_code: "03", report_name: "PERMIT TO WORK (" + tplType + ") [" + seriesNo + "]", depot_location: rec.depot, status: "Complied", file_url: fileUrl, remarks: "SERIES_NO=" + seriesNo + " | " + det, submitted_by: currentUser?.id }]);
     if (logRes.error) showSaveToast("Vault sync warning: " + logRes.error.message, true);
-    pushToGoogleSheet({ action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo: seriesNo, timestamp: rec.timestamp, moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT", docTitle: (isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT") + " (" + rec.company + ")", details: det, location: rec.depot, status: rec.status, fileUrl: fileUrl, sigPngs: sigPngs, ptwRecord: rec, submittedBy: enc, audit: audit });
+    pushToGoogleSheet({ action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo: seriesNo, timestamp: rec.timestamp, moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT", docTitle: "PERMIT TO WORK - " + tplType + " (" + rec.company + ")", details: det, location: rec.depot, status: "Complied", fileUrl: fileUrl, sigPngs: sigPngs, ptwRecord: rec, submittedBy: enc, audit: audit });
 
     if (btn) { btn.disabled = false; btn.textContent = "💾 Save"; }
     await syncAllDataFromCloud();
@@ -4520,7 +4519,35 @@ function openWireframeModal(code, readOnly, tabId, editData) {
 }
     setTimeout(() => { if (typeof applyCompanyBrandingToHeader === "function") applyCompanyBrandingToHeader(); }, 1500);
   setInterval(() => { if (typeof applyCompanyBrandingToHeader === "function") applyCompanyBrandingToHeader(); }, 20000);
-
+  (function() {
+    if (!window.sb || window._hsseStatusGuardInstalled) return;
+    window._hsseStatusGuardInstalled = true;
+    function normStatus(s) {
+      const v = String(s || "").trim().toLowerCase();
+      if (v.includes("compli") || v.includes("active") || v.includes("approv") || v.includes("complet") || v.includes("clos") || v.includes("ok") || v.includes("pass")) return "Complied";
+      if (v.includes("overdue") || v.includes("non-compli") || v.includes("expir")) return "Overdue";
+      if (v.includes("due")) return "Due Soon";
+      if (v.includes("urgent") || v.includes("crit") || v.includes("high")) return "Urgent";
+      return "Pending";
+    }
+    const origFrom = sb.from.bind(sb);
+    sb.from = function(table) {
+      const q = origFrom(table);
+      if (table === "hsse_logs") {
+        const origIns = q.insert.bind(q);
+        q.insert = function(rows, opts) {
+          const fixed = (Array.isArray(rows) ? rows : [rows]).map(r => Object.assign({}, r, { status: normStatus(r.status), submitted_by: r.submitted_by || (currentUser && currentUser.id) || undefined }));
+          return origIns(fixed, opts);
+        };
+        const origUpd = q.update.bind(q);
+        q.update = function(vals, opts) {
+          const fixed = vals && vals.status ? Object.assign({}, vals, { status: normStatus(vals.status) }) : vals;
+          return origUpd(fixed, opts);
+        };
+      }
+      return q;
+    };
+  })();
 
   </script>
 </body>
