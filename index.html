@@ -4420,8 +4420,7 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
     if (mBody) mBody.scrollTop = 0;
     showSaveToast("Permit " + seriesNo + " saved & form cleared for next entry!");
   }
-
-var _prevRenderPtwSummaryClean = renderPtwSummaryTab;
+  var _prevRenderPtwSummaryClean = (typeof renderPtwSummaryTab === "function") ? renderPtwSummaryTab : function() {};
 renderPtwSummaryTab = function(readOnly) {
   _prevRenderPtwSummaryClean(readOnly);
   var host = document.getElementById("ptwOfficialFormHost");
