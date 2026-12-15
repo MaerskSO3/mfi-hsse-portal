@@ -139,19 +139,14 @@
       .btn, select, input { min-height: 38px; font-size: 13px; }
       input[type="checkbox"], input[type="radio"] { min-height: 18px; width: 18px !important; height: 18px !important; }
     }
-       @media print {
-      @page { size: A4 portrait; margin: 5mm; }
-      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
-      html, body { zoom: 1 !important; height: auto !important; overflow: visible !important; background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
+    @media print {
+      html { zoom: 1 !important; }
       body > *:not(#printArea) { display: none !important; }
-      #printArea { display: block !important; position: static !important; width: 100% !important; background: #ffffff !important; color: #000000 !important; padding: 0 !important; font-family: Arial, Helvetica, sans-serif !important; }
-      .mfi-ptw-sheet { width: 100%; border: 2px solid #000; border-collapse: collapse; font-size: 8.5px; line-height: 1.18; color: #000 !important; }
-      .mfi-ptw-sheet td, .mfi-ptw-sheet th { border: 1px solid #000; padding: 2.5px 4px; vertical-align: middle; color: #000 !important; }
-      .mfi-navy-bar { background: #0B243D !important; color: #ffffff !important; font-weight: 700; font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.3px; }
-      .mfi-red-bar { background: #B91C1C !important; color: #ffffff !important; font-weight: 700; font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.3px; }
-      .mfi-sig-img { max-height: 30px; max-width: 120px; display: block; margin: 1px auto; object-fit: contain; }
+      #printArea { display: block !important; position: static !important; width: 100% !important; background: #fff !important; color: #0f172a !important; padding: 24px !important; font-family: Arial, sans-serif !important; }
+      #printArea table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+      #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 11px; color: #0f172a !important; }
+      #printArea th { background: #f1f5f9 !important; font-weight: 700; }
     }
-
  </style>
 </head>
 <body>
@@ -368,7 +363,7 @@
       <div id="modalBody" class="modal-body"></div>
       <div class="modal-foot">
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-                 <button type="button" class="btn btn-dark" onclick="printCurrentModalToA4()">🖨️ Print / Save PDF</button>
+          <button type="button" class="btn btn-dark" onclick="window.print()">🖨️ Print / Save PDF</button>
           <button type="button" id="footerEditBtn" class="btn" style="background:#d97706;color:#fff" onclick="openUniversalEditEntryPicker(currentModalContext?.code || '')">✏️ Edit Entry</button>
           <button type="button" id="footerDeleteBtn" class="btn btn-red" onclick="openUniversalDeleteEntryPicker(currentModalContext?.code || '')">🗑️ Delete Entry</button>
         </div>
@@ -4561,100 +4556,6 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       return q;
     };
   })();
-  function printCurrentModalToA4() {
-    const area = document.getElementById("printArea");
-    if (!area) return window.print();
-    const ptwHost = document.getElementById("ptwOfficialFormHost");
-    const maerskSvg = '<svg width="24" height="24" viewBox="0 0 32 32" style="vertical-align:middle;margin-right:6px"><rect width="32" height="32" rx="4" fill="#42B0D5"/><polygon points="16,3 18.8,11.6 27.6,9.3 21.3,16 27.6,22.7 18.8,20.4 16,29 13.2,20.4 4.4,22.7 10.7,16 4.4,9.3 13.2,11.6" fill="#ffffff"/></svg>';
-    const safetyBadge = '<div style="display:inline-flex;align-items:center;gap:4px;border:2px solid #15803d;border-radius:4px;padding:2px 6px;background:#fff"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#15803d;color:#fff;font-weight:900;font-size:16px;line-height:22px;text-align:center">+</span><div style="font-weight:900;font-size:10px;line-height:1.05;color:#15803d;text-align:left">SAFETY<br>FIRST</div></div>';
-
-    if (ptwHost) {
-      const gv = id => (document.getElementById(id)?.value || "").trim();
-      const gChk = name => Array.from(ptwHost.querySelectorAll('input[name="' + name + '"]:checked')).map(x => x.value);
-      const gSig = id => { const c = document.getElementById(id); return (c && c.dataset.signed === "1") ? c.toDataURL("image/png") : ""; };
-      const lastRec = (centralState.ptwRecords && centralState.ptwRecords[0]) || {};
-      const hasLive = Boolean(gv("ptw_loc") || gv("ptw_scope") || gv("ptw_wmo") || gSig("sig_applicant"));
-      const tpl = (window._activePtwTplType || lastRec.tplType || "GENERAL").toUpperCase();
-      const d = hasLive ? {
-        seriesNo: peekNextSeriesNo("MFI-DVO-HSSE-PTW-04"), tplType: tpl, company: gv("ptw_company"), depot: gv("ptw_depot"),
-        risk: gv("ptw_risk"), location: gv("ptw_loc"), start: gv("ptw_start"), end: gv("ptw_end"), wmo: gv("ptw_wmo"),
-        jha: gv("ptw_jha"), manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"),
-        rigger: gv("ptw_rigger"), watchman: gv("ptw_watchman"), applicant: gv("ptw_applicant"), contact: gv("ptw_contact"),
-        pm: gv("ptw_pm"), pmContact: gv("ptw_pm_contact"), hsse: gv("ptw_hsse"), hsseContact: gv("ptw_hsse_contact"),
-        noted: gv("ptw_noted"), remarks: gv("ptw_remarks"), prec: gChk("ptw_prec"), precOther: gv("ptw_prec_other"),
-        cat: gChk("ptw_cat"), catOther: gv("ptw_cat_other"), ppe: gChk("ptw_ppe"), ppeOther: gv("ptw_ppe_other"),
-        hotType: gChk("ptw_hot_type"), hotOther: gChk("ptw_hot_other"), hotCtrl: gChk("ptw_hot_ctrl"),
-        sigApp: gSig("sig_applicant"), sigHsse: gSig("sig_hsse"), sigPm: gSig("sig_pm"), sigNoted: gSig("sig_noted")
-      } : Object.assign({}, lastRec, { sigApp: lastRec.sigPngs?.app || "", sigHsse: lastRec.sigPngs?.hsse || "", sigPm: lastRec.sigPngs?.pm || "", sigNoted: lastRec.sigPngs?.noted || "" });
-
-      area.innerHTML = buildMaerskPtwHtml(d, tpl, maerskSvg, safetyBadge);
-      return window.print();
-    }
-
-    const mTitle = document.getElementById("modalTitle")?.textContent || "HSSE Record";
-    const mBody = document.getElementById("modalBody")?.cloneNode(true);
-    if (mBody) {
-      mBody.querySelectorAll("button, input[type=file]").forEach(b => b.remove());
-      mBody.querySelectorAll("input, select, textarea").forEach(el => {
-        const sp = document.createElement("span");
-        sp.style.fontWeight = "700";
-        sp.textContent = el.type === "checkbox" ? (el.checked ? "☑" : "☐") : (el.value || "—");
-        el.replaceWith(sp);
-      });
-    }
-    area.innerHTML = '<div style="border:2px solid #0B243D;padding:10px"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0B243D;padding-bottom:6px;margin-bottom:8px"><div style="font-weight:900;font-size:15px">' + maerskSvg + 'MAERSK FILIPINAS INC. — ' + mTitle + '</div>' + safetyBadge + '</div>' + (mBody ? mBody.innerHTML : '') + '</div>';
-    window.print();
-  }
-  function buildMaerskPtwHtml(d, tpl, maerskSvg, safetyBadge) {
-    const chk = (arr, lbl) => ((arr || []).some(v => String(v).toLowerCase().includes(lbl.toLowerCase())) ? "☑ " : "☐ ") + lbl;
-    const sigImg = u => u ? '<img src="' + u + '" class="mfi-sig-img" />' : '<div style="height:24px"></div>';
-    const todayStr = getManilaTimestamp().split(" ")[0] || "";
-    const workersList = Array.isArray(d.workers) && d.workers.length ? d.workers.map(w => (w.shift || "") + ": " + (w.name || "")).join(", ") : "";
-    const r3 = (a, b, c) => '<tr><td>' + a + '</td><td>' + b + '</td><td>' + c + '</td></tr>';
-    const bar = (cls, txt) => '<tr><td colspan="3" class="' + cls + '">' + txt + '</td></tr>';
-
-    if (tpl === "HOTWORK") {
-      const mList = ["Work area clear of flammable/combustible materials","Work area with proper ventilation","Appropriate fire extinguisher at hot work location","Personnel undergone proper safety briefing","Approved Work Method Statement / HIRAC completed","Personnel undergone WAT & aware of controls","Proper housekeeping during and after activity","Welding machine & cables/ground clamp in good condition","Gas cylinders, hoses & cutting accessories in good condition","Proper tapping of welding/electrical machines","Welder & fire watcher complete with required PPE","Warning signs and barriers in place","Dedicated trained fire watcher in place","Fire blanket/catch required and in place","Flashback arrestor fitted to regulator and torch","Proper platform for critical or elevated area","Oxy-Acetylene cylinders upright and secured","Gas cylinders fitted with working pressure regulator"];
-      const isMob = String(d.risk || "").toUpperCase().includes("MOBILE");
-      const mRows = mList.map((m, i) => '<tr><td colspan="2">' + (i + 1) + '. ' + m + '</td><td style="text-align:center;font-weight:700">' + ((d.hotCtrl && d.hotCtrl.length) ? '☑ YES ☐ NO ☐ NA' : '☐ YES ☐ NO ☐ NA') + '</td></tr>').join("");
-      return '<div style="border:5px solid #B91C1C;padding:3px"><table class="mfi-ptw-sheet">' +
-        r3('<b>' + maerskSvg + 'MAERSK</b>', '<div style="text-align:center;font-weight:800">Health, Safety, Security and Environment<br><span style="font-size:14px">HOT WORK PERMIT</span></div>', '<div style="text-align:center">' + safetyBadge + '<br><b>Doc No.:</b> MFI-DVO-HSSE-06<br><b>PTW No.:</b> ' + (d.seriesNo || "") + '</div>') +
-        bar('mfi-red-bar', 'DETAILS') +
-        r3('<b>Job No.:</b> ' + (d.wmo || "") + '<br><b>Location:</b> ' + (d.location || "") + ' (' + (d.depot || "") + ')<br><b>Company:</b> ' + (d.company || ""), '<b>Applied Permit:</b><br>' + (isMob ? '☑' : '☐') + ' MOBILE (24 Hrs) ' + (!isMob ? '☑' : '☐') + ' STATIONARY (7 Days)', '<b>Start:</b> ' + (d.start || "") + '<br><b>End:</b> ' + (d.end || "") + '<br><b>JHA No.:</b> ' + (d.jha || "")) +
-        bar('mfi-red-bar', 'TASK DESCRIPTION') +
-        r3('<b>Hot Works:</b> ' + (d.scope || "") + '<br>' + chk(d.hotType,"Oxy acetylene") + ' ' + chk(d.hotType,"Arc Welding") + ' ' + chk(d.hotType,"Power Tools"), '<b>Welder:</b> ' + (d.applicant || "") + '<br><b>Watchman:</b> ' + (d.watchman || "") + '<br><b>Workers:</b> ' + workersList, '<b>Power Tools &amp; Serial:</b><br>' + (d.equip || "")) +
-        '<tr><th colspan="2" class="mfi-red-bar" style="text-align:left">Required Control Measures</th><th class="mfi-red-bar">Status</th></tr>' + mRows +
-        bar('mfi-red-bar', 'ISSUER &amp; COMPLETION SIGNATURES') +
-        r3('<b>Supervisor / PM:</b> ' + (d.pm || "") + sigImg(d.sigPm) + 'Date: ' + todayStr, '<b>Maersk Approver:</b> ' + (d.noted || "") + sigImg(d.sigNoted) + 'Date: ' + todayStr, '<b>Maersk-HSSE Authority:</b> ' + (d.hsse || "") + sigImg(d.sigHsse) + 'Date: ' + todayStr) +
-        r3('<b>Permit Applicant:</b> ' + (d.applicant || "") + sigImg(d.sigApp), '<b>HSSE Verification:</b> ' + (d.hsse || "") + sigImg(d.sigHsse), '<b>Daily:</b> ☐Mon ☐Tue ☐Wed ☐Thu ☐Fri ☐Sat<br><b>Remarks:</b> ' + (d.remarks || "Complied")) +
-        '</table></div>';
-    }
-    const tMap = { GENERAL: "WORK PERMIT", CONFINED: "CONFINED SPACE WORK PERMIT (DOLE 1080)", ELECTRICAL: "ELECTRICAL WORK PERMIT (DOLE 1210)", HEIGHTS: "WORK AT HEIGHTS PERMIT (DO 128-13)", LIFTING: "LIFTING & RIGGING PERMIT (DOLE 1410)" };
-    const rk = String(d.risk || "").toLowerCase();
-    const c1 = ["Job Hazard Analysis / HIRAC","Signages and Barricades","Confined Space Entry Permit","Inspection and Tagging of Scaffolds","Excavation Pre-Inspection","Lock Out and Tag Out","Hot Work Permit","Fall Protection"].map(x => chk(d.prec, x)).join("<br>");
-    const c2 = ["Tools and Equipment in good condition","Fire and Emergency Equipment available","Traffic Management Plan","Required Certificates / Licenses","Toolbox Meeting and Attendance","Coordination, Consultation, Communication","Dust Control","Adequate Ventilation"].map(x => chk(d.prec, x)).join("<br>");
-    const c3 = ["Anchorage Point","Fall Arrest System","Adequate Illumination","Lifting Plan","Lifting Gears in good condition","Work Method Statement"].map(x => chk(d.prec, x)).join("<br>") + "<br>Others: " + (d.precOther || "");
-    const catL = ["Hot Work Permit","Cold Work Permit","Confined Space Entry Permit","Electrical Work Permit"].map(x => chk(d.cat, x)).join("<br>");
-    const catR = ["Lifting Permit","Road Closure Work Permit","Excavation Permit"].map(x => chk(d.cat, x)).join("<br>") + "<br>Others: " + (d.catOther || (tpl !== "GENERAL" ? tpl : ""));
-    const ppeL = ["Hard Hat with Chin Strap","Reflectorized Vest/Jacket","Safety Shoes/Boots","Safety Gloves/Thermal Gloves","Working Pants"].map(x => chk(d.ppe, x)).join("<br>");
-    const ppeR = ["Ear Plugs/Muffs","Face Shield","Safety Goggles/Spectacles","Full Body Harness","Rain Coat","Welding Mask"].map(x => chk(d.ppe, x)).join("<br>") + "<br>Others: " + (d.ppeOther || "");
-    return '<table class="mfi-ptw-sheet">' +
-      r3('<b>' + maerskSvg + 'MAERSK</b>', '<div style="text-align:center"><b style="font-size:15px">' + (tMap[tpl] || "WORK PERMIT") + '</b><br><span style="font-size:7.5px">(Permit application shall be 24 hours advance prior to commencement of work)</span></div>', '<div style="text-align:center">' + safetyBadge + '<br><b>Control:</b> MFI-DVO-HSSE-PTW-04<br><b>PTW No.:</b> <b>' + (d.seriesNo || "") + '</b><br><b>WMS/JHA:</b> ' + (d.wmo || "") + ' / ' + (d.jha || "") + '</div>') +
-      bar('mfi-navy-bar', 'WORK APPLICATION (To be completed by Permit Applicant)') +
-      r3('<b>Company Name:</b> ' + (d.company || ""), '<b>Depot:</b> ' + (d.depot || ""), '<b>Date Issued:</b> ' + todayStr) +
-      r3('<b>JOB DESCRIPTION / SCOPE:</b> ' + (d.scope || ""), '<b>SPECIFIC LOCATION:</b> ' + (d.location || ""), '<b>MANPOWER (' + (d.manpower || "1") + '):</b> ' + workersList) +
-      r3('<b>DURATION From:</b> ' + (d.start || ""), '<b>DURATION To:</b> ' + (d.end || ""), '<b>Risk Level:</b> ' + (d.risk || "")) +
-      bar('mfi-navy-bar', 'PRECAUTIONS NECESSARY AND ACTIONS NEEDED PRIOR START OF WORK') + r3(c1, c2, c3) +
-      bar('mfi-navy-bar', 'PERMIT CATEGORY') + '<tr><td colspan="2">' + catL + '</td><td>' + catR + '</td></tr>' +
-      bar('mfi-navy-bar', 'PERSONAL PROTECTIVE EQUIPMENT (PPE) &amp; EQUIPMENT TO BE USED') + r3(ppeL, ppeR, '<b>Equipment Description:</b><br>' + (d.equip || "N/A") + '<br><br><b>Rigger / Spotter:</b><br>' + (d.rigger || d.watchman || "N/A")) +
-      bar('mfi-navy-bar', 'PERMIT CONDITIONS AND REQUIREMENTS UNDERSTOOD') +
-      r3('<span style="font-size:7.5px">I have checked the permit and fully understand the nature and extent of the work and precautions to complete the work safely.</span>', '<div style="text-align:center"><b>Requested by:</b> ' + (d.applicant || "") + sigImg(d.sigApp) + '<div style="border-top:1px solid #000">Permit Applicant Signature</div></div>', '<b>Date &amp; Time:</b> ' + todayStr + '<br><b>Contact:</b> ' + (d.contact || "")) +
-      bar('mfi-navy-bar', 'APPROVALS') +
-      r3('<div style="text-align:center"><b>Inspected by:</b> ' + (d.hsse || "") + sigImg(d.sigHsse) + '<div style="border-top:1px solid #000">HSSE Officer • ' + (d.hsseContact || "") + '</div></div>', '<div style="text-align:center"><b>Approved by:</b> ' + (d.pm || "") + sigImg(d.sigPm) + '<div style="border-top:1px solid #000">PM / Area Supervisor • ' + (d.pmContact || "") + '</div></div>', '<div style="text-align:center"><b>Noted by:</b> ' + (d.noted || "") + sigImg(d.sigNoted) + '<div style="border-top:1px solid #000">MAERSK - HSE DEPT</div></div>') +
-      bar('mfi-navy-bar', 'WORK PERMIT VALIDATION, RISK EVALUATION &amp; COMPLETION') +
-      r3('<b>Days of Validity:</b> ☐Mon ☐Tue ☐Wed ☐Thu ☐Fri ☐Sat ☐Sun<br><b>Remarks:</b> ' + (d.remarks || ""), '<div style="text-align:center;font-weight:700"><div style="background:' + (rk.includes("low") ? "#22c55e" : "#dcfce7") + '">Low Risk</div><div style="background:' + (rk.includes("med") ? "#facc15" : "#fef9c3") + '">Med Risk</div><div style="background:' + (rk.includes("high") ? "#ef4444;color:#fff" : "#fee2e2") + '">High Risk</div></div>', '<span style="font-size:7.5px"><b>Acknowledged by:</b> ___________________<br><b>THIS PERMIT MUST BE KEPT ON THE JOB SITE UNTIL WORK IS COMPLETED, EXPIRES OR REVOKED.</b></span>') +
-      '</table>';
-  }
 
   </script>
 </body>
