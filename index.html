@@ -3853,10 +3853,15 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
     ptwMkInp("Remarks / Notes", "ptw_remarks", "text", d.remarks || "", "Additional notes")
   );
   host.appendChild(g2);
-      const sigBox = document.createElement("div"); sigBox.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:8px;";
-      [["sig_applicant","Permit Applicant Signature"],["sig_hsse","HSSE Officer Signature"],["sig_pm","PM / Area Supervisor Signature"],["sig_noted","Maersk HSE Dept Signature"]].forEach(([sid, slbl]) => {
-        const sc = document.createElement("div"); sc.style.cssText = "background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;";
-        sc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;flex-wrap:wrap;"><span style="font-size:10px;font-weight:700;color:#94a3b8">${slbl}</span><button type="button" class="btn btn-dark" style="padding:1px 6px;font-size:10px;" onclick="const c=document.getElementById('${sid}');c.getContext('2d').clearRect(0,0,c.width,c.height);c.dataset.signed='';">Clear</button></div><canvas id="${sid}" width="220" height="75" style="width:100%;height:75px;background:#ffffff;border-radius:5px;touch-action:none;cursor:crosshair"></canvas>`;
+           const uRole = String(currentUser?.role || "").toLowerCase();
+      const canSignMaersk = uRole.includes("hsse") || uRole.includes("champion") || uRole.includes("admin");
+      const sigBox = document.createElement("div"); sigBox.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px;";
+      [["sig_applicant","Permit Applicant Signature"],["sig_hsse","HSE Officer Signature"],["sig_pm","PM / Area Supervisor Signature"],["sig_noted","Maersk HSSE Dept Signature"]].forEach(([sid, slbl]) => {
+        const isLocked = (sid === "sig_noted" && !canSignMaersk);
+        const sc = document.createElement("div"); sc.style.cssText = "background:#0f172a;border:1px solid " + (isLocked ? "#f59e0b" : "#334155") + ";border-radius:8px;padding:10px;" + (isLocked ? "opacity:0.75;" : "");
+        const lockNote = isLocked ? '<span style="font-size:10px;color:#fbbf24;font-weight:700">🔒 HSSE Officer / Safety Champion Only</span>' : `<button type="button" class="btn btn-dark" style="padding:2px 8px;font-size:10px;" onclick="const c=document.getElementById('${sid}');c.getContext('2d').clearRect(0,0,c.width,c.height);c.dataset.signed='';">Clear</button>`;
+        const canvasHtml = isLocked ? `<div style="position:relative"><canvas id="${sid}" width="340" height="115" style="width:100%;height:115px;background:#e2e8f0;border-radius:6px;pointer-events:none;cursor:not-allowed"></canvas><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#475569;font-size:11px;font-weight:700;text-align:center;padding:8px">Locked for Contractor/User — Save permit &amp; prompt HSSE Officer or Safety Champion to sign</div></div>` : `<canvas id="${sid}" width="340" height="115" style="width:100%;height:115px;background:#ffffff;border-radius:6px;touch-action:none;cursor:crosshair"></canvas>`;
+        sc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:6px;flex-wrap:wrap;"><span style="font-size:11px;font-weight:700;color:#94a3b8">${slbl}</span>${lockNote}</div>${canvasHtml}`;
         sigBox.appendChild(sc);
       });
       host.appendChild(sigBox);
@@ -4175,7 +4180,7 @@ renderOfficialPtwForm = function(tplType, readOnly, editData) {
   _origRenderOfficialPtwForm(tplType, readOnly, editData);
   ["sig_applicant", "sig_hsse", "sig_pm", "sig_noted"].forEach(function(sid) {
     var c = document.getElementById(sid);
-    if (c && c.parentElement && !c.parentElement.querySelector("input[type='file']")) {
+         if (c && c.parentElement && c.style.pointerEvents !== "none" && !c.parentElement.querySelector("input[type='file']")) {
       c.parentElement.insertAdjacentHTML("beforeend", '<div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;"><label style="font-size:10px;font-weight:700;color:#38bdf8;cursor:pointer;background:#1e293b;border:1px solid #334155;padding:3px 8px;border-radius:4px;">📁 Upload Signature<input type="file" accept="image/*" style="display:none;" onchange="uploadSignatureImage(this,\'' + sid + '\')"></label><span style="font-size:9px;color:#64748b;">Draw or upload</span></div>');
     }
   });
@@ -4369,8 +4374,9 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
       if (pub && pub.data && pub.data.publicUrl) fileUrl = pub.data.publicUrl;
     }
   }
+        var isMaerskApproved = Boolean(sigPngs.noted);
     var rec = {
-      seriesNo: seriesNo, tplType: tplType, status: "Complied",
+      seriesNo: seriesNo, tplType: tplType, status: isMaerskApproved ? "Complied" : "Pending",
       company: gv("ptw_company"), depot: gv("ptw_depot"), risk: gv("ptw_risk"), location: gv("ptw_loc"),
       start: gv("ptw_start"), end: gv("ptw_end"), wmo: gv("ptw_wmo"), jha: gv("ptw_jha"),
       manpower: gv("ptw_manpower"), scope: gv("ptw_scope"), equip: gv("ptw_equip"), rigger: gv("ptw_rigger"),
@@ -4418,7 +4424,7 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
     if (typeof renderOfficialPtwForm === "function") renderOfficialPtwForm(tplType, false, null);
     const mBody = document.getElementById("modalBody");
     if (mBody) mBody.scrollTop = 0;
-    showSaveToast("Permit " + seriesNo + " saved & form cleared for next entry!");
+        showSaveToast(isMaerskApproved ? ("Permit " + seriesNo + " APPROVED (Complied) & synced!") : ("Permit " + seriesNo + " saved as PENDING — please prompt an HSSE Officer or Safety Champion to sign Maersk HSSE Dept Signature!"));
   }
   var _prevRenderPtwSummaryClean = (typeof renderPtwSummaryTab === "function") ? renderPtwSummaryTab : function() {};
 renderPtwSummaryTab = function(readOnly) {
@@ -4573,12 +4579,20 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     if (!body) return;
     const saveBtn = document.getElementById("saveEntryBtn");
     if (saveBtn) saveBtn.style.display = "none";
-    const allPtw = (centralState.ptwRecords || []).filter(r => String(r.status || "").toLowerCase().includes("compli"));
+    const uRole = String(currentUser?.role || "").toLowerCase();
+    const canApprove = uRole.includes("hsse") || uRole.includes("champion") || uRole.includes("admin");
+    const allPtw = (centralState.ptwRecords || []);
     const activeF = (filterTpl || "ALL").toUpperCase();
-    const rows = allPtw.filter(r => activeF === "ALL" || String(r.tplType || "GENERAL").toUpperCase() === activeF);
-    const tabs = [["ALL","All Complied (" + allPtw.length + ")"],["GENERAL","Master PTW"],["HOTWORK","Hot Work"],["CONFINED","Confined Space"],["ELECTRICAL","Electrical"],["HEIGHTS","Work at Heights"],["LIFTING","Lifting & Rigging"]];
+    const rows = allPtw.filter(r => activeF === "ALL" || (activeF === "PENDING" ? !String(r.status || "").toLowerCase().includes("compli") : String(r.tplType || "GENERAL").toUpperCase() === activeF));
+    const pendCnt = allPtw.filter(r => !String(r.status || "").toLowerCase().includes("compli")).length;
+    const tabs = [["ALL","All Permits (" + allPtw.length + ")"],["PENDING","⏳ Pending Approval (" + pendCnt + ")"],["GENERAL","Master PTW"],["HOTWORK","Hot Work"],["CONFINED","Confined Space"],["ELECTRICAL","Electrical"],["HEIGHTS","Work at Heights"],["LIFTING","Lifting & Rigging"]];
     const pillHtml = tabs.map(([c, l]) => '<button type="button" class="btn ' + (activeF === c ? "btn-sky" : "btn-dark") + '" style="padding:4px 9px;font-size:11px" onclick="renderPtwSummaryTab(' + !!readOnly + ',\'' + c + '\')">' + l + '</button>').join("");
-    const trHtml = rows.length ? rows.map((r, i) => '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td><span class="badge b-green">Complied</span></td><td>' + (r.fileUrl ? '<button type="button" class="btn btn-emerald" style="padding:2px 7px;font-size:10px" onclick="openPortalFileViewer(\'' + r.fileUrl + '\',\'' + (r.seriesNo || "PTW") + '\')">📎 File</button> ' : '') + '<button type="button" class="btn btn-sky" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">👁️ View/Edit</button></td></tr>').join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:18px">No Complied Permits found under this category yet.</td></tr>';
+    const trHtml = rows.length ? rows.map(r => {
+      const isComp = String(r.status || "").toLowerCase().includes("compli");
+      const stBadge = isComp ? '<span class="badge b-green">Complied</span>' : '<span class="badge b-amber">Pending HSSE Sign</span>';
+      const actBtn = (!isComp && canApprove) ? '<button type="button" class="btn btn-amber" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">✍️ Sign &amp; Approve</button>' : '<button type="button" class="btn btn-sky" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">👁️ View/Edit</button>';
+      return '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td>' + stBadge + '</td><td>' + (r.fileUrl ? '<button type="button" class="btn btn-emerald" style="padding:2px 7px;font-size:10px" onclick="openPortalFileViewer(\'' + r.fileUrl + '\',\'' + (r.seriesNo || "PTW") + '\')">📎 File</button> ' : '') + actBtn + '</td></tr>';
+    }).join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:18px">No permits found under this filter yet.</td></tr>';
     body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-dark" onclick="openCleanPtwForm(\'GENERAL\')">← Back to Permit Form</button>' + pillHtml + '</div>' +
       '<div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>';
   };
