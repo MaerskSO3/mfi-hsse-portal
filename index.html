@@ -3853,8 +3853,8 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
     ptwMkInp("Remarks / Notes", "ptw_remarks", "text", d.remarks || "", "Additional notes")
   );
   host.appendChild(g2);
-           const uRole = String(currentUser?.role || "").toLowerCase();
-      const canSignMaersk = uRole.includes("hsse") || uRole.includes("champion") || uRole.includes("admin");
+        const uRole = String((typeof userProfile !== "undefined" && userProfile?.role) || currentUser?.role || "").toLowerCase();
+      const canSignMaersk = ["owner", "officer", "safety_officer", "safety_champion", "admin"].some(r => uRole.includes(r)) || (currentUser?.email === "maerskhsse.s03@gmail.com");
       const sigBox = document.createElement("div"); sigBox.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px;";
       [["sig_applicant","Permit Applicant Signature"],["sig_hsse","HSE Officer Signature"],["sig_pm","PM / Area Supervisor Signature"],["sig_noted","Maersk HSSE Dept Signature"]].forEach(([sid, slbl]) => {
         const isLocked = (sid === "sig_noted" && !canSignMaersk);
@@ -4691,6 +4691,36 @@ function openWireframeModal(code, readOnly, tabId, editData) {
         return origPush.apply(this, arguments);
       };
     }
+  })();
+  (function() {
+    window.openPtwApprovalQueue = function() {
+      const pend = (centralState.ptwRecords || []).filter(r => !String(r.status || "").toLowerCase().includes("compli"));
+      document.getElementById("modalTitle").textContent = "⏳ PTW for Approval — Pending Permits (" + pend.length + ")";
+      const saveBtn = document.getElementById("saveEntryBtn");
+      if (saveBtn) saveBtn.style.display = "none";
+      const rows = pend.length ? pend.map(r => '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td><span class="badge b-amber">Pending Approval</span></td><td><button type="button" class="btn btn-emerald" style="padding:4px 10px;font-size:11px;font-weight:800" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">✅ Approve</button></td></tr>').join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:20px">✅ All permits are approved and complied! No pending PTWs right now.</td></tr>';
+      document.getElementById("modalBody").innerHTML = '<div style="margin-bottom:8px;font-size:12px;color:#cbd5e1">Click <b>✅ Approve</b> on any pending permit below to open the form, sign <b>Maersk HSSE Dept Signature</b>, and save as <b>Complied</b>.</div><div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      document.getElementById("entryModal").classList.add("open");
+    };
+    function syncPtwApprovalPromptBtn() {
+      const clinicBtn = Array.from(document.querySelectorAll("button")).find(b => /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || ""));
+      if (!clinicBtn || !clinicBtn.parentElement) return;
+      const pendCnt = (centralState.ptwRecords || []).filter(r => !String(r.status || "").toLowerCase().includes("compli")).length;
+      let btn = document.getElementById("ptwApprovalPromptBtn");
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.id = "ptwApprovalPromptBtn";
+        btn.type = "button";
+        btn.className = "btn btn-amber";
+        btn.style.cssText = "font-weight:800;white-space:nowrap;";
+        btn.onclick = openPtwApprovalQueue;
+        clinicBtn.parentElement.insertBefore(btn, clinicBtn);
+      }
+      btn.innerHTML = pendCnt > 0 ? ("⏳ PTW for Approval (" + pendCnt + ")") : "✅ PTW for Approval (0)";
+      btn.className = "btn " + (pendCnt > 0 ? "btn-amber" : "btn-dark");
+    }
+    setInterval(syncPtwApprovalPromptBtn, 1500);
+    setTimeout(syncPtwApprovalPromptBtn, 400);
   })();
 
   </script>
