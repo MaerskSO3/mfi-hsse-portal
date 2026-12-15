@@ -4556,6 +4556,129 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       return q;
     };
   })();
+  (function() {
+    function disableAllPrintButtons() {
+      document.querySelectorAll("button").forEach(btn => {
+        if (/print\s*\/?\s*save\s*pdf/i.test(btn.textContent || "")) {
+          btn.disabled = true;
+          btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); return false; };
+          btn.style.cssText += ";opacity:0.4;pointer-events:none;cursor:not-allowed;";
+        }
+      });
+    }
+    disableAllPrintButtons();
+    new MutationObserver(disableAllPrintButtons).observe(document.body, { childList: true, subtree: true });
+  })();
+  window.renderPtwSummaryTab = function(readOnly, filterTpl) {
+    const body = document.getElementById("modalBody");
+    if (!body) return;
+    const saveBtn = document.getElementById("saveEntryBtn");
+    if (saveBtn) saveBtn.style.display = "none";
+    const allPtw = (centralState.ptwRecords || []).filter(r => String(r.status || "").toLowerCase().includes("compli"));
+    const activeF = (filterTpl || "ALL").toUpperCase();
+    const rows = allPtw.filter(r => activeF === "ALL" || String(r.tplType || "GENERAL").toUpperCase() === activeF);
+    const tabs = [["ALL","All Complied (" + allPtw.length + ")"],["GENERAL","Master PTW"],["HOTWORK","Hot Work"],["CONFINED","Confined Space"],["ELECTRICAL","Electrical"],["HEIGHTS","Work at Heights"],["LIFTING","Lifting & Rigging"]];
+    const pillHtml = tabs.map(([c, l]) => '<button type="button" class="btn ' + (activeF === c ? "btn-sky" : "btn-dark") + '" style="padding:4px 9px;font-size:11px" onclick="renderPtwSummaryTab(' + !!readOnly + ',\'' + c + '\')">' + l + '</button>').join("");
+    const trHtml = rows.length ? rows.map((r, i) => '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td><span class="badge b-green">Complied</span></td><td>' + (r.fileUrl ? '<button type="button" class="btn btn-emerald" style="padding:2px 7px;font-size:10px" onclick="openPortalFileViewer(\'' + r.fileUrl + '\',\'' + (r.seriesNo || "PTW") + '\')">📎 File</button> ' : '') + '<button type="button" class="btn btn-sky" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">👁️ View/Edit</button></td></tr>').join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:18px">No Complied Permits found under this category yet.</td></tr>';
+    body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-dark" onclick="openCleanPtwForm(\'GENERAL\')">← Back to Permit Form</button>' + pillHtml + '</div>' +
+      '<div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>';
+  };
+  window.openSavedPtwForEdit = function(seriesNo) {
+    const rec = (centralState.ptwRecords || []).find(r => r.seriesNo === seriesNo);
+    if (!rec) return;
+    openCleanPtwForm(rec.tplType || "GENERAL", false, rec);
+  };
+  (function() {
+    window._globalModalUploadedUrls = [];
+    function injectGlobalFileUploadBox() {
+      const mBody = document.getElementById("modalBody");
+      const mModal = document.getElementById("entryModal");
+      if (!mBody || !mModal || !mModal.classList.contains("open")) return;
+      if (document.getElementById("globalMultiFileBox") || document.getElementById("ptwOfficialFormHost")) return;
+      const box = document.createElement("div");
+      box.id = "globalMultiFileBox";
+      box.style.cssText = "margin-top:12px;padding:10px;background:#0f172a;border:1px dashed #38bdf8;border-radius:8px;";
+      box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px"><label style="font-size:11px;font-weight:700;color:#38bdf8;margin:0">📎 Attach Evidence / Supporting Files (PDF, Image, Excel, Word — Centralized Sync)</label><button type="button" class="btn btn-sky" style="padding:3px 9px;font-size:11px" onclick="addMoreGlobalFileInput()">+ Add File</button></div><div id="globalFileInputsList"><input type="file" class="global-modal-file" style="margin-bottom:4px" /></div><div id="globalFileStatus" style="font-size:10px;color:#94a3b8;margin-top:4px"></div>';
+      const anchor = Array.from(mBody.children).find(el => /open google sheet|save|upload/i.test(el.textContent || ""));
+      if (anchor) mBody.insertBefore(box, anchor); else mBody.appendChild(box);
+    }
+    window.addMoreGlobalFileInput = function() {
+      const list = document.getElementById("globalFileInputsList");
+      if (!list) return;
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.className = "global-modal-file";
+      inp.style.marginBottom = "4px";
+      list.appendChild(inp);
+    };
+    window.uploadPendingGlobalModalFiles = async function() {
+      const inputs = Array.from(document.querySelectorAll(".global-modal-file"));
+      const files = inputs.flatMap(i => Array.from(i.files || []));
+      if (!files.length) return window._globalModalUploadedUrls || [];
+      const st = document.getElementById("globalFileStatus");
+      if (st) st.textContent = "⏳ Uploading " + files.length + " file(s) to Supabase & Google Sheet...";
+      const urls = [];
+      for (const f of files) {
+        const u = await uploadFileToStorage(f, "evidence");
+        if (u) urls.push(u);
+      }
+      window._globalModalUploadedUrls = urls;
+      if (st) st.textContent = urls.length ? "✅ Uploaded " + urls.length + " file(s)!" : "⚠️ File upload skipped.";
+      return urls;
+    };
+    new MutationObserver(injectGlobalFileUploadBox).observe(document.body, { childList: true, subtree: true, attributes: true });
+  })();
+  window.openPortalFileViewer = function(url, title) {
+    if (!url) return;
+    const urls = String(url).split(/\s*,\s*|\s*\|\s*/).filter(u => u.startsWith("http"));
+    if (!urls.length) return;
+    const isOffice = u => /\.(xlsx?|docx?|pptx?)(\?|$)/i.test(u);
+    const frameSrc = u => isOffice(u) ? "https://live.com" + encodeURIComponent(u) : u;
+    const tabs = urls.length > 1 ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + urls.map((u, idx) => '<button type="button" class="btn btn-sky" style="padding:3px 9px;font-size:11px" onclick="document.getElementById(\'portalFileFrame\').src=\'' + frameSrc(u) + '\';document.getElementById(\'portalFileExtLink\').href=\'' + u + '\'">📄 File ' + (idx + 1) + '</button>').join("") + '</div>' : '';
+    document.getElementById("modalTitle").textContent = "📂 In-Portal File Viewer — " + (title || "Attached Evidence");
+    const saveBtn = document.getElementById("saveEntryBtn");
+    if (saveBtn) saveBtn.style.display = "none";
+    document.getElementById("modalBody").innerHTML = tabs + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><a id="portalFileExtLink" href="' + urls[0] + '" target="_blank" rel="noopener" class="btn btn-emerald" style="padding:4px 10px;font-size:11px;text-decoration:none">⬇️ Open / Download Original</a></div><iframe id="portalFileFrame" src="' + frameSrc(urls[0]) + '" style="width:100%;height:70vh;border:1px solid #334155;border-radius:8px;background:#ffffff"></iframe>';
+    document.getElementById("entryModal").classList.add("open");
+  };
+  (function() {
+    document.addEventListener("click", async function(e) {
+      const btn = e.target.closest("button");
+      if (!btn || !document.getElementById("globalMultiFileBox")) return;
+      if (/save|upload/i.test(btn.textContent || "") && !btn.dataset.fileHooked) {
+        const hasFiles = Array.from(document.querySelectorAll(".global-modal-file")).some(i => i.files && i.files.length);
+        if (hasFiles) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const urls = await uploadPendingGlobalModalFiles();
+          document.querySelectorAll(".global-modal-file").forEach(i => { i.value = ""; });
+          btn.dataset.fileHooked = "1";
+          btn.click();
+          delete btn.dataset.fileHooked;
+          if (urls.length && typeof showSaveToast === "function") showSaveToast("Saved with " + urls.length + " attached file(s)!");
+        }
+      }
+    }, true);
+    document.addEventListener("click", function(e) {
+      const a = e.target.closest("#modalBody a[href^='http']");
+      if (!a || /docs\.google\.com\/spreadsheets/i.test(a.href)) return;
+      e.preventDefault();
+      openPortalFileViewer(a.href, a.textContent.trim() || "Evidence File");
+    });
+  })();
+  (function() {
+    if (typeof window.pushToGoogleSheet === "function") {
+      const origPush = window.pushToGoogleSheet;
+      window.pushToGoogleSheet = function(payload) {
+        const extra = (window._globalModalUploadedUrls || []).join(" | ");
+        if (extra && payload) {
+          payload.fileUrl = [payload.fileUrl, extra].filter(Boolean).join(" | ");
+          payload.details = [payload.details, "Attached Files: " + extra].filter(Boolean).join(" | ");
+          window._globalModalUploadedUrls = [];
+        }
+        return origPush.apply(this, arguments);
+      };
+    }
+  })();
 
   </script>
 </body>
