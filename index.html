@@ -4409,8 +4409,9 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
     if (btn) { btn.disabled = false; btn.textContent = "💾 Save"; }
     await syncAllDataFromCloud();
     if (typeof renderExecDashboard === "function") renderExecDashboard();
-    renderPtwSummaryTab(false);
-    showSaveToast("Permit " + seriesNo + " saved & synced to File Vault, Supabase & Google Sheet!");
+        renderPtwSummaryTab(false);
+    if (typeof renderOfficialPtwForm === "function") renderOfficialPtwForm(tplType, false, null);
+    showSaveToast("Permit " + seriesNo + " saved & form cleared for next entry!");
   }
 
 var _prevRenderPtwSummaryClean = renderPtwSummaryTab;
