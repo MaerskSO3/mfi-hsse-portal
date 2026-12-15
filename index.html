@@ -4633,7 +4633,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     const urls = String(url).split(/\s*,\s*|\s*\|\s*/).filter(u => u.startsWith("http"));
     if (!urls.length) return;
     const isOffice = u => /\.(xlsx?|docx?|pptx?)(\?|$)/i.test(u);
-    const frameSrc = u => isOffice(u) ? "https://live.com" + encodeURIComponent(u) : u;
+        const frameSrc = u => isOffice(u) ? (["https:/","https://google.com","gview?embedded=true&url="].join("/") + encodeURIComponent(u)) : u;
     const tabs = urls.length > 1 ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + urls.map((u, idx) => '<button type="button" class="btn btn-sky" style="padding:3px 9px;font-size:11px" onclick="document.getElementById(\'portalFileFrame\').src=\'' + frameSrc(u) + '\';document.getElementById(\'portalFileExtLink\').href=\'' + u + '\'">📄 File ' + (idx + 1) + '</button>').join("") + '</div>' : '';
     document.getElementById("modalTitle").textContent = "📂 In-Portal File Viewer — " + (title || "Attached Evidence");
     const saveBtn = document.getElementById("saveEntryBtn");
