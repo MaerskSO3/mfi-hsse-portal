@@ -4409,8 +4409,15 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
     if (btn) { btn.disabled = false; btn.textContent = "💾 Save"; }
     await syncAllDataFromCloud();
     if (typeof renderExecDashboard === "function") renderExecDashboard();
-        renderPtwSummaryTab(false);
+       const ptwHost = document.getElementById("ptwOfficialFormHost");
+    if (ptwHost) {
+      ptwHost.querySelectorAll("input, textarea").forEach(el => { if (el.type === "checkbox" || el.type === "radio") el.checked = false; else if (el.type !== "file") el.value = ""; });
+      ptwHost.querySelectorAll("canvas").forEach(c => { c.getContext("2d").clearRect(0, 0, c.width, c.height); c.dataset.signed = ""; });
+    }
+    renderPtwSummaryTab(false);
     if (typeof renderOfficialPtwForm === "function") renderOfficialPtwForm(tplType, false, null);
+    const mBody = document.getElementById("modalBody");
+    if (mBody) mBody.scrollTop = 0;
     showSaveToast("Permit " + seriesNo + " saved & form cleared for next entry!");
   }
 
