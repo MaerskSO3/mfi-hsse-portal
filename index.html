@@ -4596,7 +4596,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-dark" onclick="openCleanPtwForm(\'GENERAL\')">← Back to Permit Form</button>' + pillHtml + '</div>' +
       '<div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>';
   };
-    window.openSavedPtwForEdit = function(seriesNo) {
+     window.openSavedPtwForEdit = function(seriesNo) {
     const rec = (centralState.ptwRecords || []).find(r => r.seriesNo === seriesNo);
     if (!rec) return;
     const tpl = (rec.tplType || "GENERAL").toUpperCase();
@@ -4609,6 +4609,16 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     document.getElementById("entryModal").classList.add("open");
     renderOfficialPtwForm(tpl, false, rec);
     setTimeout(() => {
+      const sv = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null && v !== "") el.value = v; };
+      sv("ptw_company", rec.company); sv("ptw_depot", rec.depot); sv("ptw_risk", rec.risk); sv("ptw_loc", rec.location);
+      sv("ptw_start", rec.start); sv("ptw_end", rec.end); sv("ptw_wmo", rec.wmo); sv("ptw_jha", rec.jha);
+      sv("ptw_manpower", rec.manpower); sv("ptw_scope", rec.scope); sv("ptw_equip", rec.equip); sv("ptw_rigger", rec.rigger);
+      sv("ptw_watchman", rec.watchman); sv("ptw_applicant", rec.applicant); sv("ptw_contact", rec.contact);
+      sv("ptw_pm", rec.pm); sv("ptw_pm_contact", rec.pmContact); sv("ptw_hsse", rec.hsse); sv("ptw_hsse_contact", rec.hsseContact);
+      sv("ptw_noted", rec.noted); sv("ptw_remarks", rec.remarks); sv("ptw_prec_other", rec.precOther);
+      sv("ptw_cat_other", rec.catOther); sv("ptw_ppe_other", rec.ppeOther); sv("ptw_hot_other", rec.hotOther);
+      const tickAll = (name, arr) => { (arr || []).forEach(val => { document.querySelectorAll('input[name="' + name + '"]').forEach(cb => { if (cb.value === val) cb.checked = true; }); }); };
+      tickAll("ptw_prec", rec.prec); tickAll("ptw_cat", rec.cat); tickAll("ptw_ppe", rec.ppe); tickAll("ptw_hot_type", rec.hotType); tickAll("ptw_hot_ctrl", rec.hotCtrl);
       if (rec.sigPngs) {
         [["sig_applicant", rec.sigPngs.app], ["sig_hsse", rec.sigPngs.hsse], ["sig_pm", rec.sigPngs.pm], ["sig_noted", rec.sigPngs.noted]].forEach(([cid, url]) => {
           const c = document.getElementById(cid);
@@ -4617,8 +4627,9 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       }
       const subBtn = document.getElementById("ptwOfficialSaveBtn");
       if (subBtn) { subBtn.textContent = "✅ Approve & Sync PTW (" + rec.seriesNo + ")"; subBtn.onclick = () => saveCleanPtwRecord(tpl, rec.seriesNo); }
-    }, 120);
+    }, 150);
   };
+
   (function() {
     window._globalModalUploadedUrls = [];
     function injectGlobalFileUploadBox() {
