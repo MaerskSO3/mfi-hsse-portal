@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MFI HSSE" />
    <script>document.write('<scr'+'ipt src="htt'+'ps://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></scr'+'ipt>');</script>
+   <script>document.write('<scr'+'ipt src="htt'+'ps://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></scr'+'ipt><scr'+'ipt src="htt'+'ps://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></scr'+'ipt>');</script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #020617; color: #f1f5f9; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -363,7 +364,7 @@
       <div id="modalBody" class="modal-body"></div>
       <div class="modal-foot">
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn btn-dark" onclick="window.print()">🖨️ Print / Save PDF</button>
+              <button type="button" id="footerPrintPdfBtn" class="btn btn-sky" onclick="openCustomPtwPdfPreview()">🖨️ Print / Save PDF</button>
           <button type="button" id="footerEditBtn" class="btn" style="background:#d97706;color:#fff" onclick="openUniversalEditEntryPicker(currentModalContext?.code || '')">✏️ Edit Entry</button>
           <button type="button" id="footerDeleteBtn" class="btn btn-red" onclick="openUniversalDeleteEntryPicker(currentModalContext?.code || '')">🗑️ Delete Entry</button>
         </div>
@@ -4452,12 +4453,7 @@ renderPtwSummaryTab = function(readOnly) {
       }
     });
   }
-  var modalFoot = document.getElementById("wfSubmitBtn") && document.getElementById("wfSubmitBtn").parentElement;
-  if (modalFoot) {
-    Array.from(modalFoot.querySelectorAll("button")).forEach(function(b) {
-      if (b.textContent.indexOf("Print") !== -1 || b.textContent.indexOf("PDF") !== -1) b.remove();
-    });
-  }
+
 };
 // === FIX PTW ROW EDIT, CHECKBOX RESTORE & CLEAN SUMMARY TABLE ===
 function openWireframeModal(code, readOnly, tabId, editData) {
@@ -4788,5 +4784,272 @@ function openWireframeModal(code, readOnly, tabId, editData) {
   })();
 
   </script>
+<script>
+(function() {
+  function getActivePtwPdfData(seriesNo) {
+    if (seriesNo) {
+      var found = (window.centralState && centralState.ptwRecords || []).find(function(r) { return r.seriesNo === seriesNo; });
+      if (found) return found;
+    }
+    var gv = function(id) { return (document.getElementById(id) && document.getElementById(id).value || "").trim(); };
+    var gc = function(cls) { return Array.from(document.querySelectorAll("." + cls + ":checked")).map(function(x) { return x.value; }); };
+    var getCanvas = function(id) {
+      var c = document.getElementById(id);
+      return (c && c.dataset && c.dataset.signed === "1") ? c.toDataURL("image/png") : "";
+    };
+    var workers = Array.from(document.querySelectorAll("#ptw_workers_list .ptw-worker-row")).map(function(r) {
+      return {
+        shift: (r.querySelector(".w-shift") && r.querySelector(".w-shift").value) || "DAY SHIFT",
+        name: (r.querySelector(".w-name") && r.querySelector(".w-name").value || "").trim(),
+        position: (r.querySelector(".w-pos") && r.querySelector(".w-pos").value || "").trim()
+      };
+    }).filter(function(w) { return w.name; });
+    var titleTxt = (document.getElementById("modalTitle") && document.getElementById("modalTitle").textContent || "");
+    var mSeries = titleTxt.match(/MFI-DVO-HSSE-PTW-04-\d+/);
+    var savedRec = mSeries ? ((window.centralState && centralState.ptwRecords || []).find(function(r) { return r.seriesNo === mSeries[0]; }) || {}) : {};
+    var prevSigs = savedRec.sigPngs || {};
+    return {
+      seriesNo: mSeries ? mSeries[0] : (savedRec.seriesNo || "MFI-DVO-HSSE-PTW-04-PREVIEW"),
+      tplType: (window._activePtwTplType || savedRec.tplType || "GENERAL").toUpperCase(),
+      company: gv("ptw_company") || savedRec.company || "",
+      depot: gv("ptw_depot") || savedRec.depot || "",
+      risk: gv("ptw_risk") || savedRec.risk || "",
+      location: gv("ptw_loc") || savedRec.location || "",
+      start: gv("ptw_start") || savedRec.start || "",
+      end: gv("ptw_end") || savedRec.end || "",
+      wmo: gv("ptw_wmo") || savedRec.wmo || savedRec.wms || "",
+      jha: gv("ptw_jha") || savedRec.jha || "",
+      manpower: gv("ptw_manpower") || savedRec.manpower || "",
+      scope: gv("ptw_scope") || savedRec.scope || "",
+      equip: gv("ptw_equip") || savedRec.equip || "",
+      rigger: gv("ptw_rigger") || savedRec.rigger || "",
+      watchman: gv("ptw_watchman") || savedRec.watchman || "",
+      applicant: gv("ptw_applicant") || savedRec.applicant || "",
+      contact: gv("ptw_contact") || savedRec.contact || "",
+      pm: gv("ptw_pm") || savedRec.pm || "",
+      pmContact: gv("ptw_pm_contact") || savedRec.pmContact || "",
+      hsse: gv("ptw_hsse") || savedRec.hsse || "",
+      hsseContact: gv("ptw_hsse_contact") || savedRec.hsseContact || "",
+      noted: gv("ptw_noted") || savedRec.noted || "",
+      prec: gc("ptw_prec").length ? gc("ptw_prec") : (savedRec.prec || []),
+      precOther: gv("ptw_prec_other") || savedRec.precOther || "",
+      cat: gc("ptw_cat").length ? gc("ptw_cat") : (savedRec.cat || []),
+      catOther: gv("ptw_cat_other") || savedRec.catOther || "",
+      ppe: gc("ptw_ppe").length ? gc("ptw_ppe") : (savedRec.ppe || []),
+      ppeOther: gv("ptw_ppe_other") || savedRec.ppeOther || "",
+      hotType: gc("ptw_hot_type").length ? gc("ptw_hot_type") : (savedRec.hotType || []),
+      hotOther: gv("ptw_hot_other") || savedRec.hotOther || "",
+      hotCtrl: gc("ptw_hot_ctrl").length ? gc("ptw_hot_ctrl") : (savedRec.hotCtrl || []),
+      workers: workers.length ? workers : (savedRec.workers || []),
+      sigPngs: {
+        app: getCanvas("sig_applicant") || prevSigs.app || "",
+        hsse: getCanvas("sig_hsse") || prevSigs.hsse || "",
+        pm: getCanvas("sig_pm") || prevSigs.pm || "",
+        noted: getCanvas("sig_noted") || prevSigs.noted || ""
+      }
+    };
+  }
+  async function embedSigImg(pdfDoc, page, url, x, y, w, h) {
+    if (!url) return;
+    try {
+      var res = await fetch(url);
+      var bytes = await res.arrayBuffer();
+      var img = await pdfDoc.embedPng(bytes);
+      page.drawImage(img, { x: x, y: y, width: w, height: h });
+    } catch (e) {}
+  }
+
+  async function buildFilledPtwPdfBytes(rec) {
+    var isHot = String(rec.tplType || "").toUpperCase().indexOf("HOT") !== -1;
+    var tplFile = isHot ? "./hotwork_ptw.pdf" : "./master_ptw.pdf";
+    var res = await fetch(tplFile);
+    if (!res.ok) throw new Error("Template PDF not found: " + tplFile);
+    var existingPdfBytes = await res.arrayBuffer();
+    var pdfDoc = await PDFLib.PDFDocument.load(existingPdfBytes);
+    var page = pdfDoc.getPages()[0];
+    var font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+    var bold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    var pageH = page.getHeight();
+    var txt = function(val, x, yTop, size, isBold, maxW) {
+      var s = String(val || "").trim();
+      if (!s) return;
+      page.drawText(s, { x: x, y: pageH - yTop, size: size || 8, font: isBold ? bold : font, maxWidth: maxW || 400 });
+    };
+    var chk = function(cond, x, yTop) {
+      if (!cond) return;
+      page.drawText("X", { x: x, y: pageH - yTop, size: 9, font: bold });
+    };
+    var has = function(arr, needle) {
+      return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
+    };
+    if (!isHot) {
+      txt(rec.seriesNo, 470, 52, 8, true, 125);
+      txt(rec.wmo, 470, 66, 8, false, 125);
+      txt(rec.jha, 470, 80, 8, false, 125);
+      txt(rec.company, 108, 121, 8, true, 240);
+      txt((rec.start || "").split("T")[0], 455, 121, 8, false, 130);
+      txt(rec.scope, 165, 135, 8, false, 415);
+      txt((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 115, 149, 8, false, 465);
+      txt(rec.start, 118, 163, 8, false, 175);
+      txt(rec.end, 335, 163, 8, false, 175);
+      txt(rec.manpower, 535, 163, 8, true, 50);
+      var precMap = [
+        ["Job Hazard Analysis", 41, 198], ["Signages and Barricades", 41, 210], ["Confined Space Entry", 41, 222],
+        ["Inspection and Tagging", 41, 234], ["Excavation Pre-Inspection", 41, 246], ["Lock Out and Tag Out", 41, 258],
+        ["Hot Work Permit", 41, 270], ["Fall Protection", 41, 282],
+        ["Tools and Equipment", 220, 198], ["Fire and Emergency", 220, 210], ["Traffic Management Plan", 220, 222],
+        ["Required Certificates", 220, 234], ["Toolbox Meeting", 220, 246], ["Coordination, Consultation", 220, 258],
+        ["Dust Control", 220, 270], ["Adequate Ventilation", 220, 282],
+        ["Anchorage Point", 415, 198], ["Fall Arrest System", 415, 210], ["Adequate Illumination", 415, 222],
+        ["Lifting Plan", 415, 234], ["Lifting Gears", 415, 246], ["Work Method Statement", 415, 258]
+      ];
+      precMap.forEach(function(p) { chk(has(rec.prec, p[0]), p[1], p[2]); });
+      if (rec.precOther) { chk(true, 415, 270); txt(rec.precOther, 462, 270, 7, false, 125); }
+      var catMap = [
+        ["Hot Work Permit", 41, 313], ["Cold Work Permit", 41, 326], ["Confined Space Entry", 41, 339], ["Electrical Work Permit", 41, 352],
+        ["Lifting Permit", 308, 313], ["Road Closure", 308, 326], ["Excavation Permit", 308, 339]
+      ];
+      catMap.forEach(function(c) { chk(has(rec.cat, c[0]), c[1], c[2]); });
+      if (rec.catOther) { chk(true, 308, 352); txt(rec.catOther, 355, 352, 7, false, 225); }
+      var ppeMap = [
+        ["Hard Hat", 41, 383], ["Reflectorized Vest", 41, 396], ["Safety Shoes", 41, 409], ["Safety Gloves", 41, 422],
+        ["Working Pants", 220, 383], ["Ear Plugs", 220, 396], ["Face Shield", 220, 409], ["Safety Goggles", 220, 422],
+        ["Full Body Harness", 415, 383], ["Rain Coat", 415, 396]
+      ];
+      ppeMap.forEach(function(e) { chk(has(rec.ppe, e[0]), e[1], e[2]); });
+      if (rec.ppeOther) { chk(true, 415, 409); txt(rec.ppeOther, 462, 409, 7, false, 125); }
+      txt(rec.equip, 55, 456, 8, false, 315);
+      txt(rec.rigger, 402, 456, 8, false, 180);
+      var rLow = String(rec.risk || "").toLowerCase();
+      chk(rLow.indexOf("low") !== -1, 145, 515);
+      chk(rLow.indexOf("med") !== -1, 305, 515);
+      chk(rLow.indexOf("high") !== -1, 470, 515);
+      txt(rec.applicant, 115, 578, 8, true, 165);
+      txt(rec.contact, 115, 591, 8, false, 165);
+      txt(rec.hsse, 405, 578, 8, true, 175);
+      txt(rec.hsseContact, 405, 591, 8, false, 175);
+      txt(rec.pm, 115, 650, 8, true, 165);
+      txt(rec.pmContact, 115, 663, 8, false, 165);
+      txt(rec.noted, 405, 650, 8, true, 175);
+      var sigs = rec.sigPngs || {};
+      await embedSigImg(pdfDoc, page, sigs.app, 120, pageH - 565, 110, 28);
+      await embedSigImg(pdfDoc, page, sigs.hsse, 410, pageH - 565, 110, 28);
+      await embedSigImg(pdfDoc, page, sigs.pm, 120, pageH - 637, 110, 28);
+      await embedSigImg(pdfDoc, page, sigs.noted, 410, pageH - 637, 110, 28);
+    } else {
+      txt(rec.seriesNo, 142, 74, 8, true, 160);
+      txt((rec.start || "").split("T")[0], 418, 74, 8, false, 160);
+      txt(rec.wmo, 142, 88, 8, false, 160);
+      txt((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 418, 88, 8, false, 160);
+      txt(rec.company, 142, 102, 8, true, 430);
+      var isStat = String(rec.risk || "").toLowerCase().indexOf("stationary") !== -1;
+      chk(!isStat, 104, 134);
+      chk(isStat, 368, 134);
+      txt(rec.start, isStat ? 425 : 155, 148, 7, false, 145);
+      txt(rec.end, isStat ? 425 : 155, 162, 7, false, 145);
+      txt(rec.scope, 185, 184, 8, false, 395);
+      txt(rec.manpower, 145, 200, 8, false, 160);
+      txt(rec.watchman, 390, 200, 8, false, 190);
+      txt(rec.equip, 55, 232, 8, false, 240);
+      var hTypes = [["Oxy acetylene", 322, 230], ["Arc Welding", 440, 230], ["Blow Torch", 322, 243], ["Power Tools", 440, 243]];
+      hTypes.forEach(function(ht) { chk(has(rec.hotType, ht[0]), ht[1], ht[2]); });
+      if (rec.hotOther) { chk(true, 322, 256); txt(rec.hotOther, 372, 256, 7, false, 200); }
+      var attMap = [["Risk Assessment", 148, 274], ["Job Safety Analysis", 252, 274], ["Method of Statement", 365, 274], ["Drawings", 482, 274]];
+      attMap.forEach(function(at) { chk(has(rec.hotType, at[0]) || has(rec.prec, at[0]), at[1], at[2]); });
+      for (var i = 1; i <= 18; i++) {
+        var prefix = i + ".";
+        var isYes = (rec.hotCtrl || []).some(function(c) { return String(c).trim().indexOf(prefix) === 0; });
+        chk(isYes, 524, 301 + ((i - 1) * 14.3));
+      }
+      txt(rec.jha, 142, 578, 8, false, 160);
+      txt(rec.rigger, 418, 578, 8, false, 160);
+      txt(rec.applicant, 85, 650, 7, true, 120);
+      txt(rec.pm, 250, 650, 7, true, 120);
+      txt(rec.noted || rec.hsse, 425, 650, 7, true, 145);
+      var sigsH = rec.sigPngs || {};
+      await embedSigImg(pdfDoc, page, sigsH.app, 85, pageH - 638, 100, 26);
+      await embedSigImg(pdfDoc, page, sigsH.pm, 250, pageH - 638, 100, 26);
+      await embedSigImg(pdfDoc, page, sigsH.noted || sigsH.hsse, 425, pageH - 638, 110, 26);
+    }
+    return await pdfDoc.save();
+  }
+  window.openCustomPtwPdfPreview = async function(seriesNo) {
+    try {
+      var rec = getActivePtwPdfData(seriesNo);
+      if (typeof showSaveToast === "function") showSaveToast("Preparing 1-page " + (rec.tplType || "PTW") + " PDF...");
+      var pdfBytes = await buildFilledPtwPdfBytes(rec);
+      var blob = new Blob([pdfBytes], { type: "application/pdf" });
+      var blobUrl = URL.createObjectURL(blob);
+      var oldM = document.getElementById("customPtwPdfModal");
+      if (oldM) oldM.remove();
+      var ov = document.createElement("div");
+      ov.id = "customPtwPdfModal";
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:99999;display:flex;flex-direction:column;";
+      ov.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:#0f172a;border-bottom:1px solid #334155;flex-wrap:wrap">' +
+        '<div style="color:#fff;font-weight:700;font-size:13px">📄 ' + rec.seriesNo + ' (' + rec.tplType + ')</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button type="button" id="ptwMobPrintBtn" class="btn btn-sky" style="padding:7px 14px;font-size:12px">🖨️ Print Permit</button>' +
+          '<a id="ptwMobDlBtn" href="' + blobUrl + '" download="' + rec.seriesNo + '.pdf" class="btn btn-green" style="padding:7px 14px;font-size:12px;text-decoration:none">⬇️ Download PDF</a>' +
+          '<button type="button" id="ptwMobCloseBtn" class="btn btn-red" style="padding:7px 12px;font-size:12px">✕ Close</button>' +
+        '</div></div>' +
+        '<div id="ptwPdfCanvasHost" style="flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;align-items:center;background:#1e293b;-webkit-overflow-scrolling:touch"></div>';
+      document.body.appendChild(ov);
+      document.getElementById("ptwMobCloseBtn").onclick = function() { ov.remove(); URL.revokeObjectURL(blobUrl); };
+      var host = document.getElementById("ptwPdfCanvasHost");
+      if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = "htt" + "ps://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+        var loadingTask = pdfjsLib.getDocument({ data: pdfBytes });
+        var pdf = await loadingTask.promise;
+        var page = await pdf.getPage(1);
+        var scale = Math.min(2.2, Math.max(1.3, (window.innerWidth - 28) / page.getViewport({ scale: 1 }).width));
+        var viewport = page.getViewport({ scale: scale });
+        var canvas = document.createElement("canvas");
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        canvas.style.cssText = "max-width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,0.5);touch-action:pinch-zoom;";
+        host.appendChild(canvas);
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+        document.getElementById("ptwMobPrintBtn").onclick = function() {
+          var imgData = canvas.toDataURL("image/png");
+          var w = window.open("", "_blank");
+          if (w) {
+            w.document.write('<html><head><title>' + rec.seriesNo + '</title><style>@page{size:A4 portrait;margin:0}body{margin:0;display:flex;justify-content:center;align-items:center}img{width:100%;max-width:210mm;height:auto}</style></head><body><img src="' + imgData + '" onload="setTimeout(function(){window.print();},250)"/></body></html>');
+            w.document.close();
+          } else {
+            window.location.href = blobUrl;
+          }
+        };
+      } else {
+        host.innerHTML = '<iframe src="' + blobUrl + '" style="width:100%;height:100%;border:none;background:#fff"></iframe>';
+        document.getElementById("ptwMobPrintBtn").onclick = function() { window.open(blobUrl, "_blank"); };
+      }
+    } catch (err) {
+      alert("PDF Preview Error: " + err.message);
+    }
+  };
+
+  setInterval(function() {
+    var wrap = document.getElementById("ptwSummaryCleanWrap");
+    if (!wrap) return;
+    wrap.querySelectorAll("tbody tr").forEach(function(tr) {
+      if (tr.dataset.hasPrintBtn) return;
+      tr.dataset.hasPrintBtn = "1";
+      var td0 = tr.querySelector("td");
+      var actTd = tr.lastElementChild;
+      if (!td0 || !actTd) return;
+      var sNo = td0.textContent.trim();
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-sky";
+      b.style.cssText = "padding:3px 7px;font-size:10px;margin-right:4px;";
+      b.textContent = "🖨️ PDF";
+      b.onclick = function() { openCustomPtwPdfPreview(sNo); };
+      actTd.insertBefore(b, actTd.firstChild);
+    });
+  }, 500);
+})();
+</script>
+
+
 </body>
 </html>
