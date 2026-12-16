@@ -4334,7 +4334,6 @@ async function uploadCanvasSigPng(canvasId, seriesNo, roleKey, existingUrl) {
   var pub = sb.storage.from("hsse-evidence").getPublicUrl(path);
   return (pub && pub.data && pub.data.publicUrl) ? pub.data.publicUrl : (existingUrl || "");
 }
-
 async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
   var btn = document.getElementById("ptwOfficialSaveBtn");
   if (btn) { btn.disabled = true; btn.textContent = "⏳ Saving & Uploading PNGs..."; }
@@ -4347,22 +4346,17 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
       position: (r.querySelector(".w-pos") && r.querySelector(".w-pos").value || "").trim()
     };
   }).filter(function(w) { return w.name; });
-
   var isEdit = Boolean(editSeries);
   var seriesNo = editSeries || commitNextSeriesNo("MFI-DVO-HSSE-PTW-04");
   var prevRec = isEdit ? ((centralState.ptwRecords || []).find(function(r) { return r.seriesNo === seriesNo; }) || {}) : {};
   var prevSigs = prevRec.sigPngs || {};
   var enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : currentUser.email;
-  var roleVal = String((typeof userProfile !== "undefined" && userProfile && userProfile.role) || currentRole || "").toLowerCase();
-  var isOfficer = ["owner", "officer", "safety_officer"].indexOf(roleVal) !== -1 || (currentUser && currentUser.email === "maerskhsse.s03@gmail.com");
-
   var sigPngs = {
     app: await uploadCanvasSigPng("sig_applicant", seriesNo, "applicant", prevSigs.app || ""),
     hsse: await uploadCanvasSigPng("sig_hsse", seriesNo, "hsse", prevSigs.hsse || ""),
     pm: await uploadCanvasSigPng("sig_pm", seriesNo, "pm", prevSigs.pm || ""),
     noted: await uploadCanvasSigPng("sig_noted", seriesNo, "maersk_hse", prevSigs.noted || "")
   };
-
   var fileUrl = existingFileUrl || prevRec.fileUrl || "";
   var fileInput = document.getElementById("ptw_evidence_file");
   if (fileInput && fileInput.files && fileInput.files[0]) {
@@ -4374,68 +4368,63 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
       if (pub && pub.data && pub.data.publicUrl) fileUrl = pub.data.publicUrl;
     }
   }
-         var oldR = prevRec || {};
-    var mergedSigs = Object.assign({}, oldR.sigPngs || {}, sigPngs || {});
-    var isMaerskApproved = Boolean(mergedSigs.noted);
-    var pick = function(v, fb) { return (v !== undefined && v !== null && String(v).trim() !== "") ? v : (fb || ""); };
-    var pickArr = function(a, fb) { return (Array.isArray(a) && a.length > 0) ? a : (fb || []); };
-    var rec = {
-      seriesNo: seriesNo, tplType: tplType, status: isMaerskApproved ? "Complied" : "Pending",
-      company: pick(gv("ptw_company"), oldR.company), depot: pick(gv("ptw_depot"), oldR.depot), risk: pick(gv("ptw_risk"), oldR.risk), location: pick(gv("ptw_loc"), oldR.location),
-      start: pick(gv("ptw_start"), oldR.start), end: pick(gv("ptw_end"), oldR.end), wmo: pick(gv("ptw_wmo"), oldR.wmo), jha: pick(gv("ptw_jha"), oldR.jha),
-      manpower: pick(gv("ptw_manpower"), oldR.manpower), scope: pick(gv("ptw_scope"), oldR.scope), equip: pick(gv("ptw_equip"), oldR.equip), rigger: pick(gv("ptw_rigger"), oldR.rigger),
-      watchman: pick(gv("ptw_watchman"), oldR.watchman), applicant: pick(gv("ptw_applicant"), oldR.applicant), contact: pick(gv("ptw_contact"), oldR.contact),
-      pm: pick(gv("ptw_pm"), oldR.pm), pmContact: pick(gv("ptw_pm_contact"), oldR.pmContact), hsse: pick(gv("ptw_hsse"), oldR.hsse), hsseContact: pick(gv("ptw_hsse_contact"), oldR.hsseContact),
-      noted: pick(gv("ptw_noted"), oldR.noted), remarks: pick(gv("ptw_remarks"), oldR.remarks), prec: pickArr(gc("ptw_prec"), oldR.prec), precOther: pick(gv("ptw_prec_other"), oldR.precOther),
-      cat: pickArr(gc("ptw_cat"), oldR.cat), catOther: pick(gv("ptw_cat_other"), oldR.catOther), ppe: pickArr(gc("ptw_ppe"), oldR.ppe), ppeOther: pick(gv("ptw_ppe_other"), oldR.ppeOther),
-      hotType: pickArr(gc("ptw_hot_type"), oldR.hotType), hotOther: pick(gv("ptw_hot_other"), oldR.hotOther), hotCtrl: pickArr(gc("ptw_hot_ctrl"), oldR.hotCtrl),
-      workers: (workers && workers.length) ? workers : (oldR.workers || []), fileUrl: fileUrl, sigPngs: mergedSigs, encodedBy: enc, timestamp: getManilaTimestamp()
-    };
-
-    if (!centralState.ptwRecords) centralState.ptwRecords = [];
-    var idx = centralState.ptwRecords.findIndex(function(r) { return r.seriesNo === seriesNo; });
-    if (idx !== -1) centralState.ptwRecords[idx] = rec; else centralState.ptwRecords.unshift(rec);
-
-    var vUp = String(rec.company || "").toUpperCase(), baseV = vUp.split(" - ")[0].replace(" RESCUE", "").replace("KODUS", "KUDOS").trim();
-    if (centralState.dualDepotPtw && centralState.dualDepotPtw[baseV]) {
-      if (rec.depot === "Depot 1") centralState.dualDepotPtw[baseV].d1 = "Complied";
-      else if (rec.depot === "Depot 2") centralState.dualDepotPtw[baseV].d2 = "Complied";
-      else { centralState.dualDepotPtw[baseV].d1 = "Complied"; centralState.dualDepotPtw[baseV].d2 = "Complied"; }
-    }
-    if (!isEdit && (vUp.indexOf("RESCUE") !== -1 || (currentModalContext && currentModalContext.isRescueJo))) {
-      if (baseV === "KTC") centralState.ktcRescueCount = (centralState.ktcRescueCount || 0) + 1;
-      if (baseV === "KUDOS") centralState.kodosRescueCount = (centralState.kodosRescueCount || 0) + 1;
-    }
-
-    var isHot = tplType === "HOTWORK";
-    var det = ["Permit Template: " + tplType, "Company / Contractor: " + rec.company, "Depot Location: " + rec.depot, "Risk / Permit Mode: " + rec.risk, "Specific Location: " + rec.location, "Start Date & Time: " + rec.start, "End Date & Time: " + rec.end, "Status: Complied"].join(" | ");
-    det = [det, sigPngs.app ? ("Applicant Signature PNG: " + sigPngs.app) : "", sigPngs.hsse ? ("HSSE Signature PNG: " + sigPngs.hsse) : "", sigPngs.pm ? ("PM Signature PNG: " + sigPngs.pm) : "", sigPngs.noted ? ("Maersk HSE Signature PNG: " + sigPngs.noted) : ""].filter(Boolean).join(" | ");
-    var audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "MFI-DVO-HSSE-PTW-04", seriesNo, det);
-    await saveCentralStateToCloud();
-    const logRes = await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-PTW-04", module_code: "03", report_name: "PERMIT TO WORK (" + tplType + ") [" + seriesNo + "]", depot_location: rec.depot, status: "Complied", file_url: fileUrl, remarks: "SERIES_NO=" + seriesNo + " | " + det, submitted_by: currentUser?.id }]);
-    if (logRes.error) showSaveToast("Vault sync warning: " + logRes.error.message, true);
-    pushToGoogleSheet({ action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo: seriesNo, timestamp: rec.timestamp, moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: isHot ? "MAERSK HOT WORK PERMIT" : "MAERSK WORK PERMIT", docTitle: "PERMIT TO WORK - " + tplType + " (" + rec.company + ")", details: det, location: rec.depot, status: "Complied", fileUrl: fileUrl, sigPngs: sigPngs, ptwRecord: rec, submittedBy: enc, audit: audit });
-
-    if (btn) { btn.disabled = false; btn.textContent = "💾 Save"; }
-    await syncAllDataFromCloud();
-    if (typeof renderExecDashboard === "function") renderExecDashboard();
-       const ptwHost = document.getElementById("ptwOfficialFormHost");
-    if (ptwHost) {
-      ptwHost.querySelectorAll("input, textarea").forEach(el => { if (el.type === "checkbox" || el.type === "radio") el.checked = false; else if (el.type !== "file") el.value = ""; });
-      ptwHost.querySelectorAll("canvas").forEach(c => { c.getContext("2d").clearRect(0, 0, c.width, c.height); c.dataset.signed = ""; });
-    }
-    renderPtwSummaryTab(false);
-    if (typeof renderOfficialPtwForm === "function") renderOfficialPtwForm(tplType, false, null);
-    const mBody = document.getElementById("modalBody");
-    if (mBody) mBody.scrollTop = 0;
-        showSaveToast(isMaerskApproved ? ("Permit " + seriesNo + " APPROVED (Complied) & synced!") : ("Permit " + seriesNo + " saved as PENDING — please prompt an HSSE Officer or Safety Champion to sign Maersk HSSE Dept Signature!"));
+  var oldR = prevRec || {};
+  var mergedSigs = Object.assign({}, oldR.sigPngs || {}, sigPngs || {});
+  var isMaerskApproved = Boolean(mergedSigs.noted);
+  var statusLabel = isMaerskApproved ? "Complied" : "Pending";
+  var pick = function(v, fb) { return (v !== undefined && v !== null && String(v).trim() !== "") ? v : (fb || ""); };
+  var pickArr = function(a, fb) { return (Array.isArray(a) && a.length > 0) ? a : (isEdit ? (fb || []) : []); };
+  var activeTpl = (window._activePtwTplType || tplType || oldR.tplType || "GENERAL").toUpperCase();
+  var rec = {
+    seriesNo: seriesNo, tplType: activeTpl, status: statusLabel,
+    company: pick(gv("ptw_company"), oldR.company), depot: pick(gv("ptw_depot"), oldR.depot), risk: pick(gv("ptw_risk"), oldR.risk), location: pick(gv("ptw_loc"), oldR.location),
+    start: pick(gv("ptw_start"), oldR.start), end: pick(gv("ptw_end"), oldR.end), wmo: pick(gv("ptw_wmo"), oldR.wmo), wms: pick(gv("ptw_wmo") || gv("ptw_wms"), oldR.wms || oldR.wmo), jha: pick(gv("ptw_jha"), oldR.jha),
+    manpower: pick(gv("ptw_manpower"), oldR.manpower), scope: pick(gv("ptw_scope"), oldR.scope), equip: pick(gv("ptw_equip"), oldR.equip), rigger: pick(gv("ptw_rigger"), oldR.rigger),
+    watchman: pick(gv("ptw_watchman"), oldR.watchman), applicant: pick(gv("ptw_applicant"), oldR.applicant), contact: pick(gv("ptw_contact"), oldR.contact),
+    pm: pick(gv("ptw_pm"), oldR.pm), pmContact: pick(gv("ptw_pm_contact"), oldR.pmContact), hsse: pick(gv("ptw_hsse"), oldR.hsse), hsseContact: pick(gv("ptw_hsse_contact"), oldR.hsseContact),
+    noted: pick(gv("ptw_noted"), oldR.noted), remarks: pick(gv("ptw_remarks"), oldR.remarks),
+    prec: pickArr(gc("ptw_prec"), oldR.prec), precOther: pick(gv("ptw_prec_other"), oldR.precOther),
+    cat: pickArr(gc("ptw_cat"), oldR.cat), catOther: pick(gv("ptw_cat_other"), oldR.catOther),
+    ppe: pickArr(gc("ptw_ppe"), oldR.ppe), ppeOther: pick(gv("ptw_ppe_other"), oldR.ppeOther),
+    hotType: pickArr(gc("ptw_hot_type"), oldR.hotType), hotOther: pick(gv("ptw_hot_other"), oldR.hotOther),
+    hotCtrl: pickArr(gc("ptw_hot_ctrl"), oldR.hotCtrl),
+    workers: (workers && workers.length) ? workers : (oldR.workers || []), fileUrl: fileUrl, sigPngs: mergedSigs, encodedBy: enc, timestamp: getManilaTimestamp()
+  };
+  if (!centralState.ptwRecords) centralState.ptwRecords = [];
+  var idx = centralState.ptwRecords.findIndex(function(r) { return r.seriesNo === seriesNo; });
+  if (idx !== -1) centralState.ptwRecords[idx] = rec; else centralState.ptwRecords.unshift(rec);
+  var vUp = String(rec.company || "").toUpperCase(), baseV = vUp.split(" - ")[0].replace(" RESCUE", "").replace("KODUS", "KUDOS").trim();
+  if (isMaerskApproved && centralState.dualDepotPtw && centralState.dualDepotPtw[baseV]) {
+    if (rec.depot === "Depot 1") centralState.dualDepotPtw[baseV].d1 = "Complied";
+    else if (rec.depot === "Depot 2") centralState.dualDepotPtw[baseV].d2 = "Complied";
+    else { centralState.dualDepotPtw[baseV].d1 = "Complied"; centralState.dualDepotPtw[baseV].d2 = "Complied"; }
   }
-  var _prevRenderPtwSummaryClean = (typeof renderPtwSummaryTab === "function") ? renderPtwSummaryTab : function() {};
+  if (!isEdit && (vUp.indexOf("RESCUE") !== -1 || (currentModalContext && currentModalContext.isRescueJo))) {
+    if (baseV === "KTC") centralState.ktcRescueCount = (centralState.ktcRescueCount || 0) + 1;
+    if (baseV === "KUDOS") centralState.kodusRescueCount = (centralState.kodusRescueCount || 0) + 1;
+  }
+  var det = ["Permit Template: " + activeTpl, "Company / Contractor: " + rec.company, "Depot Location: " + rec.depot, "Risk / Permit Mode: " + rec.risk, "Specific Location: " + rec.location, "Start Date & Time: " + rec.start, "End Date & Time: " + rec.end, "Status: " + statusLabel].join(" | ");
+  var audit = recordAuditLog(isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", "MFI-DVO-HSSE-PTW-04", seriesNo, det);
+  await saveCentralStateToCloud();
+  await sb.from("hsse_logs").delete().ilike("remarks", "%SERIES_NO=" + seriesNo + "%");
+  const logRes = await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-PTW-04", module_code: "03", report_name: "PERMIT TO WORK (" + activeTpl + ") [" + seriesNo + "]", depot_location: rec.depot, status: statusLabel, file_url: fileUrl, remarks: "SERIES_NO=" + seriesNo + " | " + det, submitted_by: currentUser && currentUser.id }]);
+  if (logRes.error) showSaveToast("Vault sync warning: " + logRes.error.message, true);
+  pushToGoogleSheet({ action: isEdit ? "UPDATE_ENTRY" : "CREATE_ENTRY", seriesNo: seriesNo, timestamp: rec.timestamp, moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: activeTpl, docTitle: "PERMIT TO WORK - " + activeTpl + " (" + rec.company + ")", details: det, location: rec.depot, company: rec.company, status: statusLabel, fileUrl: fileUrl, sigPngs: mergedSigs, ptwRecord: rec, workers: rec.workers, submittedBy: enc, audit: audit });
+  if (btn) { btn.disabled = false; btn.textContent = "💾 Save"; }
+  await syncAllDataFromCloud();
+  if (typeof renderExecDashboard === "function") renderExecDashboard();
+  renderPtwSummaryTab(false);
+  showSaveToast(isMaerskApproved ? ("Permit " + seriesNo + " APPROVED (Complied) & synced!") : ("Permit " + seriesNo + " saved as PENDING — please prompt an HSSE Officer or Safety Champion to sign Maersk HSSE Dept Signature!"));
+}
+var _prevRenderPtwSummaryClean = (typeof renderPtwSummaryTab === "function") ? renderPtwSummaryTab : function() {};
 renderPtwSummaryTab = function(readOnly) {
   _prevRenderPtwSummaryClean(readOnly);
   var host = document.getElementById("ptwOfficialFormHost");
   if (!host) return;
   host.querySelectorAll("tr").forEach(function(tr) {
+    var cells = Array.from(tr.children);
+    var lastCell = cells[cells.length - 1];
+    if (lastCell && /password/i.test(lastCell.textContent)) lastCell.remove();
     var serCell = tr.querySelector("td");
     var pdfBtn = Array.from(tr.querySelectorAll("button")).find(function(b) { return b.textContent.indexOf("PDF") !== -1; });
     if (serCell && pdfBtn) {
@@ -4454,6 +4443,15 @@ renderPtwSummaryTab = function(readOnly) {
       }
     }
   });
+  var modalBody = document.getElementById("modalBody");
+  if (modalBody) {
+    Array.from(modalBody.querySelectorAll("label, div, p")).forEach(function(el) {
+      if (el.children.length <= 3 && /attach evidence\s*\/\s*supporting files/i.test(el.textContent || "")) {
+        var box = el.closest("div[style*='border']") || el.parentElement;
+        if (box && box !== modalBody && box !== host) box.style.display = "none";
+      }
+    });
+  }
   var modalFoot = document.getElementById("wfSubmitBtn") && document.getElementById("wfSubmitBtn").parentElement;
   if (modalFoot) {
     Array.from(modalFoot.querySelectorAll("button")).forEach(function(b) {
@@ -4461,7 +4459,7 @@ renderPtwSummaryTab = function(readOnly) {
     });
   }
 };
-// === FIX PTW ROW EDIT, BOTTOM EDIT/DELETE ENTRY & CLEAN SUMMARY TABLE ===
+// === FIX PTW ROW EDIT, CHECKBOX RESTORE & CLEAN SUMMARY TABLE ===
 function openWireframeModal(code, readOnly, tabId, editData) {
   if (code === "MFI-DVO-HSSE-PTW-04") {
     var b1 = document.getElementById("ptwTabBtn_41"), b2 = document.getElementById("ptwTabBtn_42"), b3 = document.getElementById("ptwTabBtn_43");
@@ -4472,68 +4470,21 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       if (b1) b1.className = "btn btn-sky";
       var tpl = (editData && editData.tplType) || "GENERAL";
       renderOfficialPtwForm(tpl, readOnly, editData || null);
+      if (editData) {
+        var checkedVals = [].concat(editData.prec || [], editData.cat || [], editData.ppe || [], editData.hotType || [], editData.hotCtrl || []);
+        setTimeout(function() {
+          var host = document.getElementById("ptwOfficialFormHost");
+          if (host && checkedVals.length) {
+            host.querySelectorAll("input[type='checkbox']").forEach(function(cb) {
+              if (checkedVals.indexOf(cb.value) !== -1) cb.checked = true;
+            });
+          }
+        }, 60);
+      }
     }
   }
 }
 
-var _prevPtwSummaryFix = renderPtwSummaryTab;
-renderPtwSummaryTab = function(readOnly) {
-  _prevPtwSummaryFix(readOnly);
-  var host = document.getElementById("ptwOfficialFormHost");
-  if (!host) return;
-  host.querySelectorAll("tr").forEach(function(tr) {
-    var serCell = tr.querySelector("td");
-    var pdfBtn = Array.from(tr.querySelectorAll("button")).find(function(b) { return b.textContent.indexOf("PDF") !== -1; });
-    if (serCell && pdfBtn) {
-      var sNo = serCell.textContent.trim();
-      var found = (centralState.ptwRecords || []).find(function(r) { return r.seriesNo === sNo; });
-      if (found && found.fileUrl) {
-        var link = document.createElement("a");
-        link.href = found.fileUrl; link.target = "_blank"; link.className = "btn btn-sky";
-        link.style.cssText = "padding:3px 8px;font-size:10px;text-decoration:none;margin-right:4px;";
-        link.textContent = "📎 Open File";
-        pdfBtn.replaceWith(link);
-      } else { pdfBtn.remove(); }
-    }
-  });
-  var modalFoot = document.getElementById("wfSubmitBtn") && document.getElementById("wfSubmitBtn").parentElement;
-  if (modalFoot) {
-    Array.from(modalFoot.querySelectorAll("button")).forEach(function(b) {
-      if (b.textContent.indexOf("Print") !== -1 || b.textContent.indexOf("PDF") !== -1) b.remove();
-      if (b.textContent.indexOf("Edit Entry") !== -1) {
-        b.onclick = function() {
-          var firstRec = (centralState.ptwRecords || [])[0];
-          if (firstRec) openWireframeModal("MFI-DVO-HSSE-PTW-04", false, "4.1", firstRec);
-          else alert("No PTW entries to edit.");
-        };
-      }
-      if (b.textContent.indexOf("Delete Entry") !== -1) {
-        b.onclick = async function() {
-          var firstRec = (centralState.ptwRecords || [])[0];
-          if (!firstRec) return alert("No PTW entries to delete.");
-          if (!confirm("Delete PTW " + firstRec.seriesNo + " from Portal, Supabase & Google Sheet?")) return;
-          centralState.ptwRecords = (centralState.ptwRecords || []).filter(function(r) { return r.seriesNo !== firstRec.seriesNo; });
-          await saveCentralStateToCloud();
-          pushToGoogleSheet({ action: "DELETE_ENTRY", seriesNo: firstRec.seriesNo, workbookCode: "MFI-DVO-HSSE-PTW-04" });
-          renderPtwSummaryTab(false);
-        };
-      }
-    });
-  }
-};
-// === FIX PTW VAULT LOGGING, ROW EDIT, BOTTOM EDIT/DELETE & REMOVE PDF ===
-function openWireframeModal(code, readOnly, tabId, editData) {
-  if (code === "MFI-DVO-HSSE-PTW-04") {
-    var b1 = document.getElementById("ptwTabBtn_41"), b2 = document.getElementById("ptwTabBtn_42"), b3 = document.getElementById("ptwTabBtn_43");
-    [b1, b2, b3].forEach(function(b) { if (b) b.className = "btn btn-dark"; });
-    if (tabId === "4.3") { if (b3) b3.className = "btn btn-sky"; renderPtwSummaryTab(readOnly); }
-    else if (tabId === "4.2") { if (b2) b2.className = "btn btn-sky"; renderPtwAuditTab(); }
-    else {
-      if (b1) b1.className = "btn btn-sky";
-      renderOfficialPtwForm((editData && editData.tplType) || "GENERAL", readOnly, editData || null);
-    }
-  }
-}
     setTimeout(() => { if (typeof applyCompanyBrandingToHeader === "function") applyCompanyBrandingToHeader(); }, 1500);
   setInterval(() => { if (typeof applyCompanyBrandingToHeader === "function") applyCompanyBrandingToHeader(); }, 20000);
   (function() {
@@ -4597,10 +4548,12 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       const actBtn = (!isComp && canApprove) ? '<button type="button" class="btn btn-amber" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">✍️ Sign &amp; Approve</button>' : '<button type="button" class="btn btn-sky" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">👁️ View/Edit</button>';
       return '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td>' + stBadge + '</td><td>' + (r.fileUrl ? '<button type="button" class="btn btn-emerald" style="padding:2px 7px;font-size:10px" onclick="openPortalFileViewer(\'' + r.fileUrl + '\',\'' + (r.seriesNo || "PTW") + '\')">📎 File</button> ' : '') + actBtn + '</td></tr>';
     }).join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:18px">No permits found under this filter yet.</td></tr>';
-    body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-dark" onclick="openCleanPtwForm(\'GENERAL\')">← Back to Permit Form</button>' + pillHtml + '</div>' +
-      '<div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>';
+       body.innerHTML = '<div id="ptwSummaryCleanWrap"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-dark" onclick="openCleanPtwForm(\'GENERAL\')">← Back to Permit Form</button>' + pillHtml + '</div>' +
+      '<div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + trHtml + '</tbody></table></div></div>';
+    var gBox = document.getElementById("globalMultiFileBox");
+    if (gBox) gBox.remove();
   };
-     window.openSavedPtwForEdit = function(seriesNo) {
+  window.openSavedPtwForEdit = function(seriesNo) {
     const rec = (centralState.ptwRecords || []).find(r => r.seriesNo === seriesNo);
     if (!rec) return;
     const tpl = (rec.tplType || "GENERAL").toUpperCase();
@@ -4615,13 +4568,13 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     setTimeout(() => {
       const sv = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null && v !== "") el.value = v; };
       sv("ptw_company", rec.company); sv("ptw_depot", rec.depot); sv("ptw_risk", rec.risk); sv("ptw_loc", rec.location);
-      sv("ptw_start", rec.start); sv("ptw_end", rec.end); sv("ptw_wmo", rec.wmo); sv("ptw_jha", rec.jha);
+      sv("ptw_start", rec.start); sv("ptw_end", rec.end); sv("ptw_wmo", rec.wmo || rec.wms); sv("ptw_jha", rec.jha);
       sv("ptw_manpower", rec.manpower); sv("ptw_scope", rec.scope); sv("ptw_equip", rec.equip); sv("ptw_rigger", rec.rigger);
       sv("ptw_watchman", rec.watchman); sv("ptw_applicant", rec.applicant); sv("ptw_contact", rec.contact);
       sv("ptw_pm", rec.pm); sv("ptw_pm_contact", rec.pmContact); sv("ptw_hsse", rec.hsse); sv("ptw_hsse_contact", rec.hsseContact);
       sv("ptw_noted", rec.noted); sv("ptw_remarks", rec.remarks); sv("ptw_prec_other", rec.precOther);
       sv("ptw_cat_other", rec.catOther); sv("ptw_ppe_other", rec.ppeOther); sv("ptw_hot_other", rec.hotOther);
-      const tickAll = (name, arr) => { (arr || []).forEach(val => { document.querySelectorAll('input[name="' + name + '"]').forEach(cb => { if (cb.value === val) cb.checked = true; }); }); };
+      const tickAll = (cls, arr) => { (arr || []).forEach(val => { document.querySelectorAll('.' + cls + ', input[name="' + cls + '"]').forEach(cb => { if (cb.value === val) cb.checked = true; }); }); };
       tickAll("ptw_prec", rec.prec); tickAll("ptw_cat", rec.cat); tickAll("ptw_ppe", rec.ppe); tickAll("ptw_hot_type", rec.hotType); tickAll("ptw_hot_ctrl", rec.hotCtrl);
       if (rec.sigPngs) {
         [["sig_applicant", rec.sigPngs.app], ["sig_hsse", rec.sigPngs.hsse], ["sig_pm", rec.sigPngs.pm], ["sig_noted", rec.sigPngs.noted]].forEach(([cid, url]) => {
@@ -4633,14 +4586,14 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       if (subBtn) { subBtn.textContent = "✅ Approve & Sync PTW (" + rec.seriesNo + ")"; subBtn.onclick = () => saveCleanPtwRecord(tpl, rec.seriesNo); }
     }, 150);
   };
-
   (function() {
     window._globalModalUploadedUrls = [];
     function injectGlobalFileUploadBox() {
       const mBody = document.getElementById("modalBody");
       const mModal = document.getElementById("entryModal");
       if (!mBody || !mModal || !mModal.classList.contains("open")) return;
-      if (document.getElementById("globalMultiFileBox") || document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwQueueNoUpload")) return;
+      if (document.getElementById("globalMultiFileBox") || document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwSummaryCleanWrap") || document.getElementById("ptwQueueNoUpload")) return;
+
       const box = document.createElement("div");
       box.id = "globalMultiFileBox";
       box.style.cssText = "margin-top:12px;padding:10px;background:#0f172a;border:1px dashed #38bdf8;border-radius:8px;";
