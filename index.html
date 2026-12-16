@@ -3887,18 +3887,32 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
         sigBox.appendChild(sc);
       });
       host.appendChild(sigBox);
-    const isExpiredPtw = Boolean(d && d.end && new Date(d.end).getTime() < Date.now() && !d.workCompletedAt);
+  const getNextMonday0001Ms = (tsStr) => {
+    const base = tsStr ? new Date(String(tsStr).replace(" ", "T")) : new Date();
+    const dt = isNaN(base.getTime()) ? new Date() : base;
+    const day = dt.getDay();
+    const daysUntilMon = day === 0 ? 1 : (8 - day);
+    const mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + daysUntilMon, 0, 1, 0, 0);
+    return mon.getTime();
+  };
+  const hasSavedPtw = Boolean(d && d.seriesNo);
+  const mondayRefreshMs = getNextMonday0001Ms(d && (d.timestamp || d.start));
+  const isMondayRefreshDue = hasSavedPtw && Date.now() >= mondayRefreshMs && !d.workCompletedAt && d.status !== "Cancelled / WSO";
+  const canEditWorkCompleted = hasSavedPtw && (Date.now() >= mondayRefreshMs || canSignMaersk);
   const wcWrap = document.createElement("div");
-  wcWrap.style.cssText = "background:#052e16;border:1.5px solid " + (isExpiredPtw ? "#f59e0b" : "#16a34a") + ";border-radius:8px;padding:10px;margin-top:10px;";
-  wcWrap.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px"><span style="font-size:11px;font-weight:800;color:#86efac">✅ WORK COMPLETED (PERMIT CLOSURE)</span>' + (isExpiredPtw ? '<span style="background:#f59e0b;color:#000;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px">⚠️ VALIDITY ENDED — CLOSE PERMIT REQUIRED</span>' : '') + '</div>';
+  wcWrap.style.cssText = "background:#052e16;border:1.5px solid " + (isMondayRefreshDue ? "#f59e0b" : "#16a34a") + ";border-radius:8px;padding:10px;margin-top:10px;opacity:" + (canEditWorkCompleted ? "1" : "0.65") + ";";
+  const wcBadge = !hasSavedPtw ? '<span style="background:#334155;color:#cbd5e1;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px">🔒 Unlocks Monday 00:01 Refresh</span>' : (isMondayRefreshDue ? '<span style="background:#f59e0b;color:#000;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px">⚠️ MONDAY 00:01 REFRESH — CLOSE PERMIT REQUIRED</span>' : (!canEditWorkCompleted ? '<span style="background:#334155;color:#cbd5e1;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px">🔒 Locked Until Monday 00:01</span>' : ''));
+  wcWrap.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px"><span style="font-size:11px;font-weight:800;color:#86efac">✅ WORK COMPLETED (PERMIT CLOSURE)</span>' + wcBadge + '</div>';
   const wcGrid = document.createElement("div"); wcGrid.className = "form-grid"; wcGrid.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;";
-  wcGrid.append(
-    ptwMkInp("Acknowledged By (PM / Applicant / HSE)", "ptw_wc_name", "text", d.wcName || "", "Full Name"),
-    ptwMkInp("Work Completed Date & Time", "ptw_wc_dt", "datetime-local", d.wcDt || "", ""),
-    ptwMkInp("Contact Number", "ptw_wc_contact", "text", d.wcContact || "", "09XX-XXX-XXXX")
-  );
+  const wcNameInp = ptwMkInp("Acknowledged By (PM / Applicant / HSE)", "ptw_wc_name", "text", d.wcName || "", "Full Name");
+  const wcDtInp = ptwMkInp("Work Completed Date & Time", "ptw_wc_dt", "datetime-local", d.wcDt || "", "");
+  const wcContactInp = ptwMkInp("Contact Number", "ptw_wc_contact", "text", d.wcContact || "", "09XX-XXX-XXXX");
+  if (!canEditWorkCompleted) {
+    [wcNameInp, wcDtInp, wcContactInp].forEach(w => { const i = w.querySelector("input"); if (i) i.disabled = true; });
+  }
+  wcGrid.append(wcNameInp, wcDtInp, wcContactInp);
   const wcSigBox = document.createElement("div"); wcSigBox.style.cssText = "margin-top:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px;";
-  wcSigBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:11px;font-weight:700;color:#94a3b8">Work Completed E-Signature</span><button type="button" class="btn btn-dark" style="padding:2px 8px;font-size:10px;" onclick="const c=document.getElementById(\'sig_wc\');c.getContext(\'2d\').clearRect(0,0,c.width,c.height);delete c.dataset.signed;">Clear</button></div><canvas id="sig_wc" width="320" height="90" style="width:100%;height:90px;background:#e2e8f0;border-radius:6px;touch-action:none;"></canvas>';
+  wcSigBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:11px;font-weight:700;color:#94a3b8">Work Completed E-Signature</span>' + (canEditWorkCompleted ? '<button type="button" class="btn btn-dark" style="padding:2px 8px;font-size:10px;" onclick="const c=document.getElementById(\'sig_wc\');c.getContext(\'2d\').clearRect(0,0,c.width,c.height);delete c.dataset.signed;">Clear</button>' : '<span style="font-size:10px;color:#94a3b8">🔒 Locked until Monday 00:01</span>') + '</div><canvas id="sig_wc" width="320" height="90" style="width:100%;height:90px;background:#e2e8f0;border-radius:6px;touch-action:none;' + (canEditWorkCompleted ? 'cursor:crosshair;' : 'pointer-events:none;opacity:0.6;') + '"></canvas>';
   wcWrap.append(wcGrid, wcSigBox);
   host.appendChild(wcWrap);
   const wsoWrap = document.createElement("div");
@@ -3911,13 +3925,15 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
   const wsoPanel = document.createElement("div");
   wsoPanel.style.cssText = "display:" + (d.wsoBy ? "block" : "none") + ";margin-top:8px;";
   const wsoGrid = document.createElement("div"); wsoGrid.className = "form-grid"; wsoGrid.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;";
-  wsoGrid.append(
-    ptwMkInp("Name of Issuing Authority", "ptw_wso_by", "text", d.wsoBy || "", "Issuing Authority Name"),
-    ptwMkInp("Cancellation Date", "ptw_wso_date", "date", d.wsoDate || "", ""),
-    ptwMkInp("Cancellation Time", "ptw_wso_time", "time", d.wsoTime || "", "")
-  );
+  const wsoByInp = ptwMkInp("Name of Issuing Authority", "ptw_wso_by", "text", d.wsoBy || "", "Issuing Authority Name");
+  const wsoDateInp = ptwMkInp("Cancellation Date", "ptw_wso_date", "date", d.wsoDate || "", "");
+  const wsoTimeInp = ptwMkInp("Cancellation Time", "ptw_wso_time", "time", d.wsoTime || "", "");
+  if (!canSignMaersk) {
+    [wsoByInp, wsoDateInp, wsoTimeInp].forEach(w => { const i = w.querySelector("input"); if (i) i.disabled = true; });
+  }
+  wsoGrid.append(wsoByInp, wsoDateInp, wsoTimeInp);
   const wsoSigBox = document.createElement("div"); wsoSigBox.style.cssText = "margin-top:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px;";
-  wsoSigBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:11px;font-weight:700;color:#fca5a5">Issuing Authority E-Signature</span><button type="button" class="btn btn-dark" style="padding:2px 8px;font-size:10px;" onclick="const c=document.getElementById(\'sig_wso\');c.getContext(\'2d\').clearRect(0,0,c.width,c.height);delete c.dataset.signed;">Clear</button></div><canvas id="sig_wso" width="320" height="90" style="width:100%;height:90px;background:#e2e8f0;border-radius:6px;touch-action:none;"></canvas>';
+  wsoSigBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:11px;font-weight:700;color:#fca5a5">Issuing Authority E-Signature</span>' + (canSignMaersk ? '<button type="button" class="btn btn-dark" style="padding:2px 8px;font-size:10px;" onclick="const c=document.getElementById(\'sig_wso\');c.getContext(\'2d\').clearRect(0,0,c.width,c.height);delete c.dataset.signed;">Clear</button>' : '<span style="font-size:10px;color:#fca5a5">🔒 Restricted</span>') + '</div><canvas id="sig_wso" width="320" height="90" style="width:100%;height:90px;background:#e2e8f0;border-radius:6px;touch-action:none;' + (canSignMaersk ? 'cursor:crosshair;' : 'pointer-events:none;opacity:0.6;') + '"></canvas>';
   wsoPanel.append(wsoGrid, wsoSigBox);
   if (canSignMaersk) {
     wsoBtn.onclick = () => {
@@ -3930,17 +3946,55 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
   wsoHdr.appendChild(wsoBtn); wsoWrap.append(wsoHdr, wsoPanel);
   host.appendChild(wsoWrap);
 
-  setTimeout(() => {
-      ["sig_applicant", "sig_hsse", "sig_pm", "sig_noted", "sig_wc", "sig_wso"].forEach(cid => {
-      const c = document.getElementById(sid); if (!c) return;
-      const ctx = c.getContext("2d"); ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2; ctx.lineCap = "round";
-      let draw = false;
-      const pos = e => { const r = c.getBoundingClientRect(), t = e.touches ? e.touches[0] : e; return [(t.clientX - r.left) * (c.width / r.width), (t.clientY - r.top) * (c.height / r.height)]; };
-      c.onpointerdown = e => { draw = true; c.dataset.signed = "1"; const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); };
-      c.onpointermove = e => { if (!draw) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); };
-      c.onpointerup = c.onpointerleave = () => { draw = false; };
+  const wireAllPtwSigPads = () => {
+    ["sig_applicant", "sig_hsse", "sig_pm", "sig_noted", "sig_wc", "sig_wso"].forEach(cid => {
+      const c = document.getElementById(cid);
+      if (!c) return;
+      if (cid === "sig_noted" && !canSignMaersk) return;
+      if (cid === "sig_wc" && !canEditWorkCompleted) return;
+      if (cid === "sig_wso" && !canSignMaersk) return;
+      c.style.pointerEvents = "auto";
+      c.style.touchAction = "none";
+      c.style.cursor = "crosshair";
+      if (c.dataset.padWired === "1") return;
+      c.dataset.padWired = "1";
+      const ctx = c.getContext("2d");
+      ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      let drawing = false;
+      const getXY = (e) => {
+        const r = c.getBoundingClientRect();
+        const pt = (e.touches && e.touches[0]) ? e.touches[0] : e;
+        return [(pt.clientX - r.left) * (c.width / (r.width || c.width)), (pt.clientY - r.top) * (c.height / (r.height || c.height))];
+      };
+      const startDraw = (e) => {
+        if (e.cancelable) e.preventDefault();
+        drawing = true;
+        c.dataset.signed = "1";
+        const [x, y] = getXY(e);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+      };
+      const moveDraw = (e) => {
+        if (!drawing) return;
+        if (e.cancelable) e.preventDefault();
+        const [x, y] = getXY(e);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      };
+      const endDraw = () => { drawing = false; };
+      c.addEventListener("pointerdown", startDraw, { passive: false });
+      c.addEventListener("pointermove", moveDraw, { passive: false });
+      window.addEventListener("pointerup", endDraw);
+      c.addEventListener("mousedown", startDraw);
+      c.addEventListener("mousemove", moveDraw);
+      window.addEventListener("mouseup", endDraw);
+      c.addEventListener("touchstart", startDraw, { passive: false });
+      c.addEventListener("touchmove", moveDraw, { passive: false });
+      window.addEventListener("touchend", endDraw);
     });
-  }, 50);
+  };
+  setTimeout(wireAllPtwSigPads, 60);
+  setTimeout(wireAllPtwSigPads, 350);
 
   // Workers List Box with Searchable Dropdown + Auto-Position
   const workerMap = {};
@@ -4417,18 +4471,26 @@ async function saveCleanPtwRecord(tplType, editSeries, existingFileUrl) {
   var enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : currentUser.email;
   if (!isEdit && !isAdminOrHsse) {
     var compFilter = gv("ptw_company").toUpperCase();
+    var getNextMon0001 = function(tsStr) {
+      var base = tsStr ? new Date(String(tsStr).replace(" ", "T")) : new Date();
+      var dt = isNaN(base.getTime()) ? new Date() : base;
+      var day = dt.getDay();
+      var daysUntilMon = day === 0 ? 1 : (8 - day);
+      return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + daysUntilMon, 0, 1, 0, 0).getTime();
+    };
     var unclosedExp = (centralState.ptwRecords || []).find(function(r) {
       var sameUser = (r.encodedBy === enc) || (compFilter && String(r.company || "").toUpperCase() === compFilter);
-      var endMs = r.end ? new Date(r.end).getTime() : NaN;
-      return sameUser && !isNaN(endMs) && Date.now() > endMs && !r.workCompletedAt && r.status !== "Cancelled / WSO";
+      var monMs = getNextMon0001(r.timestamp || r.start);
+      return sameUser && Date.now() >= monMs && !r.workCompletedAt && r.status !== "Cancelled / WSO";
     });
     if (unclosedExp) {
       if (btn) { btn.disabled = false; btn.textContent = "💾 Save"; }
-      alert("⚠️ ACTION REQUIRED: Your previous permit (" + unclosedExp.seriesNo + ") has passed its validity end date (" + unclosedExp.end + ") and is NOT yet closed.\n\nPlease open that permit and fill out the WORK COMPLETED section before applying for a new permit.");
+      alert("⚠️ MONDAY 00:01 PERMITTING REFRESH: Your previous permit (" + unclosedExp.seriesNo + ") must be closed first.\n\nPlease complete the WORK COMPLETED (PERMIT CLOSURE) section on that permit before applying for a new permit.");
       if (typeof openSavedPtwForEdit === "function") openSavedPtwForEdit(unclosedExp.seriesNo);
       return;
     }
   }
+
   var seriesNo = editSeries || commitNextSeriesNo("MFI-DVO-HSSE-PTW-04");
   var prevRec = isEdit ? ((centralState.ptwRecords || []).find(function(r) { return r.seriesNo === seriesNo; }) || {}) : {};
   var prevSigs = prevRec.sigPngs || {};
@@ -4606,19 +4668,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       return q;
     };
   })();
-  (function() {
-    function disableAllPrintButtons() {
-      document.querySelectorAll("button").forEach(btn => {
-        if (/print\s*\/?\s*save\s*pdf/i.test(btn.textContent || "")) {
-          btn.disabled = true;
-          btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); return false; };
-          btn.style.cssText += ";opacity:0.4;pointer-events:none;cursor:not-allowed;";
-        }
-      });
-    }
-    disableAllPrintButtons();
-    new MutationObserver(disableAllPrintButtons).observe(document.body, { childList: true, subtree: true });
-  })();
+ 
   window.renderPtwSummaryTab = function(readOnly, filterTpl) {
     const body = document.getElementById("modalBody");
     if (!body) return;
