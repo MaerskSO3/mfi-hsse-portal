@@ -5034,8 +5034,22 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     }
   };
   setInterval(function() {
-    var pBtn = document.getElementById("footerPrintPdfBtn");
-    if (pBtn) { pBtn.disabled = false; pBtn.style.opacity = "1"; pBtn.style.pointerEvents = "auto"; }
+        var pBtn = document.getElementById("footerPrintPdfBtn");
+    if (pBtn) {
+      pBtn.disabled = false;
+      pBtn.removeAttribute("disabled");
+      pBtn.style.opacity = "1";
+      pBtn.style.pointerEvents = "auto";
+      pBtn.style.cursor = "pointer";
+      pBtn.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var rowTd = document.querySelector("#ptwSummaryCleanWrap tbody tr td, #ptwOfficialFormHost tbody tr td");
+        var rowSeries = (rowTd && /^MFI-DVO-HSSE-PTW-04-/.test(rowTd.textContent.trim())) ? rowTd.textContent.trim() : "";
+        openCustomPtwPdfPreview(rowSeries);
+      };
+    }
+
     var host = document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwSummaryCleanWrap");
     if (!host) return;
     host.querySelectorAll("tbody tr").forEach(function(tr) {
