@@ -5035,9 +5035,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       if (!cond) return;
       page.drawText("X", { x: x, y: pageH - yTop, size: 9, font: bold });
     };
-          return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
-    };
-
+    var has = function(arr, needle) {
         if (!isHot) {
       txt(rec.seriesNo, 502, 74, 6.2, true, 92);
       txt(rec.wmo, 502, 85, 7, false, 92);
