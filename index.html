@@ -3858,7 +3858,33 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
         const eqBox = document.createElement("div"); eqBox.className = "form-grid"; eqBox.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;";
         eqBox.append(ptwMkInp(f3[0], "ptw_equip", "text", d.equip || "", ""), ptwMkInp(f3[1], "ptw_watchman", "text", d.watchman || "", ""), ptwMkInp(f3[2], "ptw_rigger", "text", d.rigger || "", ""));
         host.appendChild(eqBox);
-      }
+    } else {
+    host.append(
+      ptwMkChkGrid("PRECAUTIONS NECESSARY AND ACTIONS NEEDED PRIOR START OF WORK:", [
+        "Job Hazard Analysis / HIRAC", "Tools and Equipment in good condition", "Anchorage Point",
+        "Signages and Barricades", "Fire and Emergency Equipment available", "Fall Arrest System",
+        "Confined Space Entry Permit", "Traffic Management Plan", "Adequate Illumination",
+        "Inspection and Tagging of Scaffolds", "Required Certificates / Licenses", "Lifting Plan",
+        "Excavation Pre-Inspection", "Toolbox Meeting and Attendance", "Lifting Gears in good condition",
+        "Lock Out and Tag Out", "Coordination, Consultation, Communication", "Work Method Statement",
+        "Hot Work Permit", "Dust Control", "Fall Protection", "Adequate Ventilation"
+      ], "ptw_prec", "ptw_prec_other"),
+      ptwMkChkGrid("PERMIT CATEGORY", [
+        "Hot Work Permit (welding, cutting, grinding, etc.)", "Lifting Permit (lifting, moving and lowering of loads)",
+        "Cold Work Permit (masonry, painting, scaffolding, etc.)", "Road Closure Work Permit",
+        "Confined Space Entry Permit (e.g., suffocation, etc.)", "Excavation Permit",
+        "Electrical Work Permit (wire installation, repair, replace, etc)"
+      ], "ptw_cat", "ptw_cat_other"),
+      ptwMkChkGrid("PERSONAL PROTECTIVE EQUIPMENT (PPE)", [
+        "Hard Hat with Chin Strap", "Ear Plugs/Muffs", "Welding Mask",
+        "Reflectorized Vest/Jacket", "Face Shield", "Welding Gloves",
+        "Safety Shoes/Boots", "Safety Goggles/Spectacles", "Welding Apron",
+        "Safety Gloves/Thermal Gloves", "Full Body Harness",
+        "Working Pants", "Rain Coat"
+      ], "ptw_ppe", "ptw_ppe_other")
+    );
+  }
+
 
   const g2 = document.createElement("div"); g2.className = "form-grid"; g2.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;";
   g2.append(
