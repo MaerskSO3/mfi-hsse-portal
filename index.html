@@ -364,10 +364,10 @@
       </div>
       <div id="modalBody" class="modal-body"></div>
       <div class="modal-foot">
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" id="footerPrintPdfBtn" class="btn btn-sky" onclick="openCustomPtwPdfPreview()">🖨️ Print / Save PDF</button>
-          <button type="button" id="footerEditBtn" class="btn" style="background:#d97706;color:#fff" onclick="openUniversalEditEntryPicker(currentModalContext?.code || '')">✏️ Edit Entry</button>
-        </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" id="footerEditBtn" class="btn" style="background:#d97706;color:#fff" onclick="openUniversalEditEntryPicker(currentModalContext?.code || '')">✏️ Edit Entry</button>
+      <button type="button" id="footerDeleteBtn" class="btn btn-red" onclick="openUniversalDeleteEntryPicker(currentModalContext?.code || '')">🗑️ Delete Entry</button>
+    </div>
         <div style="display:flex;gap:8px">
           <button type="button" class="btn btn-dark" onclick="closeModal('entryModal')">Close</button>
           <button type="button" id="saveEntryBtn" class="btn btn-sky" onclick="saveStandardModalRecord()">Upload &amp; Save Record</button>
@@ -3808,20 +3808,21 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
       [["GENERAL","1. Master PTW (General)"],["HOTWORK","2. Hot Work Permit"],["CONFINED","3. Confined Space (DOLE 1080)"],["ELECTRICAL","4. Electrical (DOLE 1210)"],["HEIGHTS","5. Work at Heights (DO 128-13)"],["LIFTING","6. Lifting & Rigging (DOLE 1410)"]].forEach(([code, lbl]) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (activeTpl === code ? "btn-emerald" : "btn-dark"); b.style.cssText = "padding:5px 9px;font-size:11px;"; b.textContent = lbl; b.onclick = () => renderOfficialPtwForm(code, readOnly, d); btnWrap.appendChild(b);
       });
-       const bNote = document.createElement("div");
-  bNote.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:#94a3b8;";
+     const bMore = document.createElement("div");
+  bMore.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:#94a3b8;";
   const sPrefix = "MFI-DVO-HSSE-PTW-04-";
   const sNumOnly = String(series).replace(/^MFI-DVO-HSSE-PTW-04-?/i, "") || "2026-0001";
-  bNote.innerHTML = '<span>Series:</span>' +
+  bMore.innerHTML = '<span>Series:</span>' +
     '<input id="ptw_series_prefix" type="text" value="' + sPrefix + '" readonly style="width:155px;padding:3px 6px;font-size:11px;font-weight:700;background:#0b132b;color:#38bdf8;border:1px solid #334155;border-radius:4px;" />' +
     '<input id="ptw_series_num" type="text" value="' + sNumOnly + '" ' + (readOnly ? 'readonly' : '') + ' style="width:92px;padding:3px 6px;font-size:11px;font-weight:700;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:4px;" />' +
     '<input id="ptw_series" type="hidden" value="' + sPrefix + sNumOnly + '" />' +
     '<span>• Auto-Syncs Portal, Supabase &amp; Google Sheet</span>';
-  const numInp = bNote.querySelector("#ptw_series_num");
-  const fullInp = bNote.querySelector("#ptw_series");
+  const numInp = bMore.querySelector("#ptw_series_num");
+  const fullInp = bMore.querySelector("#ptw_series");
   if (numInp && fullInp) {
     numInp.oninput = function() { fullInp.value = sPrefix + numInp.value.trim(); };
   }
+
       top.append(btnWrap, bMore); host.appendChild(top);
 
       const g1 = document.createElement("div"); g1.className = "form-grid"; g1.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;";
@@ -5069,98 +5070,97 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
     };
 
-    if (!isHot) {
+        if (!isHot) {
       var fullSeries = String(rec.seriesNo || "MFI-DVO-HSSE-PTW-04-2026-0001").trim();
-      txtC("MFI-DVO-HSSE-PTW-04-", 458, 560, 56, 7.2, true);
-      txtC(fullSeries, 495, 560, 72.5, 6.8, true);
-      txtC(rec.wmo, 495, 560, 84.5, 7, false);
-      txtC(rec.jha, 495, 560, 96.5, 7, false);
-      txtC(rec.company, 40, 344, 134, 8.5, true);
-      txtC((rec.start || "").split("T")[0], 344, 560, 134, 8.5, true);
-      txtC(rec.scope, 40, 302, 160, 8, false);
-      txtC((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 302, 560, 160, 8, false);
+      txtC("MFI-DVO-HSSE-PTW-04-", 458, 560, 48.5, 7.2, true);
+      txtC(fullSeries, 495, 560, 100.5, 6.6, true);
+      txtC(rec.wmo, 495, 560, 113.5, 7, false);
+      txtC(rec.jha, 495, 560, 126.5, 7, false);
+      txtC(rec.company, 40, 344, 152, 8.5, true);
+      txtC((rec.start || "").split("T")[0], 344, 560, 152, 8.5, true);
+      txtC(rec.scope, 40, 302, 178, 8, false);
+      txtC((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 302, 560, 178, 8, false);
       var fmtDt = function(v) {
         if (!v) return "";
         var p = String(v).split("T");
         return p.length > 1 ? p[0] + " / " + p[1] : p[0];
       };
-      txtC(fmtDt(rec.start), 68, 178, 193, 7.2, false);
-      txtC(fmtDt(rec.end), 192, 302, 193, 7.2, false);
-      txtC(rec.manpower, 302, 560, 193, 8.5, true);
+      txtC(fmtDt(rec.start), 68, 178, 211, 7.2, false);
+      txtC(fmtDt(rec.end), 192, 302, 211, 7.2, false);
+      txtC(rec.manpower, 302, 560, 211, 8.5, true);
 
       var precMap = [
-        ["Job Hazard Analysis", 45, 222], ["Signages and Barricades", 45, 232.5], ["Confined Space Entry", 45, 243],
-        ["Inspection and Tagging", 45, 253.5], ["Excavation Pre-Inspection", 45, 264], ["Lock Out and Tag Out", 45, 274.5],
-        ["Hot Work Permit", 45, 285], ["Fall Protection", 45, 295.5],
-        ["Tools and Equipment", 225, 222], ["Fire and Emergency", 225, 232.5], ["Traffic Management Plan", 225, 243],
-        ["Required Certificates", 225, 253.5], ["Toolbox Meeting", 225, 264], ["Coordination, Consultation", 225, 274.5],
-        ["Dust Control", 225, 285], ["Adequate Ventilation", 225, 295.5],
-        ["Anchorage Point", 418, 222], ["Fall Arrest System", 418, 232.5], ["Adequate Illumination", 418, 243],
-        ["Lifting Plan", 418, 253.5], ["Lifting Gears", 418, 264], ["Work Method Statement", 418, 274.5]
+        ["Job Hazard Analysis", 45, 240], ["Signages and Barricades", 45, 250.5], ["Confined Space Entry", 45, 261],
+        ["Inspection and Tagging", 45, 271.5], ["Excavation Pre-Inspection", 45, 282], ["Lock Out and Tag Out", 45, 292.5],
+        ["Hot Work Permit", 45, 303], ["Fall Protection", 45, 313.5],
+        ["Tools and Equipment", 225, 240], ["Fire and Emergency", 225, 250.5], ["Traffic Management Plan", 225, 261],
+        ["Required Certificates", 225, 271.5], ["Toolbox Meeting", 225, 282], ["Coordination, Consultation", 225, 292.5],
+        ["Dust Control", 225, 303], ["Adequate Ventilation", 225, 313.5],
+        ["Anchorage Point", 418, 240], ["Fall Arrest System", 418, 250.5], ["Adequate Illumination", 418, 261],
+        ["Lifting Plan", 418, 271.5], ["Lifting Gears", 418, 282], ["Work Method Statement", 418, 292.5]
       ];
       precMap.forEach(function(p) { chk(has(rec.prec, p[0]), p[1], p[2]); });
       var precOthVal = String(rec.precOther || "").trim();
-      chk(Boolean(precOthVal) || has(rec.prec, "Others"), 418, 285);
-      txtC(precOthVal || "N/A", 476, 560, 286, 7.2, false);
+      chk(Boolean(precOthVal) || has(rec.prec, "Others"), 418, 303);
+      txtC(precOthVal || "N/A", 475, 560, 313.5, 7.2, false);
 
       var catMap = [
-        ["Hot Work Permit", 45, 320], ["Cold Work Permit", 45, 330.5], ["Confined Space Entry", 45, 341], ["Electrical Work Permit", 45, 353.5],
-        ["Lifting Permit", 293, 320], ["Road Closure", 293, 330.5], ["Excavation Permit", 293, 341]
+        ["Hot Work Permit", 45, 338], ["Cold Work Permit", 45, 348.5], ["Confined Space Entry", 45, 359], ["Electrical Work Permit", 45, 371.5],
+        ["Lifting Permit", 293, 338], ["Road Closure", 293, 348.5], ["Excavation Permit", 293, 359]
       ];
       catMap.forEach(function(c) { chk(has(rec.cat, c[0]), c[1], c[2]); });
       var catOthVal = String(rec.catOther || "").trim();
-      chk(Boolean(catOthVal) || has(rec.cat, "Others"), 293, 353.5);
-      txtC(catOthVal || "N/A", 386, 560, 354, 7.2, false);
+      chk(Boolean(catOthVal) || has(rec.cat, "Others"), 293, 371.5);
+      txtC(catOthVal || "N/A", 435, 560, 371.5, 7.2, false);
 
       var ppeMap = [
-        ["Hard Hat", 45, 385], ["Reflectorized Vest", 45, 398], ["Safety Shoes", 45, 411], ["Safety Gloves", 45, 425], ["Working Pants", 45, 439],
-        ["Ear Plugs", 155, 385], ["Face Shield", 155, 398], ["Safety Goggles", 155, 411], ["Full Body Harness", 155, 425], ["Rain Coat", 155, 439],
-        ["Welding Mask", 254, 385], ["Welding Gloves", 254, 398], ["Welding Apron", 254, 411]
+        ["Hard Hat", 45, 403], ["Reflectorized Vest", 45, 416], ["Safety Shoes", 45, 429], ["Safety Gloves", 45, 443], ["Working Pants", 45, 457],
+        ["Ear Plugs", 155, 403], ["Face Shield", 155, 416], ["Safety Goggles", 155, 429], ["Full Body Harness", 155, 443], ["Rain Coat", 155, 457],
+        ["Welding Mask", 254, 403], ["Welding Gloves", 254, 416], ["Welding Apron", 254, 429]
       ];
       ppeMap.forEach(function(e) { chk(has(rec.ppe, e[0]), e[1], e[2]); });
       var ppeOthVal = String(rec.ppeOther || "").trim();
-      chk(Boolean(ppeOthVal) || has(rec.ppe, "Others"), 254, 425);
-      txtC(ppeOthVal || "N/A", 308, 356, 425, 7, false);
-
+      chk(Boolean(ppeOthVal) || has(rec.ppe, "Others"), 254, 443);
+      txtC(ppeOthVal || "N/A", 307, 357, 457, 7, false);
       var eqLines = String(rec.equip || "").split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
-      [398, 411, 425, 439].forEach(function(yPos, idx) { if (eqLines[idx]) txtC(eqLines[idx], 358, 452, yPos, 7, false); });
+      [416, 429, 443, 457].forEach(function(yPos, idx) { if (eqLines[idx]) txtC(eqLines[idx], 358, 452, yPos, 7, false); });
       var rigLines = String(rec.rigger || "").split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
-      [398, 411, 425, 439].forEach(function(yPos, idx) { if (rigLines[idx]) txtC(rigLines[idx], 454, 560, yPos, 7, false); });
+      [416, 429, 443, 457].forEach(function(yPos, idx) { if (rigLines[idx]) txtC(rigLines[idx], 454, 560, yPos, 7, false); });
 
       var rLow = String(rec.risk || "").toLowerCase();
-      chk(rLow.indexOf("low") !== -1, 413, 611);
-      chk(rLow.indexOf("med") !== -1, 413, 621);
-      chk(rLow.indexOf("high") !== -1, 413, 631);
+      chk(rLow.indexOf("low") !== -1, 413, 629);
+      chk(rLow.indexOf("med") !== -1, 413, 639);
+      chk(rLow.indexOf("high") !== -1, 413, 649);
 
-      txtC(rec.applicant, 215, 355, 513, 7.5, true);
-      txtC(fmtDt(rec.start), 358, 560, 476, 7.5, false);
-      txtC(rec.contact, 358, 560, 499, 7.5, false);
+      txtC(rec.applicant, 215, 355, 531, 7.5, true);
+      txtC(fmtDt(rec.start), 358, 560, 494, 7.5, false);
+      txtC(rec.contact, 358, 560, 517, 7.5, false);
 
-      txtC(rec.hsse, 42, 152, 581, 7.5, true);
-      txtC(fmtDt(rec.start), 154, 214, 554, 6.2, false);
-      txtC(rec.hsseContact, 154, 214, 571, 6.5, false);
+      txtC(rec.hsse, 42, 152, 599, 7.5, true);
+      txtC(fmtDt(rec.start), 154, 214, 572, 6.2, false);
+      txtC(rec.hsseContact, 154, 214, 589, 6.5, false);
 
-      txtC(rec.pm, 215, 320, 581, 7.5, true);
-      txtC(fmtDt(rec.start), 322, 385, 554, 6.2, false);
-      txtC(rec.pmContact, 322, 385, 571, 6.5, false);
+      txtC(rec.pm, 215, 320, 599, 7.5, true);
+      txtC(fmtDt(rec.start), 322, 385, 572, 6.2, false);
+      txtC(rec.pmContact, 322, 385, 589, 6.5, false);
 
-      txtC(rec.noted, 448, 558, 581, 7.5, true);
+      txtC(rec.noted, 448, 558, 599, 7.5, true);
 
-      txtC(rec.wcName, 165, 355, 678, 7.5, true);
-      txtC(rec.wcDt, 358, 560, 666, 7.5, false);
-      txtC(rec.wcContact, 358, 560, 686, 7.5, false);
+      txtC(rec.wcName, 165, 355, 696, 7.5, true);
+      txtC(rec.wcDt, 358, 560, 684, 7.5, false);
+      txtC(rec.wcContact, 358, 560, 704, 7.5, false);
 
-      txtC(rec.wsoBy, 165, 355, 738, 7.5, true);
-      txtC(rec.wsoDate, 358, 560, 728, 7.5, false);
-      txtC(rec.wsoTime, 358, 560, 747, 7.5, false);
+      txtC(rec.wsoBy, 165, 355, 756, 7.5, true);
+      txtC(rec.wsoDate, 358, 560, 746, 7.5, false);
+      txtC(rec.wsoTime, 358, 560, 765, 7.5, false);
 
       var sigs = rec.sigPngs || {};
-      await embedSigImg(pdfDoc, page, sigs.app, 232, pageH - 504, 105, 24);
-      await embedSigImg(pdfDoc, page, sigs.hsse, 52, pageH - 573, 92, 22);
-      await embedSigImg(pdfDoc, page, sigs.pm, 222, pageH - 573, 92, 22);
-      await embedSigImg(pdfDoc, page, sigs.noted, 452, pageH - 573, 92, 22);
-      await embedSigImg(pdfDoc, page, sigs.wc, 235, pageH - 680, 95, 22);
-      await embedSigImg(pdfDoc, page, sigs.wso, 235, pageH - 740, 95, 22);
+      await embedSigImg(pdfDoc, page, sigs.app, 232, pageH - 522, 105, 24);
+      await embedSigImg(pdfDoc, page, sigs.hsse, 52, pageH - 591, 92, 22);
+      await embedSigImg(pdfDoc, page, sigs.pm, 222, pageH - 591, 92, 22);
+      await embedSigImg(pdfDoc, page, sigs.noted, 452, pageH - 591, 92, 22);
+      await embedSigImg(pdfDoc, page, sigs.wc, 235, pageH - 698, 95, 22);
+      await embedSigImg(pdfDoc, page, sigs.wso, 235, pageH - 758, 95, 22);
 
     } else {
 
