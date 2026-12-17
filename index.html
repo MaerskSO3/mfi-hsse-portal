@@ -364,7 +364,7 @@
       <div id="modalBody" class="modal-body"></div>
       <div class="modal-foot">
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" id="footerPrintPdfBtn" class="btn btn-sky" onclick="openCustomPtwPdfPreview()">🖨️ Print / Save PDF</button>
+             
           <button type="button" id="footerEditBtn" class="btn" style="background:#d97706;color:#fff" onclick="openUniversalEditEntryPicker(currentModalContext?.code || '')">✏️ Edit Entry</button>
           <button type="button" id="footerDeleteBtn" class="btn btn-red" onclick="openUniversalDeleteEntryPicker(currentModalContext?.code || '')">🗑️ Delete Entry</button>
         </div>
@@ -995,7 +995,6 @@ const PTW_GSCRIPT_URL = MASTER_GSCRIPT_URL;
           <td><span class="badge ${badgeClass}" ${badgeStyle}>${isNA ? "N/A" : r.status}</span></td>
           <td>${fileCell}</td>
           <td style="text-align:right;white-space:nowrap">${actionBtn}
-            <button type="button" class="btn btn-dark" style="padding:4px 8px;font-size:11px" onclick="printRegisterRow('${r.code}')">PDF</button>
           </td>
         </tr>`;
       }).join("");
@@ -1252,7 +1251,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
             </select></div>
           </div>
           <div class="field"><label>Upload Inspection File / Evidence (PDF, JPG, PNG, XLSX)</label><input id="f_file" type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx" /></div>
-          <div class="field"><label>Or Paste Google Drive Link (Optional)</label><input id="f_driveUrl" type="url" value="${reg.fileUrl || ""}" placeholder="https://google.com..." /></div>
+      
           <div class="field"><label>Remarks / Shift Notes</label><textarea id="f_remarks" rows="2"></textarea></div>`;
         document.getElementById("entryModal").classList.add("open");
         return;
@@ -1314,7 +1313,6 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
             </div>
           </div>
           <div class="field"><label>Upload File Evidence</label><input id="wf_uploadFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.docx,.doc,.csv" /></div>
-          <div class="field"><label>Or Paste Google Drive Link</label><input id="wf_driveLink" type="url" placeholder="https://google.com..." /></div>
           <div class="field"><label>Remarks</label><textarea id="wf_remarks" rows="2" placeholder="Enter remarks / details..."></textarea></div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #1e293b">
             <a href="${MASTER_GSHEET_URL}" target="_blank" class="btn btn-dark" style="text-decoration:none;border-color:#10b981;color:#6ee7b7">📁 Open Google Sheet</a>
@@ -1332,7 +1330,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         const location = document.getElementById("f_location").value;
         const status = document.getElementById("f_status").value;
         const remarks = document.getElementById("f_remarks").value.trim();
-        let finalFileUrl = document.getElementById("f_driveUrl").value.trim();
+     let finalFileUrl = "";
         let fileBase64 = "", fileName = "", fileMime = "";
 
         const fileInput = document.getElementById("f_file");
@@ -1385,7 +1383,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         const depotLoc = document.getElementById("wf_depotLoc").value;
         const statusVal = document.getElementById("wf_status").value;
         const remarksVal = document.getElementById("wf_remarks").value.trim();
-        let finalFileUrl = document.getElementById("wf_driveLink").value.trim();
+      let finalFileUrl = "";
 
         const extraSummary = [];
         let selectedVendor = "";
@@ -2866,7 +2864,6 @@ function openMod05IncModal(canEdit) {
       '<div class="field"><label>Brief Description &amp; Medical Action</label><textarea id="m05_inc_desc" rows="2" placeholder="Describe incident details, injury, and immediate medical action...">' + (existing ? existing.desc : "") + '</textarea></div>' +
       '<div class="grid-2">' +
         '<div class="field"><label>Upload File (WAIR / Incident Report / Photo)</label><input id="m05_inc_file" type="file" accept=".pdf,image/*,.xlsx,.docx" /></div>' +
-        '<div class="field"><label>Paste Google Drive Link</label><input id="m05_inc_drive" type="url" value="' + (existing ? existing.fileUrl || "" : "") + '" placeholder="https://google.com..." /></div>' +
       '</div>' +
       '<div class="field"><label>Remarks</label><input id="m05_inc_rem" value="' + (existing ? existing.remarks || "" : "") + '" placeholder="DOLE reference, hospital referral, or follow-up notes..." /></div>' +
     '</div>' +
@@ -2895,7 +2892,7 @@ async function saveMod05IncRecord() {
   const involved = document.getElementById("m05_inc_inv").value.trim();
   const desc = document.getElementById("m05_inc_desc").value.trim();
   const remarks = document.getElementById("m05_inc_rem").value.trim();
-  let fileUrl = document.getElementById("m05_inc_drive").value.trim();
+   let fileUrl = "";
 
   if (!desc) return alert("Please enter Brief Description & Medical Action.");
 
@@ -5034,8 +5031,9 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     var chk = function(cond, x, yTop) {
       if (!cond) return;
       page.drawText("X", { x: x, y: pageH - yTop, size: 9, font: bold });
-    };
-          return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
+      };
+    var has = function(arr, needle) {
+      return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
     };
 
         if (!isHot) {
@@ -5246,39 +5244,110 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       alert("PDF Preview Error: " + err.message);
     }
   };
+var CENTRAL_GSHEET_WEBAPP = (typeof MASTER_GSCRIPT_URL !== "undefined") ? MASTER_GSCRIPT_URL : ("https://google.com" + "AKfycbyQg5mf7bawg_GqZwbcwbFrJuEEKubrN-YgbLfM6OUi2SGDQsgxTkioq6oMi_16Qd7tdg" + "/exec");
+  function logCentralTxPrint(seriesNo, modLabel, summary) {
+    try {
+      var enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : (currentUser && currentUser.email ? currentUser.email : "HSSE User");
+      var ts = (typeof getManilaTimestamp === "function") ? getManilaTimestamp() : new Date().toISOString();
+      var audit = (typeof recordAuditLog === "function") ? recordAuditLog("PRINT_DOWNLOAD", modLabel || "SUMMARY", seriesNo || "N/A", "Printed/Downloaded: " + (summary || seriesNo)) : null;
+      if (typeof saveCentralStateToCloud === "function") saveCentralStateToCloud();
+      fetch(CENTRAL_GSHEET_WEBAPP, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "PRINT_DOWNLOAD",
+          seriesNo: seriesNo || "N/A",
+          timestamp: ts,
+          moduleName: modLabel || "Summary / History",
+          details: "Printed/Downloaded Transaction: " + (summary || seriesNo),
+          submittedBy: enc,
+          audit: audit
+        })
+      }).catch(function() {});
+    } catch (e) {}
+  }
 
-      } else {
-        host.innerHTML = '<iframe src="' + blobUrl + '" style="width:100%;height:100%;border:none;background:#fff"></iframe>';
-        document.getElementById("ptwMobPrintBtn").onclick = function() { window.open(blobUrl, "_blank"); };
-      }
-    } catch (err) {
-      alert("PDF Preview Error: " + err.message);
+  window.printCentralTransactionRow = function(btn) {
+    var tr = btn.closest("tr");
+    var tbl = tr ? tr.closest("table") : null;
+    if (!tr || !tbl) return;
+    var cells = Array.from(tr.children);
+    var seriesNo = (cells[0] ? cells[0].textContent : "").trim();
+    var modTitle = (document.getElementById("modalTitle") ? document.getElementById("modalTitle").textContent : "HSSE Transaction Record").trim();
+
+    if (/^MFI-DVO-HSSE-PTW-04-/.test(seriesNo) && typeof window.openCustomPtwPdfPreview === "function") {
+      logCentralTxPrint(seriesNo, modTitle, seriesNo);
+      window.openCustomPtwPdfPreview(seriesNo);
+      return;
     }
+
+    var headers = Array.from(tbl.querySelectorAll("thead th")).map(function(th) { return th.textContent.trim(); });
+    var pairs = [];
+    cells.forEach(function(td, i) {
+      var h = headers[i] || ("Field " + (i + 1));
+      if (/action|password/i.test(h)) return;
+      var val = td.textContent.replace(/\s+/g, " ").trim();
+      if (val) pairs.push([h, val]);
+    });
+
+    var enc = (typeof getActiveEncoderIdentity === "function") ? getActiveEncoderIdentity() : (currentUser && currentUser.email ? currentUser.email : "HSSE User");
+    var ts = (typeof getManilaTimestamp === "function") ? getManilaTimestamp() : new Date().toLocaleString();
+    logCentralTxPrint(seriesNo, modTitle, pairs.map(function(p) { return p[0] + ": " + p[1]; }).join(" | "));
+
+    var w = window.open("", "_blank");
+    if (!w) return alert("Please allow pop-ups to print or download this transaction.");
+    var rowsHtml = pairs.map(function(p) { return "<tr><th>" + p[0] + "</th><td>" + p[1] + "</td></tr>"; }).join("");
+    w.document.write(
+      "<!DOCTYPE html><html><head><title>" + (seriesNo || "Transaction") + "</title>" +
+      "<style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h2{margin:0 0 4px;color:#00243d}p{margin:0 0 14px;font-size:12px;color:#475569}" +
+      "table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}" +
+      "th{background:#f1f5f9;width:32%;font-weight:700}.foot{margin-top:16px;font-size:11px;color:#64748b}@media print{@page{size:A4 portrait;margin:12mm}}</style></head>" +
+      "<body><h2>MAERSK FILIPINAS INC. — LIVE HSSE PORTAL</h2><p>" + modTitle + " • Centralized Record Printout</p>" +
+      "<table><tbody>" + rowsHtml + "</tbody></table>" +
+      "<div class='foot'>Generated By: " + enc + " | Timestamp (PH): " + ts + " | Centralized with Master Google Sheet</div>" +
+      "<script>setTimeout(function(){window.print();},250);<\/script></body></html>"
+    );
+    w.document.close();
   };
+
   setInterval(function() {
-    var pBtn = document.getElementById("footerPrintPdfBtn");
-    var isPtwModal = Boolean(document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwSummaryCleanWrap"));
-    if (pBtn) pBtn.style.display = isPtwModal ? "none" : "";
-    var wrap = document.getElementById("ptwSummaryCleanWrap") || document.getElementById("ptwOfficialFormHost");
-    if (!wrap) return;
-    wrap.querySelectorAll("tr").forEach(function(tr) {
-      var cells = Array.from(tr.children);
-      var lastCell = cells[cells.length - 1];
-      if (lastCell && (/password/i.test(lastCell.textContent) || lastCell.textContent.trim() === "Set")) lastCell.remove();
-      var td0 = tr.querySelector("td");
-      if (!td0) return;
-      var sNo = td0.textContent.trim();
-      if (!/^MFI-DVO-HSSE-PTW-04-/.test(sNo)) return;
-      var actTd = tr.lastElementChild;
-      if (actTd && !actTd.querySelector(".ptw-row-print-btn")) {
-        var b = document.createElement("button");
-        b.type = "button";
-        b.className = "btn btn-green ptw-row-print-btn";
-        b.style.cssText = "padding:4px 9px;font-size:11px;margin-left:6px;cursor:pointer;";
-        b.textContent = "🖨️ Print / Save PDF";
-        b.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openCustomPtwPdfPreview(sNo); };
-        actTd.appendChild(b);
+    var modal = document.getElementById("entryModal");
+    var body = document.getElementById("modalBody");
+    if (!modal || !body || !modal.classList.contains("open")) return;
+    var titleTxt = (document.getElementById("modalTitle") ? document.getElementById("modalTitle").textContent : "").toLowerCase();
+    var isSummaryOrHistory = /summary|history|vault|ledger|records|approval|consolidated/i.test(titleTxt) || Boolean(document.getElementById("ptwSummaryCleanWrap"));
+    if (!isSummaryOrHistory) return;
+
+    body.querySelectorAll("table").forEach(function(tbl) {
+      var hdrRow = tbl.querySelector("thead tr");
+      if (!hdrRow) return;
+      var ths = Array.from(hdrRow.children);
+      var actIdx = ths.findIndex(function(th) { return /action/i.test(th.textContent); });
+      if (actIdx === -1) {
+        var newTh = document.createElement("th");
+        newTh.textContent = "Actions";
+        hdrRow.appendChild(newTh);
+        actIdx = hdrRow.children.length - 1;
       }
+      tbl.querySelectorAll("tbody tr").forEach(function(tr) {
+        if (tr.children.length < 2) return;
+        while (tr.children.length <= actIdx) tr.appendChild(document.createElement("td"));
+        var actTd = tr.children[actIdx];
+        if (!actTd.querySelector(".central-tx-print-btn")) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-green central-tx-print-btn";
+          btn.style.cssText = "padding:3px 8px;font-size:10px;margin-left:4px;white-space:nowrap;";
+          btn.textContent = "🖨️ Print / Download";
+          btn.onclick = function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.printCentralTransactionRow(btn);
+          };
+          actTd.appendChild(btn);
+        }
+      });
     });
   }, 350);
 
