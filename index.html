@@ -4981,9 +4981,9 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       wsoBy: gv("ptw_wso_by") || savedRec.wsoBy || "",
       wsoDate: gv("ptw_wso_date") || savedRec.wsoDate || "",
       wsoTime: gv("ptw_wso_time") || savedRec.wsoTime || "",
-      prec: gc("ptw_prec").length ? gc("ptw_prec") : (savedRec.prec || []),
+           prec: gc("ptw_prec").length ? gc("ptw_prec") : (savedRec.precautions || savedRec.prec || []),
       precOther: gv("ptw_prec_other") || savedRec.precOther || "",
-      cat: gc("ptw_cat").length ? gc("ptw_cat") : (savedRec.cat || []),
+      cat: gc("ptw_cat").length ? gc("ptw_cat") : (savedRec.categories || savedRec.cat || []),
       catOther: gv("ptw_cat_other") || savedRec.catOther || "",
       ppe: gc("ptw_ppe").length ? gc("ptw_ppe") : (savedRec.ppe || []),
       ppeOther: gv("ptw_ppe_other") || savedRec.ppeOther || "",
@@ -5036,77 +5036,77 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       page.drawLine({ start: { x: x + 2.5, y: cy }, end: { x: x + 7.5, y: cy + 6.5 }, thickness: 1.5, color: blueInk });
     };
     var has = function(arr, needle) {
-      return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
+      var list = Array.isArray(arr) ? arr : String(arr || "").split(/[,;|]/);
+      return list.some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
     };
-
     if (!isHot) {
-      txt(rec.seriesNo, 488, 48, 7.5, true, 108);
-      txt(rec.seriesNo, 502, 74, 6.2, true, 92);
-      txt(rec.wmo || "N/A", 502, 85, 7, false, 92);
-      txt(rec.jha || "N/A", 502, 95, 7, false, 92);
-      txt(rec.company, 48, 134, 8.5, true, 305);
-      txt((rec.start || "").split("T")[0], 362, 134, 8, false, 180);
-      txt(rec.scope, 48, 159, 8, false, 260);
-      txt((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 318, 159, 8, false, 235);
-      txt(rec.start, 70, 193, 7.5, false, 108);
-      txt(rec.end, 190, 193, 7.5, false, 115);
-      txt(rec.manpower, 322, 193, 8.5, true, 220);
-      var precMap = [
-        ["Job Hazard Analysis", 49, 221], ["Signages and Barricades", 49, 231], ["Confined Space Entry", 49, 241],
-        ["Inspection and Tagging", 49, 251], ["Excavation Pre-Inspection", 49, 261], ["Lock Out and Tag Out", 49, 272],
-        ["Hot Work Permit", 49, 283], ["Fall Protection", 49, 293],
-        ["Tools and Equipment", 229, 221], ["Fire and Emergency", 229, 231], ["Traffic Management Plan", 229, 241],
-        ["Required Certificates", 229, 251], ["Toolbox Meeting", 229, 261], ["Coordination, Consultation", 229, 272],
-        ["Dust Control", 229, 283], ["Adequate Ventilation", 229, 293],
-        ["Anchorage Point", 425, 221], ["Fall Arrest System", 425, 231], ["Adequate Illumination", 425, 241],
-        ["Lifting Plan", 425, 251], ["Lifting Gears", 425, 261], ["Work Method Statement", 425, 272]
+         txt(rec.seriesNo, 476, 56, 7.5, true, 118);
+      txt(rec.seriesNo, 508, 95, 5.8, true, 88);
+      txt(rec.wmo || "N/A", 508, 106, 6.8, false, 88);
+      txt(rec.jha || "N/A", 508, 117, 6.8, false, 88);
+      txt(rec.company, 105, 148, 8.5, true, 240);
+      txt((rec.start || "").split("T")[0], 412, 148, 8, false, 140);
+      txt(rec.scope, 42, 175, 8, false, 265);
+      txt((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 322, 175, 8, false, 235);
+      txt(String(rec.start || "").replace("T", " "), 70, 211, 7.5, false, 115);
+      txt(String(rec.end || "").replace("T", " "), 190, 211, 7.5, false, 120);
+      txt(rec.manpower, 326, 211, 8.5, true, 220);
+            var precMap = [
+        ["Job Hazard Analysis", 49, 241], ["Signages and Barricades", 49, 252], ["Confined Space Entry", 49, 263],
+        ["Inspection and Tagging", 49, 274], ["Excavation Pre-Inspection", 49, 285], ["Lock Out and Tag Out", 49, 297],
+        ["Hot Work Permit", 49, 309], ["Fall Protection", 49, 320],
+        ["Tools and Equipment", 229, 241], ["Fire and Emergency", 229, 252], ["Traffic Management Plan", 229, 263],
+        ["Required Certificates", 229, 274], ["Toolbox Meeting", 229, 285], ["Coordination, Consultation", 229, 297],
+        ["Dust Control", 229, 309], ["Adequate Ventilation", 229, 320],
+        ["Anchorage Point", 425, 241], ["Fall Arrest System", 425, 252], ["Adequate Illumination", 425, 263],
+        ["Lifting Plan", 425, 274], ["Lifting Gears", 425, 285], ["Work Method Statement", 425, 297]
       ];
       precMap.forEach(function(p) { chk(has(rec.prec, p[0]), p[1], p[2]); });
-      if (rec.precOther) { chk(true, 425, 283); txt(rec.precOther, 480, 283, 6.5, false, 78); }
+      if (rec.precOther) { chk(true, 425, 309); txt(rec.precOther, 485, 309, 6.5, false, 78); }
       var catMap = [
-        ["Hot Work Permit", 49, 319], ["Cold Work Permit", 49, 329], ["Confined Space Entry", 49, 340], ["Electrical Work Permit", 49, 353],
-        ["Lifting Permit", 297, 319], ["Road Closure", 297, 329], ["Excavation Permit", 297, 340]
+        ["Hot Work Permit", 49, 348], ["Cold Work Permit", 49, 359], ["Confined Space Entry", 49, 370], ["Electrical Work Permit", 49, 384],
+        ["Lifting Permit", 297, 348], ["Road Closure", 297, 359], ["Excavation Permit", 297, 370]
       ];
       catMap.forEach(function(c) { chk(has(rec.cat, c[0]), c[1], c[2]); });
-      if (rec.catOther) { chk(true, 297, 353); txt(rec.catOther, 352, 353, 7, false, 198); }
+      if (rec.catOther) { chk(true, 297, 384); txt(rec.catOther, 356, 384, 7, false, 198); }
       var ppeMap = [
-        ["Hard Hat", 49, 384], ["Reflectorized Vest", 49, 397], ["Safety Shoes", 49, 410], ["Safety Gloves", 49, 424], ["Working Pants", 49, 438],
-        ["Ear Plugs", 159, 384], ["Face Shield", 159, 397], ["Safety Goggles", 159, 410], ["Full Body Harness", 159, 424], ["Rain Coat", 159, 438],
-        ["Welding Mask", 259, 384], ["Welding Gloves", 259, 397], ["Welding Apron", 259, 410]
+        ["Hard Hat", 49, 419], ["Reflectorized Vest", 49, 433], ["Safety Shoes", 49, 447], ["Safety Gloves", 49, 462], ["Working Pants", 49, 477],
+        ["Ear Plugs", 159, 419], ["Face Shield", 159, 433], ["Safety Goggles", 159, 447], ["Full Body Harness", 159, 462], ["Rain Coat", 159, 477],
+        ["Welding Mask", 259, 419], ["Welding Gloves", 259, 433], ["Welding Apron", 259, 447]
       ];
       ppeMap.forEach(function(e) { chk(has(rec.ppe, e[0]), e[1], e[2]); });
-      if (rec.ppeOther) { chk(true, 259, 424); txt(rec.ppeOther, 310, 424, 6.5, false, 45); }
-      var eqLines = String(rec.equip || "").split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
-      [397, 410, 424, 438].forEach(function(yPos, idx) { if (eqLines[idx]) txt(eqLines[idx], 366, yPos, 7, false, 80); });
+      if (rec.ppeOther) { chk(true, 259, 462); txt(rec.ppeOther, 314, 462, 6.5, false, 45); }
+        var eqLines = String(rec.equip || "").split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+      [433, 447, 461, 475].forEach(function(yPos, idx) { if (eqLines[idx]) txt(eqLines[idx], 382, yPos, 7, false, 95); });
       var rigLines = String(rec.rigger || "").split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
-      [397, 410, 424, 438].forEach(function(yPos, idx) { if (rigLines[idx]) txt(rigLines[idx], 458, yPos, 7, false, 92); });
+      [433, 447, 461, 475].forEach(function(yPos, idx) { if (rigLines[idx]) txt(rigLines[idx], 492, yPos, 7, false, 92); });
       var rLow = String(rec.risk || "").toLowerCase();
-      chk(rLow.indexOf("low") !== -1, 415, 610);
-      chk(rLow.indexOf("med") !== -1, 415, 620);
-      chk(rLow.indexOf("high") !== -1, 415, 630);
-      txt(rec.applicant, 222, 513, 7.5, true, 128);
-      txt((rec.start || ""), 364, 476, 7.5, false, 180);
-      txt(rec.contact, 364, 498, 7.5, false, 180);
-      txt(rec.hsse, 52, 581, 7.5, true, 98);
-      txt((rec.start || ""), 156, 554, 6.5, false, 60);
-      txt(rec.hsseContact, 156, 571, 6.5, false, 60);
-      txt(rec.pm, 222, 581, 7.5, true, 98);
-      txt((rec.start || ""), 325, 554, 6.5, false, 60);
-      txt(rec.pmContact, 325, 571, 6.5, false, 60);
-      txt(rec.noted, 452, 581, 7.5, true, 98);
-      txt(rec.wcName, 175, 678, 7.5, true, 165);
-      txt(rec.wcDt, 362, 666, 7.5, false, 180);
-      txt(rec.wcContact, 362, 686, 7.5, false, 180);
-      txt(rec.wsoBy, 175, 738, 7.5, true, 165);
-      txt(rec.wsoDate, 362, 728, 7.5, false, 180);
-      txt(rec.wsoTime, 362, 747, 7.5, false, 180);
+      chk(rLow.indexOf("low") !== -1, 430, 655);
+      chk(rLow.indexOf("med") !== -1, 430, 668);
+      chk(rLow.indexOf("high") !== -1, 430, 681);
+      txt(rec.applicant, 222, 550, 7.5, true, 128);
+      txt(String(rec.start || "").replace("T", " "), 364, 516, 7.5, false, 180);
+      txt(rec.contact, 364, 540, 7.5, false, 180);
+      txt(rec.hsse, 52, 626, 7.5, true, 98);
+      txt(String(rec.start || "").replace("T", " "), 156, 600, 6.5, false, 60);
+      txt(rec.hsseContact, 156, 619, 6.5, false, 60);
+      txt(rec.pm, 222, 626, 7.5, true, 98);
+      txt(String(rec.start || "").replace("T", " "), 325, 600, 6.5, false, 60);
+      txt(rec.pmContact, 325, 619, 6.5, false, 60);
+      txt(rec.noted, 452, 626, 7.5, true, 98);
+      txt(rec.wcName, 92, 728, 7.5, true, 125);
+      txt(String(rec.wcDt || "").replace("T", " - T"), 260, 718, 7.5, false, 130);
+      txt(rec.wcContact, 450, 718, 7.5, false, 105);
+      txt(rec.wsoBy, 65, 790, 7.5, true, 105);
+      txt(rec.wsoDate, 265, 786, 7.5, false, 110);
+      txt(rec.wsoTime, 462, 786, 7.5, false, 95);
       var sigs = rec.sigPngs || {};
-      await embedSigImg(pdfDoc, page, sigs.app, 230, pageH - 504, 105, 24);
-      await embedSigImg(pdfDoc, page, sigs.hsse, 52, pageH - 573, 92, 22);
-      await embedSigImg(pdfDoc, page, sigs.pm, 222, pageH - 573, 92, 22);
-      await embedSigImg(pdfDoc, page, sigs.noted, 452, pageH - 573, 92, 22);
-      await embedSigImg(pdfDoc, page, sigs.wc, 240, pageH - 680, 95, 22);
-      await embedSigImg(pdfDoc, page, sigs.wso, 240, pageH - 740, 95, 22);
+      await embedSigImg(pdfDoc, page, sigs.app, 230, pageH - 542, 105, 24);
+      await embedSigImg(pdfDoc, page, sigs.hsse, 52, pageH - 616, 92, 22);
+      await embedSigImg(pdfDoc, page, sigs.pm, 222, pageH - 616, 92, 22);
+      await embedSigImg(pdfDoc, page, sigs.noted, 452, pageH - 616, 92, 22);
+      await embedSigImg(pdfDoc, page, sigs.wc, 88, pageH - 720, 95, 20);
+      await embedSigImg(pdfDoc, page, sigs.wso, 152, pageH - 792, 85, 20);
     } else {
 
       txt(rec.seriesNo, 142, 74, 8, true, 160);
