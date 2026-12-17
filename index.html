@@ -5035,7 +5035,9 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       if (!cond) return;
       page.drawText("X", { x: x, y: pageH - yTop, size: 9, font: bold });
     };
-    var has = function(arr, needle) {
+          return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
+    };
+
         if (!isHot) {
       txt(rec.seriesNo, 502, 74, 6.2, true, 92);
       txt(rec.wmo, 502, 85, 7, false, 92);
@@ -5254,25 +5256,12 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     }
   };
   setInterval(function() {
-        var pBtn = document.getElementById("footerPrintPdfBtn");
-    if (pBtn) {
-      pBtn.disabled = false;
-      pBtn.removeAttribute("disabled");
-      pBtn.style.opacity = "1";
-      pBtn.style.pointerEvents = "auto";
-      pBtn.style.cursor = "pointer";
-      pBtn.onclick = function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var rowTd = document.querySelector("#ptwSummaryCleanWrap tbody tr td, #ptwOfficialFormHost tbody tr td");
-        var rowSeries = (rowTd && /^MFI-DVO-HSSE-PTW-04-/.test(rowTd.textContent.trim())) ? rowTd.textContent.trim() : "";
-        openCustomPtwPdfPreview(rowSeries);
-      };
-    }
-
-    var host = document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwSummaryCleanWrap");
-    if (!host) return;
-    host.querySelectorAll("tbody tr").forEach(function(tr) {
+    var pBtn = document.getElementById("footerPrintPdfBtn");
+    var isPtwModal = Boolean(document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwSummaryCleanWrap"));
+    if (pBtn) pBtn.style.display = isPtwModal ? "none" : "";
+    var wrap = document.getElementById("ptwSummaryCleanWrap") || document.getElementById("ptwOfficialFormHost");
+    if (!wrap) return;
+    wrap.querySelectorAll("tr").forEach(function(tr) {
       var cells = Array.from(tr.children);
       var lastCell = cells[cells.length - 1];
       if (lastCell && (/password/i.test(lastCell.textContent) || lastCell.textContent.trim() === "Set")) lastCell.remove();
@@ -5280,15 +5269,18 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       if (!td0) return;
       var sNo = td0.textContent.trim();
       if (!/^MFI-DVO-HSSE-PTW-04-/.test(sNo)) return;
-      Array.from(tr.querySelectorAll("button")).forEach(function(btn) {
-        if (btn.textContent.indexOf("PDF") !== -1 && !btn.dataset.customPdfWired) {
-          btn.dataset.customPdfWired = "1";
-          btn.disabled = false;
-          btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openCustomPtwPdfPreview(sNo); };
-        }
-      });
+      var actTd = tr.lastElementChild;
+      if (actTd && !actTd.querySelector(".ptw-row-print-btn")) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-green ptw-row-print-btn";
+        b.style.cssText = "padding:4px 9px;font-size:11px;margin-left:6px;cursor:pointer;";
+        b.textContent = "🖨️ Print / Save PDF";
+        b.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openCustomPtwPdfPreview(sNo); };
+        actTd.appendChild(b);
+      }
     });
-  }, 400);
+  }, 350);
 
 })();
 </script>
