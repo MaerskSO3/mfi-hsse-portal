@@ -4932,7 +4932,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
 (function() {
   function getActivePtwPdfData(seriesNo) {
     if (seriesNo) {
-      var found = (window.centralState && centralState.ptwRecords || []).find(function(r) { return r.seriesNo === seriesNo; });
+    var found = (typeof centralState !== "undefined" && centralState.ptwRecords || []).find(function(r) { return String(r.seriesNo || "").trim() === String(seriesNo).trim(); });
       if (found) return found;
     }
     var gv = function(id) { return (document.getElementById(id) && document.getElementById(id).value || "").trim(); };
@@ -4950,7 +4950,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     }).filter(function(w) { return w.name; });
     var titleTxt = (document.getElementById("modalTitle") && document.getElementById("modalTitle").textContent || "");
     var mSeries = titleTxt.match(/MFI-DVO-HSSE-PTW-04-\d+/);
-    var savedRec = mSeries ? ((window.centralState && centralState.ptwRecords || []).find(function(r) { return r.seriesNo === mSeries[0]; }) || {}) : {};
+  var savedRec = mSeries ? ((typeof centralState !== "undefined" && centralState.ptwRecords || []).find(function(r) { return String(r.seriesNo || "").trim() === mSeries[0]; }) || {}) : {};
     var prevSigs = savedRec.sigPngs || {};
     return {
       seriesNo: mSeries ? mSeries[0] : (savedRec.seriesNo || "MFI-DVO-HSSE-PTW-04-PREVIEW"),
@@ -5023,23 +5023,27 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     var font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
     var bold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
     var pageH = page.getHeight();
+      var blueInk = PDFLib.rgb(0.05, 0.38, 0.82);
     var txt = function(val, x, yTop, size, isBold, maxW) {
       var s = String(val || "").trim();
       if (!s) return;
-      page.drawText(s, { x: x, y: pageH - yTop, size: size || 8, font: isBold ? bold : font, maxWidth: maxW || 400 });
+      page.drawText(s, { x: x, y: pageH - yTop, size: size || 8, font: isBold ? bold : font, color: blueInk, maxWidth: maxW || 400 });
     };
     var chk = function(cond, x, yTop) {
       if (!cond) return;
-      page.drawText("X", { x: x, y: pageH - yTop, size: 9, font: bold });
-      };
+      var cy = pageH - yTop;
+      page.drawLine({ start: { x: x, y: cy + 3 }, end: { x: x + 2.5, y: cy }, thickness: 1.5, color: blueInk });
+      page.drawLine({ start: { x: x + 2.5, y: cy }, end: { x: x + 7.5, y: cy + 6.5 }, thickness: 1.5, color: blueInk });
+    };
     var has = function(arr, needle) {
       return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
     };
 
-        if (!isHot) {
+    if (!isHot) {
+      txt(rec.seriesNo, 488, 48, 7.5, true, 108);
       txt(rec.seriesNo, 502, 74, 6.2, true, 92);
-      txt(rec.wmo, 502, 85, 7, false, 92);
-      txt(rec.jha, 502, 95, 7, false, 92);
+      txt(rec.wmo || "N/A", 502, 85, 7, false, 92);
+      txt(rec.jha || "N/A", 502, 95, 7, false, 92);
       txt(rec.company, 48, 134, 8.5, true, 305);
       txt((rec.start || "").split("T")[0], 362, 134, 8, false, 180);
       txt(rec.scope, 48, 159, 8, false, 260);
