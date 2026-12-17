@@ -367,7 +367,6 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" id="footerPrintPdfBtn" class="btn btn-sky" onclick="openCustomPtwPdfPreview()">🖨️ Print / Save PDF</button>
           <button type="button" id="footerEditBtn" class="btn" style="background:#d97706;color:#fff" onclick="openUniversalEditEntryPicker(currentModalContext?.code || '')">✏️ Edit Entry</button>
-          <button type="button" id="footerDeleteBtn" class="btn btn-red" onclick="openUniversalDeleteEntryPicker(currentModalContext?.code || '')">🗑️ Delete Entry</button>
         </div>
         <div style="display:flex;gap:8px">
           <button type="button" class="btn btn-dark" onclick="closeModal('entryModal')">Close</button>
@@ -3809,7 +3808,20 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
       [["GENERAL","1. Master PTW (General)"],["HOTWORK","2. Hot Work Permit"],["CONFINED","3. Confined Space (DOLE 1080)"],["ELECTRICAL","4. Electrical (DOLE 1210)"],["HEIGHTS","5. Work at Heights (DO 128-13)"],["LIFTING","6. Lifting & Rigging (DOLE 1410)"]].forEach(([code, lbl]) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (activeTpl === code ? "btn-emerald" : "btn-dark"); b.style.cssText = "padding:5px 9px;font-size:11px;"; b.textContent = lbl; b.onclick = () => renderOfficialPtwForm(code, readOnly, d); btnWrap.appendChild(b);
       });
-      const bMore = document.createElement("span"); bMore.style.cssText = "font-size:11px;color:#94a3b8;"; bMore.textContent = "Series: " + series + " • Auto-Syncs Portal, Supabase & Google Sheet";
+       const bNote = document.createElement("div");
+  bNote.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:#94a3b8;";
+  const sPrefix = "MFI-DVO-HSSE-PTW-04-";
+  const sNumOnly = String(series).replace(/^MFI-DVO-HSSE-PTW-04-?/i, "") || "2026-0001";
+  bNote.innerHTML = '<span>Series:</span>' +
+    '<input id="ptw_series_prefix" type="text" value="' + sPrefix + '" readonly style="width:155px;padding:3px 6px;font-size:11px;font-weight:700;background:#0b132b;color:#38bdf8;border:1px solid #334155;border-radius:4px;" />' +
+    '<input id="ptw_series_num" type="text" value="' + sNumOnly + '" ' + (readOnly ? 'readonly' : '') + ' style="width:92px;padding:3px 6px;font-size:11px;font-weight:700;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:4px;" />' +
+    '<input id="ptw_series" type="hidden" value="' + sPrefix + sNumOnly + '" />' +
+    '<span>• Auto-Syncs Portal, Supabase &amp; Google Sheet</span>';
+  const numInp = bNote.querySelector("#ptw_series_num");
+  const fullInp = bNote.querySelector("#ptw_series");
+  if (numInp && fullInp) {
+    numInp.oninput = function() { fullInp.value = sPrefix + numInp.value.trim(); };
+  }
       top.append(btnWrap, bMore); host.appendChild(top);
 
       const g1 = document.createElement("div"); g1.className = "form-grid"; g1.style.cssText = "grid-template-columns:repeat(3,1fr);gap:8px;";
@@ -3850,6 +3862,9 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
     };
     eqBox.append(mkMultiBox("EQUIPMENT TO BE USED (1-4)", "+ Add Equipment", "ptw-eq-item", "ptw_equip", d.equip || "", "e.g., Reach Stacker, Forklift..."), mkMultiBox("RIGGER / SPOTTER (1-4)", "+ Add Rigger", "ptw-rig-item", "ptw_rigger", d.rigger || "", "Rigger / Spotter Full Name"));
     host.appendChild(eqBox);
+            host.appendChild(ptwChkGrid("Precautions Necessary and Actions Needed Prior Start of Work", PTW_GEN_PRECAUTIONS, "ptw_prec", "ptw_prec_other"));
+    host.appendChild(ptwChkGrid("Permit Category", PTW_GEN_CATEGORIES, "ptw_cat", "ptw_cat_other"));
+    host.appendChild(ptwChkGrid("Personal Protective Equipment (PPE)", PTW_GEN_PPE, "ptw_ppe", "ptw_ppe_other"));
 
       } else if (activeTpl === "HOTWORK") {
         host.append(ptwMkChkGrid("Types of Hot Works & Attachment Required", ["Oxy acetylene", "Arc Welding", "Blow Torch", "Power Tools", "Others", "Risk Assessment", "Job Safety Analysis", "Method of Statement", "Drawings"], "ptw_hot_type", "ptw_hot_other"), ptwMkChkGrid("Required Control Measures (1-10)", PTW_HOT_MEASURES, "ptw_hot_ctrl", ""));
@@ -4957,7 +4972,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     var savedRec = mSeries ? ((window.centralState && centralState.ptwRecords || []).find(function(r) { return r.seriesNo === mSeries[0]; }) || {}) : {};
     var prevSigs = savedRec.sigPngs || {};
     return {
-      seriesNo: mSeries ? mSeries[0] : (savedRec.seriesNo || "MFI-DVO-HSSE-PTW-04-PREVIEW"),
+         seriesNo: gv("ptw_series") || (mSeries ? mSeries[0] : (savedRec.seriesNo || "MFI-DVO-HSSE-PTW-04-PREVIEW")),
       tplType: (window._activePtwTplType || savedRec.tplType || "GENERAL").toUpperCase(),
       company: gv("ptw_company") || savedRec.company || "",
       depot: gv("ptw_depot") || savedRec.depot || "",
@@ -5026,87 +5041,127 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     var page = pdfDoc.getPages()[0];
     var font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
     var bold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
-    var pageH = page.getHeight();
+     var pageH = page.getHeight();
+    var inkBlue = PDFLib.rgb(0.11, 0.30, 0.72);
     var txt = function(val, x, yTop, size, isBold, maxW) {
       var s = String(val || "").trim();
       if (!s) return;
-      page.drawText(s, { x: x, y: pageH - yTop, size: size || 8, font: isBold ? bold : font, maxWidth: maxW || 400 });
+      page.drawText(s, { x: x, y: pageH - yTop, size: size || 8, font: isBold ? bold : font, color: inkBlue, maxWidth: maxW || 400 });
+    };
+    var txtC = function(val, x1, x2, yTop, size, isBold) {
+      var s = String(val || "").trim();
+      if (!s) return;
+      var f = isBold ? bold : font;
+      var sz = size || 8;
+      var boxW = Math.max(10, (x2 - x1) - 6);
+      var w = f.widthOfTextAtSize(s, sz);
+      while (w > boxW && sz > 4.8) { sz -= 0.3; w = f.widthOfTextAtSize(s, sz); }
+      var cx = x1 + ((x2 - x1) - w) / 2;
+      page.drawText(s, { x: Math.max(x1 + 2, cx), y: pageH - yTop, size: sz, font: f, color: inkBlue });
     };
     var chk = function(cond, x, yTop) {
       if (!cond) return;
-      page.drawText("X", { x: x, y: pageH - yTop, size: 9, font: bold });
+      var yBase = pageH - yTop;
+      page.drawLine({ start: { x: x + 1.5, y: yBase + 3.2 }, end: { x: x + 4.0, y: yBase + 0.5 }, thickness: 1.4, color: inkBlue });
+      page.drawLine({ start: { x: x + 4.0, y: yBase + 0.5 }, end: { x: x + 8.5, y: yBase + 6.8 }, thickness: 1.4, color: inkBlue });
     };
-     var has = function(arr, needle) {
-          return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
+    var has = function(arr, needle) {
+      return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
     };
 
-        if (!isHot) {
-      txt(rec.seriesNo, 502, 74, 6.2, true, 92);
-      txt(rec.wmo, 502, 85, 7, false, 92);
-      txt(rec.jha, 502, 95, 7, false, 92);
-      txt(rec.company, 48, 134, 8.5, true, 305);
-      txt((rec.start || "").split("T")[0], 362, 134, 8, false, 180);
-      txt(rec.scope, 48, 159, 8, false, 260);
-      txt((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 318, 159, 8, false, 235);
-      txt(rec.start, 70, 193, 7.5, false, 108);
-      txt(rec.end, 190, 193, 7.5, false, 115);
-      txt(rec.manpower, 322, 193, 8.5, true, 220);
+    if (!isHot) {
+      var fullSeries = String(rec.seriesNo || "MFI-DVO-HSSE-PTW-04-2026-0001").trim();
+      txtC("MFI-DVO-HSSE-PTW-04-", 458, 560, 56, 7.2, true);
+      txtC(fullSeries, 495, 560, 72.5, 6.8, true);
+      txtC(rec.wmo, 495, 560, 84.5, 7, false);
+      txtC(rec.jha, 495, 560, 96.5, 7, false);
+      txtC(rec.company, 40, 344, 134, 8.5, true);
+      txtC((rec.start || "").split("T")[0], 344, 560, 134, 8.5, true);
+      txtC(rec.scope, 40, 302, 160, 8, false);
+      txtC((rec.depot ? rec.depot + " - " : "") + (rec.location || ""), 302, 560, 160, 8, false);
+      var fmtDt = function(v) {
+        if (!v) return "";
+        var p = String(v).split("T");
+        return p.length > 1 ? p[0] + " / " + p[1] : p[0];
+      };
+      txtC(fmtDt(rec.start), 68, 178, 193, 7.2, false);
+      txtC(fmtDt(rec.end), 192, 302, 193, 7.2, false);
+      txtC(rec.manpower, 302, 560, 193, 8.5, true);
+
       var precMap = [
-        ["Job Hazard Analysis", 49, 221], ["Signages and Barricades", 49, 231], ["Confined Space Entry", 49, 241],
-        ["Inspection and Tagging", 49, 251], ["Excavation Pre-Inspection", 49, 261], ["Lock Out and Tag Out", 49, 272],
-        ["Hot Work Permit", 49, 283], ["Fall Protection", 49, 293],
-        ["Tools and Equipment", 229, 221], ["Fire and Emergency", 229, 231], ["Traffic Management Plan", 229, 241],
-        ["Required Certificates", 229, 251], ["Toolbox Meeting", 229, 261], ["Coordination, Consultation", 229, 272],
-        ["Dust Control", 229, 283], ["Adequate Ventilation", 229, 293],
-        ["Anchorage Point", 425, 221], ["Fall Arrest System", 425, 231], ["Adequate Illumination", 425, 241],
-        ["Lifting Plan", 425, 251], ["Lifting Gears", 425, 261], ["Work Method Statement", 425, 272]
+        ["Job Hazard Analysis", 45, 222], ["Signages and Barricades", 45, 232.5], ["Confined Space Entry", 45, 243],
+        ["Inspection and Tagging", 45, 253.5], ["Excavation Pre-Inspection", 45, 264], ["Lock Out and Tag Out", 45, 274.5],
+        ["Hot Work Permit", 45, 285], ["Fall Protection", 45, 295.5],
+        ["Tools and Equipment", 225, 222], ["Fire and Emergency", 225, 232.5], ["Traffic Management Plan", 225, 243],
+        ["Required Certificates", 225, 253.5], ["Toolbox Meeting", 225, 264], ["Coordination, Consultation", 225, 274.5],
+        ["Dust Control", 225, 285], ["Adequate Ventilation", 225, 295.5],
+        ["Anchorage Point", 418, 222], ["Fall Arrest System", 418, 232.5], ["Adequate Illumination", 418, 243],
+        ["Lifting Plan", 418, 253.5], ["Lifting Gears", 418, 264], ["Work Method Statement", 418, 274.5]
       ];
       precMap.forEach(function(p) { chk(has(rec.prec, p[0]), p[1], p[2]); });
-      if (rec.precOther) { chk(true, 425, 283); txt(rec.precOther, 480, 283, 6.5, false, 78); }
+      var precOthVal = String(rec.precOther || "").trim();
+      chk(Boolean(precOthVal) || has(rec.prec, "Others"), 418, 285);
+      txtC(precOthVal || "N/A", 476, 560, 286, 7.2, false);
+
       var catMap = [
-        ["Hot Work Permit", 49, 319], ["Cold Work Permit", 49, 329], ["Confined Space Entry", 49, 340], ["Electrical Work Permit", 49, 353],
-        ["Lifting Permit", 297, 319], ["Road Closure", 297, 329], ["Excavation Permit", 297, 340]
+        ["Hot Work Permit", 45, 320], ["Cold Work Permit", 45, 330.5], ["Confined Space Entry", 45, 341], ["Electrical Work Permit", 45, 353.5],
+        ["Lifting Permit", 293, 320], ["Road Closure", 293, 330.5], ["Excavation Permit", 293, 341]
       ];
       catMap.forEach(function(c) { chk(has(rec.cat, c[0]), c[1], c[2]); });
-      if (rec.catOther) { chk(true, 297, 353); txt(rec.catOther, 352, 353, 7, false, 198); }
+      var catOthVal = String(rec.catOther || "").trim();
+      chk(Boolean(catOthVal) || has(rec.cat, "Others"), 293, 353.5);
+      txtC(catOthVal || "N/A", 386, 560, 354, 7.2, false);
+
       var ppeMap = [
-        ["Hard Hat", 49, 384], ["Reflectorized Vest", 49, 397], ["Safety Shoes", 49, 410], ["Safety Gloves", 49, 424], ["Working Pants", 49, 438],
-        ["Ear Plugs", 159, 384], ["Face Shield", 159, 397], ["Safety Goggles", 159, 410], ["Full Body Harness", 159, 424], ["Rain Coat", 159, 438],
-        ["Welding Mask", 259, 384], ["Welding Gloves", 259, 397], ["Welding Apron", 259, 410]
+        ["Hard Hat", 45, 385], ["Reflectorized Vest", 45, 398], ["Safety Shoes", 45, 411], ["Safety Gloves", 45, 425], ["Working Pants", 45, 439],
+        ["Ear Plugs", 155, 385], ["Face Shield", 155, 398], ["Safety Goggles", 155, 411], ["Full Body Harness", 155, 425], ["Rain Coat", 155, 439],
+        ["Welding Mask", 254, 385], ["Welding Gloves", 254, 398], ["Welding Apron", 254, 411]
       ];
       ppeMap.forEach(function(e) { chk(has(rec.ppe, e[0]), e[1], e[2]); });
-      if (rec.ppeOther) { chk(true, 259, 424); txt(rec.ppeOther, 310, 424, 6.5, false, 45); }
+      var ppeOthVal = String(rec.ppeOther || "").trim();
+      chk(Boolean(ppeOthVal) || has(rec.ppe, "Others"), 254, 425);
+      txtC(ppeOthVal || "N/A", 308, 356, 425, 7, false);
+
       var eqLines = String(rec.equip || "").split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
-      [397, 410, 424, 438].forEach(function(yPos, idx) { if (eqLines[idx]) txt(eqLines[idx], 366, yPos, 7, false, 80); });
+      [398, 411, 425, 439].forEach(function(yPos, idx) { if (eqLines[idx]) txtC(eqLines[idx], 358, 452, yPos, 7, false); });
       var rigLines = String(rec.rigger || "").split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
-      [397, 410, 424, 438].forEach(function(yPos, idx) { if (rigLines[idx]) txt(rigLines[idx], 458, yPos, 7, false, 92); });
+      [398, 411, 425, 439].forEach(function(yPos, idx) { if (rigLines[idx]) txtC(rigLines[idx], 454, 560, yPos, 7, false); });
+
       var rLow = String(rec.risk || "").toLowerCase();
-      chk(rLow.indexOf("low") !== -1, 415, 610);
-      chk(rLow.indexOf("med") !== -1, 415, 620);
-      chk(rLow.indexOf("high") !== -1, 415, 630);
-      txt(rec.applicant, 222, 513, 7.5, true, 128);
-      txt((rec.start || ""), 364, 476, 7.5, false, 180);
-      txt(rec.contact, 364, 498, 7.5, false, 180);
-      txt(rec.hsse, 52, 581, 7.5, true, 98);
-      txt((rec.start || ""), 156, 554, 6.5, false, 60);
-      txt(rec.hsseContact, 156, 571, 6.5, false, 60);
-      txt(rec.pm, 222, 581, 7.5, true, 98);
-      txt((rec.start || ""), 325, 554, 6.5, false, 60);
-      txt(rec.pmContact, 325, 571, 6.5, false, 60);
-      txt(rec.noted, 452, 581, 7.5, true, 98);
-      txt(rec.wcName, 175, 678, 7.5, true, 165);
-      txt(rec.wcDt, 362, 666, 7.5, false, 180);
-      txt(rec.wcContact, 362, 686, 7.5, false, 180);
-      txt(rec.wsoBy, 175, 738, 7.5, true, 165);
-      txt(rec.wsoDate, 362, 728, 7.5, false, 180);
-      txt(rec.wsoTime, 362, 747, 7.5, false, 180);
+      chk(rLow.indexOf("low") !== -1, 413, 611);
+      chk(rLow.indexOf("med") !== -1, 413, 621);
+      chk(rLow.indexOf("high") !== -1, 413, 631);
+
+      txtC(rec.applicant, 215, 355, 513, 7.5, true);
+      txtC(fmtDt(rec.start), 358, 560, 476, 7.5, false);
+      txtC(rec.contact, 358, 560, 499, 7.5, false);
+
+      txtC(rec.hsse, 42, 152, 581, 7.5, true);
+      txtC(fmtDt(rec.start), 154, 214, 554, 6.2, false);
+      txtC(rec.hsseContact, 154, 214, 571, 6.5, false);
+
+      txtC(rec.pm, 215, 320, 581, 7.5, true);
+      txtC(fmtDt(rec.start), 322, 385, 554, 6.2, false);
+      txtC(rec.pmContact, 322, 385, 571, 6.5, false);
+
+      txtC(rec.noted, 448, 558, 581, 7.5, true);
+
+      txtC(rec.wcName, 165, 355, 678, 7.5, true);
+      txtC(rec.wcDt, 358, 560, 666, 7.5, false);
+      txtC(rec.wcContact, 358, 560, 686, 7.5, false);
+
+      txtC(rec.wsoBy, 165, 355, 738, 7.5, true);
+      txtC(rec.wsoDate, 358, 560, 728, 7.5, false);
+      txtC(rec.wsoTime, 358, 560, 747, 7.5, false);
+
       var sigs = rec.sigPngs || {};
-      await embedSigImg(pdfDoc, page, sigs.app, 230, pageH - 504, 105, 24);
+      await embedSigImg(pdfDoc, page, sigs.app, 232, pageH - 504, 105, 24);
       await embedSigImg(pdfDoc, page, sigs.hsse, 52, pageH - 573, 92, 22);
       await embedSigImg(pdfDoc, page, sigs.pm, 222, pageH - 573, 92, 22);
       await embedSigImg(pdfDoc, page, sigs.noted, 452, pageH - 573, 92, 22);
-      await embedSigImg(pdfDoc, page, sigs.wc, 240, pageH - 680, 95, 22);
-      await embedSigImg(pdfDoc, page, sigs.wso, 240, pageH - 740, 95, 22);
+      await embedSigImg(pdfDoc, page, sigs.wc, 235, pageH - 680, 95, 22);
+      await embedSigImg(pdfDoc, page, sigs.wso, 235, pageH - 740, 95, 22);
+
     } else {
 
       txt(rec.seriesNo, 142, 74, 8, true, 160);
