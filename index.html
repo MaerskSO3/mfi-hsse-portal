@@ -9,8 +9,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MFI HSSE" />
-   <script>document.write('<scr'+'ipt src="htt'+'ps://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></scr'+'ipt>');</script>
-   <script>document.write('<scr'+'ipt src="htt'+'ps://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></scr'+'ipt><scr'+'ipt src="htt'+'ps://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></scr'+'ipt>');</script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #020617; color: #f1f5f9; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -5035,6 +5036,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       if (!cond) return;
       page.drawText("X", { x: x, y: pageH - yTop, size: 9, font: bold });
     };
+     var has = function(arr, needle) {
           return (arr || []).some(function(v) { return String(v).toLowerCase().indexOf(needle.toLowerCase()) !== -1; });
     };
 
@@ -5244,16 +5246,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       }
     } catch (err) {
       alert("PDF Preview Error: " + err.message);
-    }
-  };
-
-      } else {
-        host.innerHTML = '<iframe src="' + blobUrl + '" style="width:100%;height:100%;border:none;background:#fff"></iframe>';
-        document.getElementById("ptwMobPrintBtn").onclick = function() { window.open(blobUrl, "_blank"); };
       }
-    } catch (err) {
-      alert("PDF Preview Error: " + err.message);
-    }
   };
   setInterval(function() {
     var pBtn = document.getElementById("footerPrintPdfBtn");
