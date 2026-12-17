@@ -4685,7 +4685,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       return q;
     };
   })();
- 
+   window.openCleanPtwForm = function(tpl) { openUpdateModal("MFI-DVO-HSSE-PTW-04", true, "4.1"); if (tpl) renderOfficialPtwForm(tpl, false); };
   window.renderPtwSummaryTab = function(readOnly, filterTpl) {
     const body = document.getElementById("modalBody");
     if (!body) return;
