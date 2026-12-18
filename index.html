@@ -1324,16 +1324,17 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         </div>`;
           document.getElementById("entryModal").classList.add("open");
         if (reg.code === "MFI-DVO-HSSE-PTW-04" && typeof initPtwWorkbookView === "function") initPtwWorkbookView(activeTab.id, !canEditExisting);
-    if (activeTab.id === "4.2") {
+        if (activeTab.id === "4.2") {
       const stripAttachBox = () => {
-        document.querySelectorAll("#modalBody div, #entryModal div").forEach(el => {
-          if (el.textContent.includes("Attach Evidence / Supporting Files") && !el.querySelector("#wf_depotLoc")) {
+        document.querySelectorAll("#entryModal div").forEach(el => {
+          if (el.textContent.includes("Attach Evidence / Supporting Files") && !el.querySelector("#wf_depotLoc") && !el.querySelector("#modalBody")) {
+            el.style.display = "none";
             el.remove();
           }
         });
       };
       stripAttachBox();
-      setTimeout(stripAttachBox, 50);
+      [50, 150, 400, 800].forEach(ms => setTimeout(stripAttachBox, ms));
     }
 }
     async function saveStandardModalRecord() {
