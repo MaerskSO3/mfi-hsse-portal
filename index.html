@@ -4145,12 +4145,12 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
   wrap.id = "masterPtwMfi005Form";
   wrap.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11.5px;">
-      <span>Template: <strong style="color:#38bdf8;">Master_ptw.xlsx (MFI-DVO-HSE-005 — Master PTW General Only)</strong></span>
+         <span>Template: <strong style="color:#38bdf8;">Master_ptw.xlsx (MFI-DVO-HSSE-PTW-04 — Master PTW General Only)</strong></span>
       <span>Status: <strong style="color:${statusNow === "REVOKED" ? "#ef4444" : isApprovedOrBeyond ? "#10b981" : "#f59e0b"};">${statusNow}</strong></span>
     </div>
 
     <div style="${box}">
-      ${sec("Document Control Header — Control No.: MFI-DVO-HSE-005")}
+         ${sec("Document Control Header — Control No.: MFI-DVO-HSSE-PTW-04-")}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">
         ${inp("m005_revNo", "Revision No.", d.revNo || "")}
         ${inp("m005_effDate", "Effectivity Date", d.effDate || "", "date")}
@@ -4388,7 +4388,7 @@ function collectM005FormData() {
 
   return {
     tplType: "GENERAL",
-    controlNo: "MFI-DVO-HSE-005",
+      controlNo: "MFI-DVO-HSSE-PTW-04-",
     seriesNo,
     status,
     createdAt: window._currentMasterPtwData?.createdAt || new Date().toISOString(),
@@ -5995,7 +5995,7 @@ window.submitMasterPtwWorkflow = async function() {
         if (!key) return;
         if (
           item.tplType === "GENERAL" ||
-          item.controlNo === "MFI-DVO-HSE-005" ||
+              item.controlNo === "MFI-DVO-HSSE-PTW-04-" || item.controlNo === "MFI-DVO-HSE-005" ||
           String(key).startsWith("MFI-DVO-HSSE-PTW")
         ) {
           found.set(key, item);
