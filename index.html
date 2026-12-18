@@ -2572,6 +2572,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
           '<div class="field"><label>Management Modules</label><input id="rm_mg" value="' + (rm.management || []).join(", ") + '" /></div>' +
           '<div class="field"><label>Operations Modules</label><input id="rm_op" value="' + (rm.operations || []).join(", ") + '" /></div>' +
           '<div class="field"><label>Nurse / First-Aider Modules</label><input id="rm_cl" value="' + (rm.clinic_nurse || []).join(", ") + '" /></div>' +
+                '<div class="field"><label>Viewer Modules</label><input id="rm_vw" value="' + (rm.viewer || []).join(", ") + '" /></div>' +
           '<button type="button" class="btn btn-sky" style="width:100%" onclick="saveSettingsTab(\'roles\')">Save Role Restrictions</button>';
       } else if (t === "series") {
         html += '<div class="grid-2">' +
