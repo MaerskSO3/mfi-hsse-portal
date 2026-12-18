@@ -7,6 +7,7 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#00243d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MFI HSSE" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -379,7 +380,7 @@
 
   <div id="printArea" style="display:none"></div>
     <div id="saveToast" class="save-toast"></div>
-    <script>document.write('<scr'+'ipt src="htt'+'ps://unpkg.com/@supabase/supabase-js@2"></scr'+'ipt>');</script>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script>
     const SUPABASE_URL = "htt" + "ps://rlhlsusonuxrbwyhibrj.supabase.co";
     const SUPABASE_KEY = "sb_publishable_09jfQP646zzweuP1YLyeGA_DJEXD-Po";
@@ -419,7 +420,6 @@ function isHsseOfficer(user = currentUser) {
     email === HSSE_OWNER_EMAIL ||
     role === "HSSE_OFFICER" ||
     role === "HSSE_OFFICER_(OWNER)" ||
-        role === "SAFETY_OFFICER" ||
     role === "OWNER"
   );
 }
@@ -918,11 +918,10 @@ function requireHsseOfficer(actionLabel = "this owner-only action") {
         btn.style.display = (isOwner || allowedMods.includes(mod)) ? "inline-block" : "none";
       });
 
-      sb.channel("mfi-central-realtime")
+       if (!window._mfiRealtimeSubscribed) { window._mfiRealtimeSubscribed = true; sb.channel("mfi-central-realtime")
         .on("postgres_changes", { event: "*", schema: "public", table: "hsse_logs" }, () => syncAllDataFromCloud())
         .on("postgres_changes", { event: "*", schema: "public", table: "portal_state" }, () => syncAllDataFromCloud())
-        .subscribe();
-
+          .subscribe(); }
       fetchTibungcoWeather();
     }
 
@@ -930,7 +929,7 @@ function requireHsseOfficer(actionLabel = "this owner-only action") {
       if (!currentUser) return false;
       if (currentUser.email === OWNER_EMAIL) return true;
       if (centralState.settings.userCanEdit[currentUser.id] === "yes") return true;
-      return currentRole === "safety_officer";
+        return canEditPortalReports();
     }
 
     function getCurrentUserContractorScope() {
@@ -5412,7 +5411,7 @@ function getPendingDailyValPtws() {
 function syncDailyValTabBtn() {
   const anchor = document.getElementById("ptwApprovalPromptBtn") ||
     Array.from(document.querySelectorAll("button")).find(b =>
-      /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || "")
+      /clinic\s*&\s*fa\s*inventory|file\s*vault|logout|sign\s*out/i.test(b.textContent || "")
     );
   if (!anchor || !anchor.parentElement) return;
   let btn = document.getElementById("ptwDailyValTabBtn");
