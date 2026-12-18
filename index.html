@@ -4151,7 +4151,7 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
 
     <div style="${box}">
          ${sec("Document Control Header — Control No.: MFI-DVO-HSSE-PTW-04-")}
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">
+             <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;">
         ${inp("m005_revNo", "Revision No.", d.revNo || "")}
         ${inp("m005_effDate", "Effectivity Date", d.effDate || "", "date")}
         ${inp("m005_ptwNo", "PTW No.", d.ptwNo || sNum)}
