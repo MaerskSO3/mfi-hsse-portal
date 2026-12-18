@@ -1322,15 +1322,20 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
             <button type="button" id="wfSubmitBtn" class="btn btn-sky" onclick="saveWireframeEntry()">Upload &amp; Save Record</button>
           </div>
         </div>`;
-       document.getElementById("entryModal").classList.add("open");
-          if (reg.code === "MFI-DVO-HSSE-PTW-04" && typeof initPtwWorkbookView === "function") initPtwWorkbookView(activeTab.id, !canEditExisting);
+          document.getElementById("entryModal").classList.add("open");
+        if (reg.code === "MFI-DVO-HSSE-PTW-04" && typeof initPtwWorkbookView === "function") initPtwWorkbookView(activeTab.id, !canEditExisting);
     if (activeTab.id === "4.2") {
-      document.querySelectorAll("#modalBody div").forEach(el => {
-        if (el.children.length <= 3 && el.textContent.includes("Attach Evidence / Supporting Files")) el.remove();
-      });
+      const stripAttachBox = () => {
+        document.querySelectorAll("#modalBody div, #entryModal div").forEach(el => {
+          if (el.textContent.includes("Attach Evidence / Supporting Files") && !el.querySelector("#wf_depotLoc")) {
+            el.remove();
+          }
+        });
+      };
+      stripAttachBox();
+      setTimeout(stripAttachBox, 50);
     }
-  }
-   
+
     async function saveStandardModalRecord() {
       const btn = document.getElementById("saveEntryBtn");
       btn.textContent = "Saving..."; btn.disabled = true;
