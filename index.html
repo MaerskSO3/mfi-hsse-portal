@@ -1324,17 +1324,20 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         </div>`;
           document.getElementById("entryModal").classList.add("open");
         if (reg.code === "MFI-DVO-HSSE-PTW-04" && typeof initPtwWorkbookView === "function") initPtwWorkbookView(activeTab.id, !canEditExisting);
-        if (activeTab.id === "4.2") {
-      const stripAttachBox = () => {
+          if (activeTab.id === "4.2") {
+      const clearTab42 = () => {
         document.querySelectorAll("#entryModal div").forEach(el => {
-          if (el.textContent.includes("Attach Evidence / Supporting Files") && !el.querySelector("#wf_depotLoc") && !el.querySelector("#modalBody")) {
-            el.style.display = "none";
+          if (el.textContent.includes("Attach Evidence / Supporting Files") && !el.querySelector("#modalBody")) {
             el.remove();
           }
         });
+        const card = document.getElementById("wf_depotLoc")?.closest("div.card, div[style*='border']");
+        if (card) card.innerHTML = "";
       };
-      stripAttachBox();
-      [50, 150, 400, 800].forEach(ms => setTimeout(stripAttachBox, ms));
+      clearTab42();
+      const obs = new MutationObserver(clearTab42);
+      obs.observe(document.getElementById("entryModal"), { childList: true, subtree: true });
+      setTimeout(() => obs.disconnect(), 2000);
     }
 }
     async function saveStandardModalRecord() {
