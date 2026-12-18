@@ -2649,12 +2649,13 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
 
     async function saveSettingsTab(tab) {
       if (tab === "roles") {
-        const parse = id => document.getElementById(id).value.split(",").map(s => s.trim().padStart(2, "0")).filter(Boolean);
+     const parse = id => document.getElementById(id).value.split(",").map(s => s.trim()).filter(Boolean).map(s => s.padStart(2, "0"));
         centralState.settings.roleModules.safety_officer = parse("rm_so");
         centralState.settings.roleModules.safety_champion = parse("rm_ch");
         centralState.settings.roleModules.management = parse("rm_mg");
         centralState.settings.roleModules.operations = parse("rm_op");
         centralState.settings.roleModules.clinic_nurse = parse("rm_cl");
+            centralState.settings.roleModules.viewer = parse("rm_vw");
       } else if (tab === "series") {
         centralState.settings.seriesPrefix = document.getElementById("st_pfx").value.trim() || "MFI-DVO-HSSE-";
         centralState.settings.manHoursBaseline = Number(document.getElementById("st_mh").value) || 0;
