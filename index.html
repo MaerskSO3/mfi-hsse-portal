@@ -1288,14 +1288,15 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         ${tabSwitcher}
         ${activeTab.subBanner ? `<div style="text-align:center;font-size:11px;font-weight:800;color:#fcd34d;background:rgba(245,158,11,0.15);border:1px solid #f59e0b;border-radius:5px;padding:4px">${activeTab.subBanner}</div>` : ""}
         <div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:12px">
-          <div class="field"><label style="color:#38bdf8;font-weight:700">🔒 System Series Control No. (Auto-Generated / Non-Repeating)</label>
-            <input id="wf_seriesNo" value="${previewSeries}" readonly style="font-family:monospace;font-weight:800;color:#6ee7b7;background:#090d16;border-color:#10b981;cursor:not-allowed" />
-          </div>
-          <div class="grid-2">
-            <div>
-              <div class="field"><label>${activeTab.docLabel || "Document Name"}</label>
-                <select id="wf_docName">${activeTab.docOptions.map(opt => `<option value="${opt.replace(/"/g, "&quot;")}">${opt}</option>`).join("")}</select>
-              </div>
+               ${activeTab.id === "4.2" ? "" : `<div class="field"><label style="color:#38bdf8;font-weight:700">🔒 System Series Control No. (Auto-Generated / Non-Repeating)</label>
+          <input id="wf_seriesNo" value="${previewSeries}" readonly style="font-family:monospace;font-weight:800;color:#6ee7b7;background:#090d16;border-color:#10b981;cursor:not-allowed" />
+        </div>`}
+        <div class="grid-2">
+          <div>
+            ${activeTab.id === "4.2" ? "" : `<div class="field"><label>${activeTab.docLabel || "Document Name"}</label>
+              <select id="wf_docName">${activeTab.docOptions.map(opt => `<option value="${opt.replace(/"/g, "&quot;")}">${opt}</option>`).join("")}</select>
+            </div>`}
+
               <div class="field"><label>Depot Location</label>
                 <select id="wf_depotLoc">
                   <option value="Depot 1" ${reg.location==="Depot 1"?"selected":""}>Depot 1</option>
@@ -1322,9 +1323,14 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
           </div>
         </div>`;
        document.getElementById("entryModal").classList.add("open");
-  if (reg.code === "MFI-DVO-HSSE-PTW-04" && typeof initPtwWorkbookView === "function") initPtwWorkbookView(activeTab.id, !canEditExisting);
+          if (reg.code === "MFI-DVO-HSSE-PTW-04" && typeof initPtwWorkbookView === "function") initPtwWorkbookView(activeTab.id, !canEditExisting);
+    if (activeTab.id === "4.2") {
+      document.querySelectorAll("#modalBody div").forEach(el => {
+        if (el.children.length <= 3 && el.textContent.includes("Attach Evidence / Supporting Files")) el.remove();
+      });
     }
-
+  }
+   
     async function saveStandardModalRecord() {
       const btn = document.getElementById("saveEntryBtn");
       btn.textContent = "Saving..."; btn.disabled = true;
