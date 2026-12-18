@@ -401,6 +401,34 @@ const PTW_GSCRIPT_URL = MASTER_GSCRIPT_URL;
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     let currentUser = null, currentRole = "viewer", activeModule = "ALL", urgentOnly = false, currentModalContext = null;
 
+    const HSSE_OWNER_EMAIL = "maerskhsse.s03@gmail.com";
+
+function normalizeRole(role) {
+  return String(role || "").trim().toUpperCase().replace(/\s+/g, "_");
+}
+
+function isHsseOfficer(user = currentUser) {
+  const email = String(user?.email || "").trim().toLowerCase();
+  const role = normalizeRole(
+    currentRole || user?.role || user?.app_metadata?.role || user?.user_metadata?.role
+  );
+  return (
+    email === HSSE_OWNER_EMAIL ||
+    role === "HSSE_OFFICER" ||
+    role === "HSSE_OFFICER_(OWNER)" ||
+    role === "OWNER"
+  );
+}
+
+function requireHsseOfficer(actionLabel = "this HSSE Officer action") {
+  if (!isHsseOfficer()) {
+    alert(`Locked: Only an HSSE Officer can perform ${actionLabel}.`);
+    return false;
+  }
+  return true;
+}
+
+
        const DEFAULT_VENDORS = ["PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS", "SHIELDS", "MAERSK"];
     const DEFAULT_MONTHLY_VENDORS = ["MAERSK", "PBCS", "G-FORTUNE", "MRAY", "RMS", "SHIELDS", "KTC", "KUDOS"];
     const DEFAULT_PTW_VENDORS = ["PBCS", "G-FORTUNE", "MRAY", "RMS", "KTC", "KUDOS"];
