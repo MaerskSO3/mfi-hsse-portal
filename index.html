@@ -4095,7 +4095,7 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
 function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
   const d = rawD?.m005 ? { ...rawD, ...rawD.m005 } : (rawD || {});
   window._currentMasterPtwData = d;
-  const isApprover = isM005HsseApprover();
+   const isApprover = canEditPortalReports();
   const isNewPermit = !d.seriesNo;
   const unclosedPrev = isNewPermit ? findUnclosedM005Ptw() : null;
 
