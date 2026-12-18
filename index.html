@@ -4148,22 +4148,22 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
          <span>Template: <strong style="color:#38bdf8;">Master_ptw.xlsx (MFI-DVO-HSSE-PTW-04 — Master PTW General Only)</strong></span>
       <span>Status: <strong style="color:${statusNow === "REVOKED" ? "#ef4444" : isApprovedOrBeyond ? "#10b981" : "#f59e0b"};">${statusNow}</strong></span>
     </div>
+        <style>.m005-chk,#masterPtwMf1005Form input[type="checkbox"]{appearance:none;-webkit-appearance:none;width:16px;height:16px;min-width:16px;border:1.5px solid #38bdf8;border-radius:3px;background:#0f172a;display:inline-grid;place-content:center;cursor:pointer;margin:0;}.m005-chk:checked,#masterPtwMf1005Form input[type="checkbox"]:checked{background:#0284c7;border-color:#38bdf8;}.m005-chk:checked::after,#masterPtwMf1005Form input[type="checkbox"]:checked::after{content:"✔";color:#ffffff;font-size:11px;font-weight:900;line-height:1;}</style>
 
-    <div style="${box}">
          ${sec("Document Control Header — Control No.: MFI-DVO-HSSE-PTW-04-")}
              <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;">
-        ${inp("m005_revNo", "Revision No.", d.revNo || "")}
-        ${inp("m005_effDate", "Effectivity Date", d.effDate || "", "date")}
-        ${inp("m005_ptwNo", "PTW No.", d.ptwNo || sNum)}
+               ${inp("m005_revNo", "Revision No.", d.revNo || "", "text", !isApprover)}
+               ${inp("m005_effDate", "Effectivity Date", d.effDate || "", "date", !isApprover)}
+                ${inp("m005_ptwNo", "PTW No.", d.ptwNo || sNum, "text", true)}
         ${inp("m005_wmsNo", "WMS No.", d.wmsNo || "N/A")}
         ${inp("m005_hiracNo", "HIRAC / JHA No.", d.hiracNo || "")}
       </div>
     </div>
 
     <div style="${box}">
-      ${sec("Work Application (To be completed by Permit Applicant — 24 Hours Advance)")}
+           ${sec("Work Application (To be completed by Permit Applicant)")}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-bottom:8px;">
-        ${inp("m005_company", "Company Name", d.company || "")}
+               ${(() => { const saved = String(d.company || "").trim(); const list = (Array.isArray(centralState?.settings?.vendors) && centralState.settings.vendors.length ? centralState.settings.vendors : (typeof DEFAULT_VENDORS !== "undefined" ? DEFAULT_VENDORS : [])).map(v => String(v || "").trim()).filter(Boolean); if (saved && !list.includes(saved)) list.push(saved); return `<div style="display:flex;flex-direction:column;gap:3px;"><label style="font-size:10.5px;color:#94a3b8;font-weight:600;">Company Name</label><select id="m005_company" ${ro} style="background:#0f172a;border:1px solid #334155;border-radius:5px;padding:6px 8px;color:#f8fafc;font-size:12px;"><option value="">-- Select Contractor --</option>${list.map(v => `<option value="${v.replace(/"/g, "&quot;")}" ${v === saved ? "selected" : ""}>${v}</option>`).join("")}</select></div>`; })()}
         ${inp("m005_dateIssued", "Date Issued", d.dateIssued || "", "date")}
         ${inp("m005_location", "Specific Location", d.location || "")}
         ${inp("m005_manpower", "Manpower Deployment", d.manpower || "")}
@@ -4230,7 +4230,7 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
 
     <div style="${box}">
       ${sec("Approvals")}
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;">
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
         <div style="background:#0f172a;padding:10px;border-radius:6px;border:1px solid #1e293b;display:flex;flex-direction:column;gap:6px;">
           <strong style="font-size:11px;color:#6ee7b7;">Inspected by: HSE Officer (Open to All)</strong>
           ${sigWidget("insp", "E-Signature (Above Name)", d.sig_insp || "", !!readOnly)}
@@ -4274,12 +4274,13 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
         <div style="min-width:200px;">${inp("m005_maerskRep", "Maersk - HSE Representative", d.maerskRep || "", "text", roApp)}</div>
         <div>
           <div style="font-size:10.5px;color:#94a3b8;font-weight:600;margin-bottom:4px;">Risk Evaluation</div>
-          <select id="m005_riskLevel" ${dis} style="background:#0f172a;border:1px solid #334155;border-radius:5px;padding:6px 10px;color:#f8fafc;font-size:12px;">
+            <select id="m005_riskLevel" ${dis} onchange="const v=this.value;this.nextElementSibling.querySelectorAll('[data-rk]').forEach(el=>el.textContent=el.dataset.rk===v?'✔':'')" style="background:#0f172a;border:1px solid #334155;border-radius:5px;padding:6px 10px;color:#f8fafc;font-size:12px;">
             <option value="Low Risk" ${d.riskLevel === "Low Risk" ? "selected" : ""}>Low Risk</option>
             <option value="Med Risk" ${d.riskLevel === "Med Risk" ? "selected" : ""}>Med Risk</option>
             <option value="High Risk" ${d.riskLevel === "High Risk" ? "selected" : ""}>High Risk</option>
           </select>
-        </div>
+             <div style="display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:11px;font-weight:700;color:#0f172a;"><div style="display:flex;align-items:center;gap:6px;background:#22c55e;padding:2px 6px;border-radius:3px;"><span data-rk="Low Risk" style="display:inline-grid;place-content:center;width:14px;height:14px;background:#fff;border:1px solid #0f172a;color:#0284c7;font-size:11px;font-weight:900;">${(d.riskLevel || "Low Risk") === "Low Risk" ? "✔" : ""}</span>Low Risk</div><div style="display:flex;align-items:center;gap:6px;background:#facc15;padding:2px 6px;border-radius:3px;"><span data-rk="Med Risk" style="display:inline-grid;place-content:center;width:14px;height:14px;background:#fff;border:1px solid #0f172a;color:#0284c7;font-size:11px;font-weight:900;">${d.riskLevel === "Med Risk" ? "✔" : ""}</span>Med Risk</div><div style="display:flex;align-items:center;gap:6px;background:#ef4444;color:#fff;padding:2px 6px;border-radius:3px;"><span data-rk="High Risk" style="display:inline-grid;place-content:center;width:14px;height:14px;background:#fff;border:1px solid #0f172a;color:#0284c7;font-size:11px;font-weight:900;">${d.riskLevel === "High Risk" ? "✔" : ""}</span>High Risk</div></div>
+     </div>
       </div>
     </div>
     <div style="${box}">
@@ -4341,8 +4342,8 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
     </div>
 
     <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px;">
-      ${readOnly ? "" : `<button type="button" class="btn btn-emerald" onclick="submitMasterPtwWorkflow()">${isApprover ? "✅ Approve / Update & Sync (Portal + Supabase + Sheet)" : "📨 Submit Permit for HSSE Approval / Close-Out"}</button>`}
-      ${isApprovedOrBeyond ? `<button type="button" class="btn btn-sky" onclick="exportMasterPtwGeneralExcel()">🖨️ Print / Export Auto-Filled Master_ptw.xlsx</button>` : `<button type="button" disabled style="background:#1e293b;color:#64748b;border:1px solid #334155;border-radius:6px;padding:8px 12px;font-size:12px;cursor:not-allowed;">🔒 Print Locked (Awaiting HSSE Officer / Safety Champion E-Signature)</button>`}
+           ${readOnly ? "" : `<button type="button" class="btn btn-emerald" onclick="submitMasterPtwWorkflow()">${isApprover ? "✅ Approve / Update & Sync (Portal + Supabase + Sheet)" : "SAVE & SUBMIT"}</button>`}
+     ${isApprovedOrBeyond ? `<button type="button" class="btn btn-sky" onclick="exportMasterPtwGeneralExcel()">🖨️ Print / Export Auto-Filled Master_ptw.xlsx</button>` : `<button type="button" disabled style="background:#1e293b;color:#64748b;border:1px solid #334155;border-radius:6px;padding:8px 12px;font-size:12px;cursor:not-allowed;">🔒 Print Locked (Awaiting HSSE Officer / Safety Champion E-Signature)</button>`}
     </div>
   `;
   host.appendChild(wrap);
@@ -4443,6 +4444,7 @@ function collectM005FormData() {
 
 async function submitMasterPtwWorkflow() {
   const m005 = collectM005FormData();
+    if (!canEditPortalReports()) { const unclosed = (window.centralState?.ptwRecords || []).filter(r => r.m005 && r.seriesNo !== m005.seriesNo && (r.status === "APPROVED" || r.m005.sig_noted) && !(r.m005.sig_comp && String(r.m005.compName || "").trim())); if (unclosed.length) { alert("Please close your previous approved PTW first: " + unclosed.map(r => r.seriesNo).join(", ")); if (typeof window.openPtwClosureQueue === "function") window.openPtwClosureQueue(); return; } }
   if (!window.centralState) window.centralState = {};
   if (!Array.isArray(window.centralState.ptwRecords)) window.centralState.ptwRecords = [];
 
@@ -4451,6 +4453,7 @@ async function submitMasterPtwWorkflow() {
     tplType: "GENERAL",
     status: m005.status,
     contractor: m005.company,
+        transactedBy: currentUser?.user_metadata?.username || currentUser?.user_metadata?.full_name || currentUser?.email || currentRole || "unknown",
     location: m005.location,
     workDesc: m005.scope,
     timestamp: m005.updatedAt,
@@ -4460,7 +4463,7 @@ async function submitMasterPtwWorkflow() {
   const idx = window.centralState.ptwRecords.findIndex(r => r.seriesNo === m005.seriesNo);
   if (idx >= 0) window.centralState.ptwRecords[idx] = rec;
   else window.centralState.ptwRecords.unshift(rec);
-
+    if (typeof recordAuditLog === "function") recordAuditLog(idx >= 0 ? "UPDATE_ENTRY" : "CREATE_ENTRY", "MFI-DVO-HSSE-PTW-04", rec.seriesNo, `${rec.status} PTW ${rec.seriesNo} (${rec.contractor || ""}) by ${rec.transactedBy}`);
   refreshPtwApprovalCounter();
   if (typeof saveCentralStateToCloud === "function") await saveCentralStateToCloud();
   if (typeof pushToGoogleSheet === "function") {
@@ -5231,8 +5234,8 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     const trHtml = rows.length ? rows.map(r => {
       const isComp = String(r.status || "").toLowerCase().includes("compli");
       const stBadge = isComp ? '<span class="badge b-green">Complied</span>' : '<span class="badge b-amber">Pending HSSE Sign</span>';
-      const actBtn = (!isComp && canApprove) ? '<button type="button" class="btn btn-amber" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">✍️ Sign &amp; Approve</button>' : '<button type="button" class="btn btn-sky" style="padding:2px 7px;font-size:10px" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">👁️ View/Edit</button>';
-      return '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td>' + stBadge + '</td><td>' + (r.fileUrl ? '<button type="button" class="btn btn-emerald" style="padding:2px 7px;font-size:10px" onclick="openPortalFileViewer(\'' + r.fileUrl + '\',\'' + (r.seriesNo || "PTW") + '\')">📎 File</button> ' : '') + actBtn + '</td></tr>';
+          const actBtn = '<span style="font-size:10px;color:#94a3b8;margin-right:6px;">by ' + (r.transactedBy || r.encodedBy || "unknown") + '</span><button type="button" class="btn btn-sky" style="padding:2px 7px;font-size:10px;margin-right:4px;" onclick="openSavedPtwForEdit(\'' + (r.seriesNo || "") + '\')">Edit</button><button type="button" class="btn btn-emerald" style="padding:2px 7px;font-size:10px;" onclick="const rec=(centralState.ptwRecords||[]).find(x=>x.seriesNo===\'' + (r.seriesNo || "") + '\');if(rec&&typeof printOfficialPtwPdf===\'function\')printOfficialPtwPdf(rec);">Print Review / Save</button>';
+  return '<tr><td class="code-cell">' + (r.seriesNo || "") + '</td><td><span class="badge b-sky">' + (r.tplType || "GENERAL") + '</span></td><td>' + (r.company || "") + '</td><td>' + (r.depot || "") + '</td><td>' + (r.location || "") + '</td><td style="font-size:10px">' + (r.start || "") + ' → ' + (r.end || "") + '</td><td>' + stBadge + '</td><td>' + (r.fileUrl ? '<button type="button" class="btn btn-emerald" style="padding:2px 7px;font-size:10px" onclick="openPortalFileViewer(\'' + r.fileUrl + '\',\'' + (r.seriesNo || "PTW") + '\')">📎 File</button> ' : '') + actBtn + '</td></tr>';
     }).join("") : '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:18px">No permits found under this filter yet.</td></tr>';
        body.innerHTML = '<div id="ptwSummaryCleanWrap"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-dark" onclick="openCleanPtwForm(\'GENERAL\')">← Back to Permit Form</button>' + pillHtml + '</div>' +
       '<div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + trHtml + '</tbody></table></div></div>';
@@ -5420,18 +5423,21 @@ function syncDailyValTabBtn() {
     btn.style.cssText = "font-weight:800;white-space:nowrap;";
     btn.onclick = () => window.openDailyValidationQueue();
     anchor.parentElement.insertBefore(btn, anchor);
+        if (!document.getElementById("mfiPtwClosureBtn")) { const cb = document.createElement("button"); cb.id = "mfiPtwClosureBtn"; cb.type = "button"; cb.className = "btn mfi-ptw-sky"; cb.style.cssText = "padding:4px 8px;font-size:11px;white-space:nowrap;"; cb.textContent = "PTW Closure"; cb.onclick = () => typeof window.openPtwClosureQueue === "function" ? window.openPtwClosureQueue() : null; btn.parentElement.insertBefore(cb, btn); }
   }
   const cnt = getPendingDailyValPtws().length;
-  btn.textContent = cnt > 0 ? `Daily Check (${cnt})` : "Daily Check";
+     btn.textContent = cnt > 0 ? `Daily validation (${cnt})` : "Daily validation";
   btn.className = "btn " + (cnt > 0 ? "mfi-ptw-blink" : "mfi-ptw-sky");
 }
-window.openDailyValidationQueue = function() {
+      window.openPtwClosureQueue = function() { document.getElementById("modalTitle").textContent = "PTW Closure"; const saveBtn = document.getElementById("saveEntryBtn"); if (saveBtn) saveBtn.style.display = "none"; const body = document.getElementById("modalBody"); const recs = (centralState.ptwRecords || []).filter(r => r.m005 && (r.status === "APPROVED" || r.m005.sig_noted)); const isClosed = r => Boolean(r.m005?.sig_comp && String(r.m005?.compName || "").trim()); if (canEditPortalReports()) { const vendors = (Array.isArray(centralState?.settings?.vendors) && centralState.settings.vendors.length ? centralState.settings.vendors : (typeof DEFAULT_VENDORS !== "undefined" ? DEFAULT_VENDORS : [])).map(v => String(v || "").trim()).filter(Boolean); const openSet = new Set(recs.filter(r => !isClosed(r)).map(r => String(r.company || "").trim())); const closedSet = new Set(recs.filter(isClosed).map(r => String(r.company || "").trim())); const miss = vendors.filter(v => openSet.has(v)); const ok = vendors.filter(v => closedSet.has(v) && !openSet.has(v)); body.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;"><div style="background:#0f172a;border:1px solid #10b981;border-radius:8px;padding:10px;"><strong style="color:#6ee7b7;">Complied Closure (${ok.length})</strong><div style="margin-top:6px;color:#f8fafc;">${ok.length ? ok.join("<br>") : "None yet"}</div></div><div style="background:#0f172a;border:1px solid #ef4444;border-radius:8px;padding:10px;"><strong style="color:#fca5a5;">Not Yet Complied (${miss.length})</strong><div style="margin-top:6px;color:#f8fafc;">${miss.length ? miss.join("<br>") : "No open PTW closures"}</div></div></div>`; } else { const open = recs.filter(r => !isClosed(r)); body.innerHTML = open.length ? open.map(r => `<div style="background:#0f172a;border:1px solid #f59e0b;border-radius:8px;padding:10px;margin-bottom:8px;font-size:12px;color:#f8fafc;"><strong>${r.seriesNo} — ${r.company || ""}</strong><div style="color:#fde68a;margin-top:4px;">Complete Work Completed section (opens Monday 00:01) before applying for a new PTW.</div></div>`).join("") : `<div style="padding:14px;color:#6ee7b7;font-size:12px;">All approved Master PTW permits are closed.</div>`; } document.getElementById("entryModal").classList.add("open"); };
+  window.openDailyValidationQueue = function() {
   const pend = getPendingDailyValPtws();
   document.getElementById("modalTitle").textContent =
     `Urgent Daily PTW Validation (${pend.length})`;
   const saveBtn = document.getElementById("saveEntryBtn");
   if (saveBtn) saveBtn.style.display = "none";
   const body = document.getElementById("modalBody");
+        if (canEditPortalReports()) { const today = getTodayMnlKey(); const vendors = (Array.isArray(centralState?.settings?.vendors) && centralState.settings.vendors.length ? centralState.settings.vendors : (typeof DEFAULT_VENDORS !== "undefined" ? DEFAULT_VENDORS : [])).map(v => String(v || "").trim()).filter(Boolean); const done = new Set((centralState.ptwRecords || []).filter(r => r.m005?.lastDailyCheck === today).map(r => String(r.company || "").trim())); const ok = vendors.filter(v => done.has(v)); const miss = vendors.filter(v => !done.has(v)); body.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;"><div style="background:#0f172a;border:1px solid #10b981;border-radius:8px;padding:10px;"><strong style="color:#6ee7b7;">Complied Today (${ok.length})</strong><div style="margin-top:6px;color:#f8fafc;">${ok.length ? ok.join("<br>") : "None yet"}</div></div><div style="background:#0f172a;border:1px solid #f59e0b;border-radius:8px;padding:10px;"><strong style="color:#fde68a;">Not Yet Complied (${miss.length})</strong><div style="margin-top:6px;color:#f8fafc;">${miss.length ? miss.join("<br>") : "All contractors complied"}</div></div></div>`; document.getElementById("entryModal").classList.add("open"); return; }
   if (!pend.length) {
     body.innerHTML = `<div style="padding:14px;color:#6ee7b7;font-size:12px;">
       All active Master PTW permits are validated for today.
