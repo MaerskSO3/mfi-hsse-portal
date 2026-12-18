@@ -3828,41 +3828,41 @@ function ptwMkChkGrid(title, items, cls, otherId) {
   { id: "p_comm", label: "Coordination, Consultation, Communication", cell: "F23" },
   { id: "p_dust", label: "Dust Control", cell: "F24" },
   { id: "p_vent", label: "Adequate Ventilation", cell: "F25" },
-  { id: "p_anchor", label: "Anchorage Point", cell: "L18" },
-  { id: "p_arrest", label: "Fall Arrest System", cell: "L19" },
-  { id: "p_illum", label: "Adequate Illumination", cell: "L20" },
-  { id: "p_liftplan", label: "Lifting Plan", cell: "L21" },
-  { id: "p_liftgear", label: "Lifting Gears in good condition", cell: "L22" },
-  { id: "p_wms", label: "Work Method Statement", cell: "L23" },
-  { id: "p_others", label: "Others: Please specify…", cell: "L24" }
+    { id: "p_anchor", label: "Anchorage Point", cell: "K18" },
+  { id: "p_arrest", label: "Fall Arrest System", cell: "K19" },
+  { id: "p_illum", label: "Adequate Illumination", cell: "K20" },
+  { id: "p_liftplan", label: "Lifting Plan", cell: "K21" },
+  { id: "p_liftgear", label: "Lifting Gears in good condition", cell: "K22" },
+  { id: "p_wms", label: "Work Method Statement", cell: "K23" },
+  { id: "p_others", label: "Others: Please specify…", cell: "K24" }
 ];
 const M005_CATEGORIES = [
   { id: "c_hot", label: "Hot Work Permit (welding, cutting, grinding, etc.)", cell: "A27" },
   { id: "c_cold", label: "Cold Work Permit (masonry, painting, scaffolding, etc.)", cell: "A28" },
   { id: "c_cse", label: "Confined Space Entry Permit (e.g., suffocation, etc.)", cell: "A29" },
   { id: "c_elec", label: "Electrical Work Permit (wire installation, repair, replace, etc.)", cell: "A30" },
-  { id: "c_lift", label: "Lifting Permit (lifting, moving and lowering of loads)", cell: "I27" },
-  { id: "c_road", label: "Road Closure Work Permit", cell: "I28" },
-  { id: "c_excav", label: "Excavation Permit", cell: "I29" },
-  { id: "c_others", label: "Others: Please specify...", cell: "I30" }
+   { id: "c_lift", label: "Lifting Permit (lifting, moving and lowering of loads)", cell: "H27" },
+  { id: "c_road", label: "Road Closure Work Permit", cell: "H28" },
+  { id: "c_excav", label: "Excavation Permit", cell: "H29" },
+  { id: "c_others", label: "Others: Please specify...", cell: "H30" }
 ];
 
 const M005_PPE = [
-  { id: "ppe_hat", label: "Hard Hat with Chin Strap", cell: "A33" },
-  { id: "ppe_vest", label: "Reflectorized Vest/Jacket", cell: "A34" },
-  { id: "ppe_shoes", label: "Safety Shoes/Boots", cell: "A35" },
-  { id: "ppe_gloves", label: "Safety Gloves/Thermal Gloves", cell: "A36" },
-  { id: "ppe_pants", label: "Working Pants", cell: "A37" },
-  { id: "ppe_ear", label: "Ear Plugs/Muffs", cell: "E33" },
-  { id: "ppe_face", label: "Face Shield", cell: "E34" },
-  { id: "ppe_goggles", label: "Safety Goggles/Spectacles", cell: "E35" },
-  { id: "ppe_harness", label: "Full Body Harness", cell: "E36" },
-  { id: "ppe_rain", label: "Rain Coat", cell: "E37" },
-  { id: "ppe_wmask", label: "Welding Mask", cell: "I33" },
-  { id: "ppe_wgloves", label: "Welding Gloves", cell: "I34" },
-  { id: "ppe_wapron", label: "Welding Apron", cell: "I35" },
-  { id: "ppe_others", label: "Others: Please specify…", cell: "I36" }
-];
+  { id: "ppe_hat", label: "Hard Hat with Chin Strap", cell: "A32" },
+  { id: "ppe_vest", label: "Reflectorized Vest/Jacket", cell: "A33" },
+  { id: "ppe_shoes", label: "Safety Shoes/Boots", cell: "A34" },
+  { id: "ppe_gloves", label: "Safety Gloves/Thermal Gloves", cell: "A35" },
+  { id: "ppe_pants", label: "Working Pants", cell: "A36" },
+  { id: "ppe_ear", label: "Ear Plugs/Muffs", cell: "D32" },
+  { id: "ppe_face", label: "Face Shield", cell: "D33" },
+  { id: "ppe_goggles", label: "Safety Goggles/Spectacles", cell: "D34" },
+  { id: "ppe_harness", label: "Full Body Harness", cell: "D35" },
+  { id: "ppe_rain", label: "Rain Coat", cell: "D36" },
+  { id: "ppe_wmask", label: "Welding Mask", cell: "G32" },
+  { id: "ppe_wgloves", label: "Welding Gloves", cell: "G33" },
+  { id: "ppe_wapron", label: "Welding Apron", cell: "G34" },
+  { id: "ppe_others", label: "Others: Please specify…", cell: "G35" }
+  ];
 function isM005HsseApprover() {
   const roleStr = String(
     (typeof userProfile !== "undefined" && userProfile?.role) ||
@@ -3985,11 +3985,29 @@ function getM005SigData(key) {
   return cvs.dataset.dirty === "1" ? cvs.toDataURL("image/png") : (cvs.dataset.existing || "");
 }
 
+function getNextM005SeriesNum() {
+  const yr = new Date().getFullYear();
+  const re = new RegExp(yr + "-(\\d+)$");
+  let maxN = 0;
+  const saved = window.centralState?.ptwRecords || [];
+  saved.forEach(r => {
+    const s = String(r.seriesNo || r.m005?.seriesNo || "");
+    const m = s.match(re);
+    if (m) maxN = Math.max(maxN, parseInt(m[1], 10));
+  });
+  const stored = parseInt(
+    localStorage.getItem("mfi_ptw_seq_" + yr) || "0",
+    10
+  );
+  maxN = Math.max(maxN, isNaN(stored) ? 0 : stored);
+  return `${yr}-${String(maxN + 1).padStart(4, "0")}`;
+}
 
 function renderOfficialPtwForm(tplType, readOnly, editData) {
   const host = document.getElementById("ptwOfficialFormHost"); if (!host) return;
       const d = editData || {}, activeTpl = (d.tplType || tplType || "GENERAL").toUpperCase(), isHot = activeTpl === "HOTWORK";
-      const series = d.seriesNo || peekNextSeriesNo("MFI-DVO-HSSE-PTW-04");
+        const series =
+      d.seriesNo || "MFI-DVO-HSSE-PTW-04-" + getNextM005SeriesNum();
       const assigned = getCurrentUserContractorScope(), vList = getVendorChoices().filter(c => assigned === "ALL" || c.toUpperCase().startsWith(assigned));
       host.innerHTML = "";
       window._activePtwTplType = activeTpl;
@@ -4174,6 +4192,13 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
           <strong style="font-size:11px;color:#38bdf8;">Noted by: MAERSK - HSE DEPT (${isApprover ? "Authorized Approver" : "HSSE / Safety Champion Only"})</strong>
           ${sigWidget("noted", "Maersk HSSE E-Signature (Above Name)", d.sig_noted || "", !isApprover || !!readOnly)}
           ${inp("m005_notedName", "Name of Maersk HSSE Dept", d.notedName || "", "text", roApp)}
+                    ${inp(
+            "m005_notedContact",
+            "Contact Number",
+            d.notedContact || "",
+            "text",
+            roApp
+          )}
         </div>
       </div>
     </div>
@@ -4308,6 +4333,7 @@ function collectM005FormData() {
     appContact: val("m005_appContact"),
     sig_app,
     notedName,
+    notedContact: val("m005_notedContact"),
     sig_noted,
     validDays,
     maerskRep: val("m005_maerskRep"),
@@ -4421,20 +4447,31 @@ async function exportMasterPtwGeneralExcel(passedData) {
     const m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     return `${m[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}, ${d.getFullYear()}`;
   };
+  const setCenter = (addr, v) => {
+    if (!v) return;
+    const c = ws.getCell(addr);
+    c.value = v;
+    c.font = blue;
+    c.alignment = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true
+    };
+  };
 
-  setBlue("O2", data.revNo);
-  setBlue("O3", fmtD(data.effDate));
-  setBlue("O4", data.ptwNo);
-  setBlue("O5", data.wmsNo);
-  setBlue("O6", data.hiracNo);
+  setCenter("M2", data.revNo);
+  setCenter("M3", fmtD(data.effDate));
+  setCenter("M4", data.ptwNo);
+  setCenter("M5", data.wmsNo);
+  setCenter("M6", data.hiracNo);
 
-  setBlue("D9", data.company);
-  setBlue("M9", fmtD(data.dateIssued));
-  setBlue("A12", data.scope);
-  setBlue("I12", data.location);
-  setBlue("B15", fmtDt(data.durFrom));
-  setBlue("F15", fmtDt(data.durTo));
-  setBlue("I15", data.manpower);
+  setCenter("D9", data.company);
+  setCenter("M9", fmtD(data.dateIssued));
+  setCenter("A12", data.scope);
+  setCenter("I12", data.location);
+  setCenter("B15", fmtDt(data.durFrom));
+  setCenter("F15", fmtDt(data.durTo));
+  setCenter("I15", data.manpower);
 
   M005_PRECAUTIONS.forEach(p => setChk(p.cell, data.precautions[p.id]));
   setBlue("M25", data.precOthersText);
@@ -4442,33 +4479,33 @@ async function exportMasterPtwGeneralExcel(passedData) {
   setBlue("L30", data.catOthersText);
   M005_PPE.forEach(e => setChk(e.cell, data.ppe[e.id]));
   setBlue("J37", data.ppeOthersText);
-
   (data.equip || []).forEach((row, idx) => {
-    setBlue("M" + (34 + idx), row.desc);
-    setBlue("O" + (34 + idx), row.rigger);
+    const r = 33 + idx;
+    setCenter("J" + r, row.desc);
+    setCenter("L" + r, row.rigger);
   });
-
-  // 1. Prepared/Requested by (Signature ABOVE Name)
+  // 1. Prepared/Requested by (Centered)
   putSig(data.sig_req, 5.4, 39.3, 8.2, 41.8);
-  setBlue("F42", data.reqName);
-  setBlue("J40", fmtDt(data.reqDateTime));
-  setBlue("J43", data.reqContact);
+  setCenter("F42", data.reqName);
+  setCenter("J40", fmtDt(data.reqDateTime));
+  setCenter("J43", data.reqContact);
 
-  // 2. Inspected by (Signature ABOVE Name)
+  // 2. Inspected by (Centered)
   putSig(data.sig_insp, 0.3, 45.3, 2.7, 47.7);
-  setBlue("A48", data.inspName);
-  setBlue("D47", fmtDt(data.inspDateTime));
-  setBlue("D49", data.inspContact);
+  setCenter("A48", data.inspName);
+  setCenter("D47", fmtDt(data.inspDateTime));
+  setCenter("D49", data.inspContact);
 
-  // 3. Approved by (Signature ABOVE Name)
+  // 3. Approved by (Centered)
   putSig(data.sig_app, 5.3, 45.3, 7.7, 47.7);
-  setBlue("F48", data.appName);
-  setBlue("I47", fmtDt(data.appDateTime));
-  setBlue("I49", data.appContact);
+  setCenter("F48", data.appName);
+  setCenter("I47", fmtDt(data.appDateTime));
+  setCenter("I49", data.appContact);
 
-  // 4. Noted by MAERSK - HSE DEPT (Signature ABOVE Name)
+  // 4. Noted by MAERSK - HSE DEPT (Centered + Contact)
   putSig(data.sig_noted, 11.4, 45.3, 14.5, 47.7);
-  setBlue("L48", data.notedName);
+  setCenter("L48", data.notedName);
+  setCenter("L49", data.notedContact);
 
   const dCols = { Mon:"D52", Tue:"E52", Wed:"F52", Thu:"G52", Fri:"H52", Sat:"I52", Sun:"J52" };
   Object.entries(dCols).forEach(([day, cell]) => setChk(cell, data.validDays[day]));
@@ -5258,6 +5295,115 @@ function openWireframeModal(code, readOnly, tabId, editData) {
       document.getElementById("modalBody").innerHTML = '<div id="ptwQueueNoUpload"><div style="margin-bottom:8px;font-size:12px;color:#cbd5e1">Click <b>✅ Approve</b> on any pending permit below to review all applied details, sign <b>Maersk HSSE Dept Signature</b>, and save as <b>Complied</b>.</div><div style="overflow-x:auto;border:1px solid #334155;border-radius:8px"><table data-no-pw="1"><thead><tr><th>PTW Series No.</th><th>Permit Type</th><th>Contractor</th><th>Depot</th><th>Location</th><th>Validity</th><th>Status</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
       document.getElementById("entryModal").classList.add("open");
     };
+    function getTodayMnlKey() {
+  return new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Manila"
+  });
+}
+
+function getPendingDailyValPtws() {
+  const today = getTodayMnlKey();
+  const list = centralState.ptwRecords || [];
+  return list.filter(r => {
+    const t = String(r.tplType || "GENERAL").toUpperCase();
+    const st = String(r.status || "").toUpperCase();
+    if (t !== "GENERAL" || st === "COMPLETED" || st === "REVOKED") {
+      return false;
+    }
+    return r.m005?.lastDailyCheck !== today;
+  });
+}
+
+function syncDailyValTabBtn() {
+  const anchor = document.getElementById("ptwApprovalPromptBtn") ||
+    Array.from(document.querySelectorAll("button")).find(b =>
+      /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || "")
+    );
+  if (!anchor || !anchor.parentElement) return;
+  let btn = document.getElementById("ptwDailyValTabBtn");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "ptwDailyValTabBtn";
+    btn.type = "button";
+    btn.style.cssText = "font-weight:800;white-space:nowrap;";
+    btn.onclick = () => window.openDailyValidationQueue();
+    anchor.parentElement.insertBefore(btn, anchor);
+  }
+  const cnt = getPendingDailyValPtws().length;
+  btn.textContent = cnt > 0 ? `Daily Check (${cnt})` : "Daily Check";
+  btn.className = "btn " + (cnt > 0 ? "mfi-ptw-blink" : "mfi-ptw-sky");
+}
+window.openDailyValidationQueue = function() {
+  const pend = getPendingDailyValPtws();
+  document.getElementById("modalTitle").textContent =
+    `Urgent Daily PTW Validation (${pend.length})`;
+  const saveBtn = document.getElementById("saveEntryBtn");
+  if (saveBtn) saveBtn.style.display = "none";
+  const body = document.getElementById("modalBody");
+  if (!pend.length) {
+    body.innerHTML = `<div style="padding:14px;color:#6ee7b7;font-size:12px;">
+      All active Master PTW permits are validated for today.
+    </div>`;
+  } else {
+    body.innerHTML = pend.map(r => `
+      <div style="background:#0f172a;border:1px solid #f59e0b;
+        border-radius:8px;padding:10px;margin-bottom:8px;">
+        <div style="font-size:12px;font-weight:800;color:#fde68a;">
+          ${r.seriesNo} — ${r.company || ""}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;">
+          ${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d => `
+            <label style="font-size:11px;color:#f8fafc;">
+              <input type="checkbox" id="dv_${r.seriesNo}_${d}"
+                ${r.m005?.validDays?.[d] ? "checked" : ""} /> ${d}
+            </label>`).join("")}
+        </div>
+        <button type="button" class="btn btn-emerald"
+          style="font-size:11px;padding:5px 10px;"
+          onclick="confirmDailyValPtw('${r.seriesNo}')">
+          Confirm Today's Validation
+        </button>
+      </div>`).join("");
+  }
+  document.getElementById("entryModal").classList.add("open");
+};
+
+window.confirmDailyValPtw = async function(seriesNo) {
+  const rec = (centralState.ptwRecords || [])
+    .find(r => r.seriesNo === seriesNo);
+  if (!rec) return;
+  rec.m005 = rec.m005 || {};
+  rec.m005.validDays = rec.m005.validDays || {};
+  ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(d => {
+    const el = document.getElementById(`dv_${seriesNo}_${d}`);
+    if (el) rec.m005.validDays[d] = el.checked;
+  });
+  rec.m005.lastDailyCheck = getTodayMnlKey();
+  if (typeof saveCentralStateToCloud === "function") {
+    await saveCentralStateToCloud();
+  }
+  syncDailyValTabBtn();
+  window.openDailyValidationQueue();
+};
+setInterval(syncDailyValTabBtn, 1500);
+const _origSubmitM005 = window.submitMasterPtwWorkflow;
+window.submitMasterPtwWorkflow = async function() {
+  const pendDaily = getPendingDailyValPtws();
+  const curSeries =
+    (document.getElementById("ptw_series_prefix")?.value || "") +
+    (document.getElementById("ptw_series_num")?.value || "");
+  const blocking = pendDaily.filter(r => r.seriesNo !== curSeries);
+  if (blocking.length > 0) {
+    alert(
+      "Urgent Daily Validation required first for: " +
+      blocking.map(r => r.seriesNo).join(", ")
+    );
+    window.openDailyValidationQueue();
+    return;
+  }
+  return _origSubmitM005.apply(this, arguments);
+};
+
     function syncPtwApprovalPromptBtn() {
       const clinicBtn = Array.from(document.querySelectorAll("button")).find(b => /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || ""));
       if (!clinicBtn || !clinicBtn.parentElement) return;
