@@ -5922,6 +5922,172 @@ window.submitMasterPtwWorkflow = async function() {
 })();
 </script>
 
+<script>
+(function () {
+  function isPtwApproverRole() {
+    const raw = [
+      window.currentUser?.role,
+      window.activeUser?.role,
+      window.loggedInUser?.role,
+      localStorage.getItem("userRole"),
+      localStorage.getItem("role"),
+      sessionStorage.getItem("userRole")
+    ].filter(Boolean).join(" ").toLowerCase();
+    return raw.includes("hsse officer") || raw.includes("safety champion");
+  }
+
+  function readSavedMasterPtws() {
+    const found = new Map();
+    const scanArray = (arr) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((item) => {
+        if (!item || typeof item !== "object") return;
+        const key = item.seriesNo || item.ptwNo || item.id;
+        if (!key) return;
+        if (
+          item.tplType === "GENERAL" ||
+          item.controlNo === "MFI-DVO-HSE-005" ||
+          String(key).startsWith("MFI-DVO-HSSE-PTW")
+        ) {
+          found.set(key, item);
+        }
+      });
+    };
+
+    // Scan common in-memory lists and localStorage caches
+    [window.ptwRecords, window.masterPtwRecords, window.savedPtws, window.appState?.ptwRecords].forEach(scanArray);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(k) || "null");
+        if (Array.isArray(parsed)) scanArray(parsed);
+        else if (parsed && typeof parsed === "object") {
+          Object.values(parsed).forEach(scanArray);
+        }
+      } catch (_) {}
+    }
+    return Array.from(found.values()).sort((a, b) =>
+      String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""))
+    );
+  }
+
+  function updateApprovalBadgeAndLock() {
+    const list = readSavedMasterPtws();
+    const pendingCount = list.filter((r) =>
+      /pending|for approval/i.test(String(r.status || ""))
+    ).length;
+
+    // Update "PTW for Approval (N)" button text and restrict opening to HSSE Officer / Safety Champion
+    document.querySelectorAll("button, a").forEach((el) => {
+      if (!/PTW for Approval/i.test(el.textContent || "")) return;
+      el.innerHTML = `✅ PTW for Approval (${pendingCount})`;
+      if (!el.dataset.m005Bound) {
+        el.dataset.m005Bound = "1";
+        el.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          if (!isPtwApproverRole()) {
+            alert("Access restricted: only HSSE Officer and Safety Champion can open PTW for Approval.");
+            return;
+          }
+          openMasterPtwTrackerModal("PENDING");
+        }, true);
+      }
+    });
+  }
+
+  function openMasterPtwTrackerModal(filterMode) {
+    let modal = document.getElementById("m005TrackerModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "m005TrackerModal";
+      modal.style.cssText =
+        "position:fixed;inset:0;background:rgba(2,6,23,.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;";
+      document.body.appendChild(modal);
+    }
+    const all = readSavedMasterPtws();
+    const rows = filterMode === "PENDING"
+      ? all.filter((r) => /pending|for approval/i.test(String(r.status || "")))
+      : all;
+    const approver = isPtwApproverRole();
+
+    modal.innerHTML = `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;max-width:920px;width:100%;max-height:82vh;overflow:auto;padding:16px;color:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <strong style="font-size:14px;color:#38bdf8;">
+            ${filterMode === "PENDING" ? "PTW for Approval Queue" : "Master PTW History & Summary"} (${rows.length})
+          </strong>
+          <button type="button" id="m005CloseTracker" class="btn btn-dark" style="padding:4px 10px;">Close</button>
+        </div>
+        ${rows.length === 0
+          ? `<div style="padding:20px;text-align:center;color:#94a3b8;font-size:12px;">No saved Master PTW records found yet.</div>`
+          : `<table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead>
+                <tr style="border-bottom:1px solid #334155;color:#94a3b8;text-align:left;">
+                  <th style="padding:6px;">Series / PTW No.</th>
+                  <th style="padding:6px;">Company</th>
+                  <th style="padding:6px;">Location</th>
+                  <th style="padding:6px;">Status</th>
+                  <th style="padding:6px;">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map((r, i) => `
+                  <tr style="border-bottom:1px solid #1e293b;">
+                    <td style="padding:6px;font-family:monospace;color:#6ee7b7;">${r.ptwNo || r.seriesNo}</td>
+                    <td style="padding:6px;">${r.company || "-"}</td>
+                    <td style="padding:6px;">${r.location || "-"}</td>
+                    <td style="padding:6px;"><strong>${r.status || "Pending HSSE Approval"}</strong></td>
+                    <td style="padding:6px;">
+                      <button type="button" data-idx="${i}" class="m005OpenRow btn btn-emerald" style="padding:4px 8px;font-size:11px;">
+                        ${approver ? "Review / Sign" : "View"}
+                      </button>
+                    </td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>`
+        }
+      </div>`;
+    modal.style.display = "flex";
+    modal.querySelector("#m005CloseTracker").onclick = () => { modal.style.display = "none"; };
+    modal.querySelectorAll(".m005OpenRow").forEach((btn) => {
+      btn.onclick = () => {
+        const rec = rows[Number(btn.dataset.idx)];
+        modal.style.display = "none";
+        if (typeof renderOfficialPtwForm === "function") {
+          renderOfficialPtwForm("GENERAL", !approver && /pending|for approval/i.test(String(rec.status || "")), rec);
+        }
+      };
+    });
+  }
+
+  // Persist every submission into a guaranteed local cache AND refresh badge immediately
+  const origSubmit = window.submitMasterPtwWorkflow;
+  if (typeof origSubmit === "function") {
+    window.submitMasterPtwWorkflow = async function () {
+      const snapshot = typeof collectM005FormData === "function" ? collectM005FormData() : null;
+      const res = await origSubmit.apply(this, arguments);
+      if (snapshot && snapshot.seriesNo) {
+        const storeKey = "mfi_master_ptw_registry_v1";
+        let list = [];
+        try { list = JSON.parse(localStorage.getItem(storeKey) || "[]"); } catch (_) {}
+        const idx = list.findIndex((x) => x.seriesNo === snapshot.seriesNo);
+        if (idx >= 0) list[idx] = snapshot;
+        else list.unshift(snapshot);
+        localStorage.setItem(storeKey, JSON.stringify(list));
+      }
+      setTimeout(updateApprovalBadgeAndLock, 150);
+      return res;
+    };
+  }
+
+  window.openMasterPtwTrackerModal = openMasterPtwTrackerModal;
+  window.refreshMasterPtwBadge = updateApprovalBadgeAndLock;
+  document.addEventListener("DOMContentLoaded", () => setTimeout(updateApprovalBadgeAndLock, 300));
+  setInterval(updateApprovalBadgeAndLock, 2500);
+})();
+</script>
 
 </body>
 </html>
