@@ -2522,7 +2522,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
 
 
     async function openSettingsModal(tab) {
-      if (currentUser?.email !== OWNER_EMAIL && currentRole !== "safety_officer") return alert("Restricted to HSSE Officer.");
+     if (!requireHsseOfficer("Manage Roles and Settings")) return;
       const t = tab || "users";
       currentModalContext = { type: "SETTINGS", code: "", modCode: "01", name: "Settings" };
       document.getElementById("modalTitle").textContent = "⚙️ System Settings, User Control & Zero Reset (Admin)";
