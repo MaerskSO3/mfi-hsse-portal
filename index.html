@@ -3868,8 +3868,18 @@ function isM005HsseApprover() {
     (typeof userProfile !== "undefined" && userProfile?.role) ||
     (typeof currentRole !== "undefined" && currentRole) ||
     localStorage.getItem("mfi_user_role") || ""
-  ).toLowerCase();
-  return ["owner", "officer", "safety_officer", "hsse", "safety champion", "admin"].some(k => roleStr.includes(k));
+  ).toLowerCase().replace(/_/g, " ");
+  return (
+    roleStr.includes("hsse officer") ||
+    roleStr.includes("safety champion")
+  );
+}
+
+function isM005MondayWindowOpen() {
+  const mnl = new Date(
+    new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" })
+  );
+  return mnl.getDay() === 1 && (mnl.getHours() > 0 || mnl.getMinutes() >= 1);
 }
 
 function getM005Monday0001Ms() {
@@ -4223,17 +4233,46 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
         </div>
       </div>
     </div>
-
     <div style="${box}">
-      ${sec("Work Completed — Acknowledged By", `<span style="color:#f59e0b;font-size:10px;">Required Every Monday 00:01 Before Next PTW</span>`)}
+      ${sec(
+        "Work Completed — Acknowledged By",
+        `<span style="color:#f59e0b;font-size:10px;">
+          ${isApprover
+            ? "HSSE / Safety Champion: Always Open"
+            : "Opens Every Monday 00:01"}
+        </span>`
+      )}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;">
         <div style="display:flex;flex-direction:column;gap:6px;">
-          ${sigWidget("comp", "Work Completed E-Signature (Above Full Name)", d.sig_comp || "", !!readOnly)}
-          ${inp("m005_compName", "Area PM / Applicant / HSE Officer / Supervisor Full Name", d.compName || "")}
+          ${sigWidget(
+            "comp",
+            "Work Completed E-Signature (Above Full Name)",
+            d.sig_comp || "",
+            !!readOnly || (!isApprover && !isM005MondayWindowOpen())
+          )}
+          ${inp(
+            "m005_compName",
+            "Area PM / Applicant / HSE Officer / Supervisor Full Name",
+            d.compName || "",
+            "text",
+            (readOnly || (!isApprover && !isM005MondayWindowOpen())) ? "readonly" : ""
+          )}
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
-          ${inp("m005_compDateTime", "Date & Time", d.compDateTime || "", "datetime-local")}
-          ${inp("m005_compContact", "Contact Number", d.compContact || "")}
+          ${inp(
+            "m005_compDateTime",
+            "Date & Time",
+            d.compDateTime || "",
+            "datetime-local",
+            (readOnly || (!isApprover && !isM005MondayWindowOpen())) ? "readonly" : ""
+          )}
+          ${inp(
+            "m005_compContact",
+            "Contact Number",
+            d.compContact || "",
+            "text",
+            (readOnly || (!isApprover && !isM005MondayWindowOpen())) ? "readonly" : ""
+          )}
         </div>
       </div>
     </div>
@@ -4258,9 +4297,13 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
     </div>
   `;
   host.appendChild(wrap);
-  ["req", "insp", "app", "noted", "comp", "stop"].forEach(k => {
-    initM005SigPad(k, d["sig_" + k] || "", !!readOnly || ((k === "noted" || k === "stop") && !isApprover));
+   ["req", "insp", "app", "noted", "comp", "stop"].forEach(k => {
+    const locked = !!readOnly
+      || ((k === "noted" || k === "stop") && !isApprover)
+      || (k === "comp" && !isApprover && !isM005MondayWindowOpen());
+    initM005SigPad(k, d["sig_" + k] || "", locked);
   });
+
 }
 function collectM005FormData() {
   const val = (id) => (document.getElementById(id)?.value || "").trim();
@@ -4292,7 +4335,7 @@ function collectM005FormData() {
   let status = "Pending HSSE Approval";
   if (stopAuth || sig_stop) status = "REVOKED";
   else if (compName && (sig_comp || val("m005_compDateTime"))) status = "COMPLETED";
-  else if (notedName || sig_noted) status = "APPROVED";
+    else if (notedName && sig_noted) status = "APPROVED";
 
   return {
     tplType: "GENERAL",
@@ -4303,7 +4346,7 @@ function collectM005FormData() {
     updatedAt: new Date().toISOString(),
     revNo: val("m005_revNo"),
     effDate: val("m005_effDate"),
-    ptwNo: val("m005_ptwNo") || sNum,
+       ptwNo: val("m005_ptwNo") || seriesNo,
     wmsNo: val("m005_wmsNo"),
     hiracNo: val("m005_hiracNo"),
     company: val("m005_company"),
