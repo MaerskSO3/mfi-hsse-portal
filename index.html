@@ -5433,7 +5433,6 @@ function syncDailyValTabBtn() {
     btn.style.cssText = "font-weight:800;white-space:nowrap;";
     btn.onclick = () => window.openDailyValidationQueue();
     anchor.parentElement.insertBefore(btn, anchor);
-        if (!document.getElementById("mfiPtwClosureBtn")) { const cb = document.createElement("button"); cb.id = "mfiPtwClosureBtn"; cb.type = "button"; cb.className = "btn mfi-ptw-sky"; cb.style.cssText = "padding:4px 8px;font-size:11px;white-space:nowrap;"; cb.textContent = "PTW Closure"; cb.onclick = () => typeof window.openPtwClosureQueue === "function" ? window.openPtwClosureQueue() : null; btn.parentElement.insertBefore(cb, btn); }
   }
   const cnt = getPendingDailyValPtws().length;
      btn.textContent = cnt > 0 ? `Daily validation (${cnt})` : "Daily validation";
@@ -6344,7 +6343,7 @@ window.submitMasterPtwWorkflow = async function() {
         closureBtn.id = "mfiUniClosureBtn";
         closureBtn.type = "button";
         closureBtn.className = "btn mfi-ptw-sky";
-        closureBtn.style.cssText = "padding:4px 8px;font-size:11px;white-space:nowrap;";
+       closureBtn.style.cssText = "display:inline-flex;align-items:center;visibility:visible;padding:4px 8px;font-size:11px;white-space:nowrap;";
         closureBtn.textContent = "PTW Closure";
         closureBtn.onclick = () => {
           if (typeof window.openPtwClosureQueue === "function") window.openPtwClosureQueue();
@@ -6360,7 +6359,7 @@ window.submitMasterPtwWorkflow = async function() {
         dailyBtn.id = "mfiUniDailyBtn";
         dailyBtn.type = "button";
         dailyBtn.className = "btn mfi-ptw-sky";
-        dailyBtn.style.cssText = "font-weight:800;white-space:nowrap;";
+dailyBtn.style.cssText = "display:inline-flex;align-items:center;visibility:visible;font-weight:800;white-space:nowrap;";
         dailyBtn.textContent = "Daily validation";
         dailyBtn.onclick = () => {
           if (typeof window.openDailyValidationQueue === "function") window.openDailyValidationQueue();
