@@ -501,7 +501,8 @@ function requireHsseOfficer(actionLabel = "this owner-only action") {
       };
     }
 
-    let centralState = getFreshZeroState();
+ let centralState = getFreshZeroState();
+window.centralState = centralState;
     let allLogsCache = [];
     let chartLagObj = null, chartLeadObj = null, chartMpObj = null, bpChartObj = null, mpTrendChartObj = null;
     let calViewDate = new Date();
@@ -3345,7 +3346,16 @@ async function saveMod05KpiRecord() {
     { id: "01D", label: "01D Competency", fields: [["f1", "Worker Name & Trade Role"], ["f2", "8-Hr OSH Orientation Date"], ["f3", "NC II / TESDA / Crane Cert"], ["f4", "Permit-to-Work (PTW) Auth."]] },
     { id: "01E", label: "01E Med/Auth", fields: [["f1", "Worker Name & ID"], ["f2", "Annual PEME / Fit-to-Work"], ["f3", "Drug Test & Clearance"], ["f4", "Issued Depot Gate Pass ID"]] }
   ];
-   uploadPortalFile = m06UploadToCloud;
+  async function uploadFileToStorage(file, folder = "evidence") {
+  if (!file || !sb?.storage) return "";
+  const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const path = `${folder}/${safeName}`;
+  const { error } = await sb.storage.from("hsse-evidence").upload(path, file, { upsert: true });
+  if (error) return "";
+  return sb.storage.from("hsse-evidence").getPublicUrl(path)?.data?.publicUrl || "";
+}
+window.uploadPortalFile = uploadFileToStorage;
+
   function openMod06ConModal(tabId) {
     const t = MOD06_CON_TABS.find(x => x.id === tabId) || MOD06_CON_TABS[0];
     const list = getMod06Bucket("mod06Con01");
@@ -4147,9 +4157,10 @@ function renderMasterPtwM005Body(host, rawD, readOnly, seriesNo) {
          <span>Template: <strong style="color:#38bdf8;">Master_ptw.xlsx (MFI-DVO-HSSE-PTW-04 — Master PTW General Only)</strong></span>
       <span>Status: <strong style="color:${statusNow === "REVOKED" ? "#ef4444" : isApprovedOrBeyond ? "#10b981" : "#f59e0b"};">${statusNow}</strong></span>
     </div>
-        <style>.m005-chk,#masterPtwMf1005Form input[type="checkbox"]{appearance:none;-webkit-appearance:none;width:16px;height:16px;min-width:16px;border:1.5px solid #38bdf8;border-radius:3px;background:#0f172a;display:inline-grid;place-content:center;cursor:pointer;margin:0;}.m005-chk:checked,#masterPtwMf1005Form input[type="checkbox"]:checked{background:#0284c7;border-color:#38bdf8;}.m005-chk:checked::after,#masterPtwMf1005Form input[type="checkbox"]:checked::after{content:"✔";color:#ffffff;font-size:11px;font-weight:900;line-height:1;}</style>
+    <style>.m005-chk,#masterPtwMfi005Form input[type="checkbox"]{appearance:none;-webkit-appearance:none;width:16px;height:16px;min-width:16px;border:1.5px solid #38bdf8;border-radius:3px;background:#0f172a;display:inline-grid;place-content:center;cursor:pointer;margin:0;}.m005-chk:checked,#masterPtwMfi005Form input[type="checkbox"]:checked{background:#0284c7;border-color:#38bdf8;}.m005-chk:checked::after,#masterPtwMfi005Form input[type="checkbox"]:checked::after{content:"✔";color:#ffffff;font-size:11px;font-weight:900;line-height:1;}</style>
+    <div style="${box}">
+      ${sec("Document Control Header — Control No.: MFI-DVO-HSSE-PTW-04-")}
 
-         ${sec("Document Control Header — Control No.: MFI-DVO-HSSE-PTW-04-")}
              <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;">
                ${inp("m005_revNo", "Revision No.", d.revNo || "", "text", !isApprover)}
                ${inp("m005_effDate", "Effectivity Date", d.effDate || "", "date", !isApprover)}
@@ -5323,7 +5334,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     const urls = String(url).split(/\s*,\s*|\s*\|\s*/).filter(u => u.startsWith("http"));
     if (!urls.length) return;
     const isOffice = u => /\.(xlsx?|docx?|pptx?)(\?|$)/i.test(u);
-        const frameSrc = u => isOffice(u) ? (["https:/","https://google.com","gview?embedded=true&url="].join("/") + encodeURIComponent(u)) : u;
+       const frameSrc = u => isOffice(u) ? (["https://docs", "google", "com/gview?embedded=true&url="].join(".") + encodeURIComponent(u)) : u;
     const tabs = urls.length > 1 ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + urls.map((u, idx) => '<button type="button" class="btn btn-sky" style="padding:3px 9px;font-size:11px" onclick="document.getElementById(\'portalFileFrame\').src=\'' + frameSrc(u) + '\';document.getElementById(\'portalFileExtLink\').href=\'' + u + '\'">📄 File ' + (idx + 1) + '</button>').join("") + '</div>' : '';
     document.getElementById("modalTitle").textContent = "📂 In-Portal File Viewer — " + (title || "Attached Evidence");
     const saveBtn = document.getElementById("saveEntryBtn");
