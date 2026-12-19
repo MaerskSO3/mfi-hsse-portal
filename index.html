@@ -6143,6 +6143,235 @@ window.submitMasterPtwWorkflow = async function() {
   setInterval(updateApprovalBadgeAndLock, 2500);
 })();
 </script>
+<script>
+(function () {
+  const OWNER_EMAIL = "maerskhsse.s03@gmail.com";
+
+  function normRole(val) {
+    return String(val || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+  }
+
+  function readActiveRole() {
+    try {
+      const email = String(
+        (typeof currentUser !== "undefined" && currentUser?.email) ||
+        window.currentUser?.email ||
+        window.userProfile?.email ||
+        ""
+      ).trim().toLowerCase();
+      if (email === OWNER_EMAIL) return "HSSE_OFFICER";
+
+      const raw =
+        window.userProfile?.role ||
+        (typeof currentRole !== "undefined" && currentRole && currentRole !== "viewer" ? currentRole : "") ||
+        (typeof currentUser !== "undefined" && (currentUser?.role || currentUser?.app_metadata?.role || currentUser?.user_metadata?.role)) ||
+        "";
+      const r = normRole(raw);
+      if (r === "HSSE_OFFICER" || r === "HSSE_OFFICER_OWNER" || r === "OWNER") return "HSSE_OFFICER";
+      if (r === "SAFETY_CHAMPION" || r.includes("CHAMPION")) return "SAFETY_CHAMPION";
+      if (r) return r;
+
+      const badgeText = Array.from(document.querySelectorAll("header span, header button, header div"))
+        .map(el => (el.children.length === 0 ? String(el.textContent || "").trim().toUpperCase() : ""))
+        .find(t =>
+          t === "HSSE OFFICER (OWNER)" ||
+          t === "HSSE OFFICER" ||
+          t === "SAFETY CHAMPION" ||
+          t === "SAFETY OFFICER"
+        );
+      if (badgeText === "HSSE OFFICER (OWNER)" || badgeText === "HSSE OFFICER") return "HSSE_OFFICER";
+      if (badgeText === "SAFETY CHAMPION") return "SAFETY_CHAMPION";
+      if (badgeText === "SAFETY OFFICER") return "SAFETY_OFFICER";
+      return "VIEWER";
+    } catch (_) {
+      return "VIEWER";
+    }
+  }
+
+  window.isHsseOfficer = function () {
+    return readActiveRole() === "HSSE_OFFICER";
+  };
+
+  window.isSafetyChampion = function () {
+    return readActiveRole() === "SAFETY_CHAMPION";
+  };
+
+  window.canEditPortalReports = function () {
+    const r = readActiveRole();
+    return r === "HSSE_OFFICER" || r === "SAFETY_CHAMPION";
+  };
+
+  window.mfiAllocateNextPtwNo = async function () {
+    try {
+      const client = typeof sb !== "undefined" ? sb : window.sb;
+      if (!client) return "";
+      const { data, error } = await client.rpc("next_ptw_series_no");
+      if (!error && data) return String(data);
+    } catch (_) {}
+    return "";
+  };
+
+  window.mfiSyncPtwRecordToSupabase = async function (rec) {
+    try {
+      const client = typeof sb !== "undefined" ? sb : window.sb;
+      if (!client || !rec || !rec.seriesNo) return false;
+      const m = rec.m005 || {};
+      const row = {
+        series_no: String(rec.seriesNo),
+        control_no: String(rec.controlNo || "MFI-DVO-HSSE-PTW-04-"),
+        tpl_type: String(rec.tplType || "GENERAL"),
+        contractor: String(rec.contractor || rec.company || m.company || ""),
+        depot: String(rec.depot || m.depot || ""),
+        location: String(rec.location || m.location || ""),
+        status: String(rec.status || "FOR_APPROVAL"),
+        risk_level: String(m.riskLevel || rec.riskLevel || "Low Risk"),
+        last_daily_check: m.lastDailyCheck || null,
+        is_closed: Boolean(m.sig_comp && String(m.compName || "").trim()),
+        transacted_by: String(rec.transactedBy || rec.encodedBy || ""),
+        m005: m,
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await client.from("ptw_records").upsert(row, { onConflict: "series_no" });
+      return !error;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  window.mfiPullPtwRecordsFromSupabase = async function () {
+    try {
+      const client = typeof sb !== "undefined" ? sb : window.sb;
+      if (!client) return;
+      const { data, error } = await client
+        .from("ptw_records")
+        .select("*")
+        .order("updated_at", { ascending: false });
+      if (error || !Array.isArray(data)) return;
+      if (!window.centralState) window.centralState = {};
+      window.centralState.ptwRecords = data.map(row => ({
+        seriesNo: row.series_no,
+        controlNo: row.control_no,
+        tplType: row.tpl_type,
+        contractor: row.contractor,
+        company: row.contractor,
+        depot: row.depot,
+        location: row.location,
+        status: row.status,
+        riskLevel: row.risk_level,
+        transactedBy: row.transacted_by,
+        timestamp: row.updated_at,
+        m005: Object.assign({}, row.m005 || {}, {
+          lastDailyCheck: row.last_daily_check || row.m005?.lastDailyCheck || ""
+        })
+      }));
+      if (typeof window.renderPtwSummaryTab === "function") window.renderPtwSummaryTab();
+    } catch (_) {}
+  };
+
+  const prevSubmit = window.submitMasterPtwWorkflow;
+  if (typeof prevSubmit === "function") {
+    window.submitMasterPtwWorkflow = async function () {
+      const out = await prevSubmit.apply(this, arguments);
+      try {
+        const list = window.centralState?.ptwRecords || [];
+        if (list.length > 0) {
+          await window.mfiSyncPtwRecordToSupabase(list[0]);
+        }
+        await window.mfiPullPtwRecordsFromSupabase();
+      } catch (_) {}
+      return out;
+    };
+  }
+
+  function findQuickBarContainer() {
+    const clinicBtn = Array.from(document.querySelectorAll("button")).find(b =>
+      /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || "")
+    );
+    if (clinicBtn && clinicBtn.parentElement) {
+      return { parent: clinicBtn.parentElement, before: clinicBtn };
+    }
+    const searchInput = Array.from(document.querySelectorAll("input")).find(i =>
+      /search control no/i.test(i.placeholder || "")
+    );
+    if (searchInput && searchInput.parentElement) {
+      return { parent: searchInput.parentElement, before: null };
+    }
+    return null;
+  }
+
+  function syncUnifiedPortalBar() {
+    try {
+      const slot = findQuickBarContainer();
+      if (!slot || !slot.parent) return;
+
+      let closureBtn = document.getElementById("mfiPtwClosureBtn");
+      if (!closureBtn) {
+        closureBtn = document.createElement("button");
+        closureBtn.id = "mfiPtwClosureBtn";
+        closureBtn.type = "button";
+        closureBtn.className = "btn mfi-ptw-sky";
+        closureBtn.style.cssText = "padding:4px 8px;font-size:11px;white-space:nowrap;";
+        closureBtn.textContent = "PTW Closure";
+        closureBtn.onclick = () => {
+          if (typeof window.openPtwClosureQueue === "function") window.openPtwClosureQueue();
+        };
+      }
+      if (closureBtn.parentElement !== slot.parent) {
+        slot.parent.insertBefore(closureBtn, slot.before);
+      }
+
+      let dailyBtn = document.getElementById("ptwDailyValTabBtn");
+      if (!dailyBtn) {
+        dailyBtn = document.createElement("button");
+        dailyBtn.id = "ptwDailyValTabBtn";
+        dailyBtn.type = "button";
+        dailyBtn.className = "btn mfi-ptw-sky";
+        dailyBtn.style.cssText = "font-weight:800;white-space:nowrap;";
+        dailyBtn.textContent = "Daily validation";
+        dailyBtn.onclick = () => {
+          if (typeof window.openDailyValidationQueue === "function") window.openDailyValidationQueue();
+        };
+      }
+      if (dailyBtn.parentElement !== slot.parent || closureBtn.nextSibling !== dailyBtn) {
+        slot.parent.insertBefore(dailyBtn, closureBtn.nextSibling);
+      }
+
+      const approver = window.canEditPortalReports();
+      let appBtn = document.getElementById("ptwApprovalPromptBtn");
+      if (!approver) {
+        if (appBtn) appBtn.remove();
+        return;
+      }
+      if (!appBtn) {
+        appBtn = document.createElement("button");
+        appBtn.id = "ptwApprovalPromptBtn";
+        appBtn.type = "button";
+        appBtn.style.cssText = "font-weight:800;white-space:nowrap;";
+        appBtn.onclick = () => {
+          if (typeof window.openPtwApprovalQueue === "function") window.openPtwApprovalQueue();
+        };
+      }
+      const list = Array.isArray(window.centralState?.ptwRecords)
+        ? window.centralState.ptwRecords
+        : [];
+      const pendCnt = list.filter(r => !String(r.status || "").toLowerCase().includes("compli")).length;
+      appBtn.innerHTML = pendCnt > 0
+        ? "&#x23F3; PTW for Approval (" + pendCnt + ")"
+        : "&#x2705; PTW for Approval (0)";
+      appBtn.className = "btn " + (pendCnt > 0 ? "mfi-ptw-blink" : "mfi-ptw-sky");
+      if (appBtn.parentElement !== slot.parent || dailyBtn.nextSibling !== appBtn) {
+        slot.parent.insertBefore(appBtn, dailyBtn.nextSibling);
+      }
+    } catch (_) {}
+  }
+
+  setInterval(syncUnifiedPortalBar, 1200);
+  setTimeout(function () {
+    syncUnifiedPortalBar();
+    window.mfiPullPtwRecordsFromSupabase();
+  }, 800);
+})();
+</script>
 
 </body>
 </html>
