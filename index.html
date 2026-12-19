@@ -6630,7 +6630,9 @@ window.submitMasterPtwWorkflow = async function() {
     } catch (_) {}
   }
   function findToolbarAnchor() {
-    var btns = Array.prototype.slice.call(document.querySelectorAll("button"));
+    var btns = Array.prototype.slice.call(document.querySelectorAll("button")).filter(function (b) {
+      return !b.closest("header");
+    });
     var clinic = btns.find(function (b) {
       return /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || "");
     });
@@ -6643,14 +6645,9 @@ window.submitMasterPtwWorkflow = async function() {
     if (anyQuick && anyQuick.parentNode) {
       return { bar: anyQuick.parentNode, before: anyQuick.parentNode.firstChild };
     }
-    var search = Array.prototype.find.call(document.querySelectorAll("input"), function (i) {
-      return /search control no/i.test(i.placeholder || "");
-    });
-    if (search && search.parentNode) {
-      return { bar: search.parentNode, before: null };
-    }
     return null;
   }
+
 
   function renderToolbar() {
     try {
