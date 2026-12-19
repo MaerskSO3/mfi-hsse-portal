@@ -1250,24 +1250,10 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
     renderDualDepotPtwList();
     pushToGoogleSheet({ action: "UPDATE_ENTRY", seriesNo: "N/A", timestamp: getManilaTimestamp(), moduleCode: "03", moduleName: "Risk & Operational Safety", workbookCode: "MFI-DVO-HSSE-PTW-04", tabTitle: "Monday PTW Tracker", docTitle: `Monday PTW [${vendor} — ${depotLabel}] ${action === "NA" ? "N/A" : "Non-Compliant"}`, details: `Vendor: ${vendor} | ${depotLabel}: ${action === "NA" ? "N/A" : "Non-Compliant"}`, location: depotLabel, status: action === "NA" ? "N/A" : "Non-Compliant", submittedBy: currentUser.email, audit });
   } else if (action === "UPLOAD") {
-    openMasterPtwPrefilled(vendor, depotLabel, false);
-  }
+    openMasterPtwPrefilled(vendor, depotLabel, false);  }
 }
-    function openMasterPtwPrefilled(vendorName, depotLabel, isRescueJo) {
-      openUpdateModal("MFI-DVO-HSSE-PTW-04", true, "4.1");
-      currentModalContext.isRescueJo = !!isRescueJo;
-      currentModalContext.presetVendor = vendorName || "";
-      const docSel = document.getElementById("wf_docName");
-      if (docSel) docSel.value = "PTW — Master Permit to work";
-      const depSel = document.getElementById("wf_depotLoc");
-      if (depSel && depotLabel) depSel.value = depotLabel;
-      const venSel = document.getElementById("wf_vendor");
-      if (venSel && vendorName) {
-        const match = Array.from(venSel.options).find(o => o.value.toUpperCase() === vendorName.toUpperCase());
-        if (match) venSel.value = match.value;
-      }
-      document.getElementById("modalTitle").textContent = `Master Permit to Work (PTW) — ${vendorName} (${depotLabel})`;
-    }
+
+    
     // =========================================================================
     // REGISTER & WIREFRAME MODALS (01–12)
     // =========================================================================
