@@ -4077,6 +4077,7 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
       });
      const bMore = document.createElement("div");
   bMore.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:#94a3b8;";
+   const sPrefix = "MFI-DVO-HSSE-PTW-04-"; 
   const sNumOnly = String(series).replace(/^MFI-DVO-HSSE-PTW-04-?/i, "") || "2026-0001";
   bMore.innerHTML = '<span>Control No.:</span>' +
     '<input id="ptw_series_prefix" type="text" value="' + sPrefix + '" readonly style="width:155px;padding:3px 6px;font-size:11px;font-weight:700;background:#0b132b;color:#38bdf8;border:1px solid #334155;border-radius:4px;" />' +
