@@ -409,7 +409,8 @@ function normalizeRole(role) {
 
 function getEffectiveRole(user = currentUser) {
   return normalizeRole(
-    (typeof userProfile !== "undefined" && userProfile?.role) || (currentRole && currentRole !== "viewer" ? currentRole : "") || user?.role || user?.app_metadata?.role || user?.user_metadata?.role || currentRole
+    currentRole || user?.role || user?.app_metadata?.role || user?.user_metadata?.role
+      );
 }
 
 function isHsseOfficer(user = currentUser) {
