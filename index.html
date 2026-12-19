@@ -6300,15 +6300,37 @@ window.submitMasterPtwWorkflow = async function() {
     return null;
   }
 
+   function detectHeaderRole() {
+    try {
+      const topText = String(document.body.innerText || "").slice(0, 1000).toUpperCase();
+      if (topText.includes("HSSE OFFICER (OWNER)") || topText.includes("HSSE OFFICER")) return "HSSE_OFFICER";
+      if (topText.includes("SAFETY CHAMPION")) return "SAFETY_CHAMPION";
+      if (topText.includes("SAFETY OFFICER")) return "SAFETY_OFFICER";
+      return readActiveRole();
+    } catch (_) {
+      return "VIEWER";
+    }
+  }
+
+  window.canEditPortalReports = function () {
+    const r = detectHeaderRole();
+    return r === "HSSE_OFFICER" || r === "SAFETY_CHAMPION";
+  };
+
   function syncUnifiedPortalBar() {
     try {
+      const oldDaily = document.getElementById("ptwDailyValTabBtn");
+      if (oldDaily) oldDaily.style.display = "none";
+      const oldApp = document.getElementById("ptwApprovalPromptBtn");
+      if (oldApp) oldApp.style.display = "none";
+
       const slot = findQuickBarContainer();
       if (!slot || !slot.parent) return;
 
-      let closureBtn = document.getElementById("mfiPtwClosureBtn");
+      let closureBtn = document.getElementById("mfiUniClosureBtn");
       if (!closureBtn) {
         closureBtn = document.createElement("button");
-        closureBtn.id = "mfiPtwClosureBtn";
+        closureBtn.id = "mfiUniClosureBtn";
         closureBtn.type = "button";
         closureBtn.className = "btn mfi-ptw-sky";
         closureBtn.style.cssText = "padding:4px 8px;font-size:11px;white-space:nowrap;";
@@ -6321,10 +6343,10 @@ window.submitMasterPtwWorkflow = async function() {
         slot.parent.insertBefore(closureBtn, slot.before);
       }
 
-      let dailyBtn = document.getElementById("ptwDailyValTabBtn");
+      let dailyBtn = document.getElementById("mfiUniDailyBtn");
       if (!dailyBtn) {
         dailyBtn = document.createElement("button");
-        dailyBtn.id = "ptwDailyValTabBtn";
+        dailyBtn.id = "mfiUniDailyBtn";
         dailyBtn.type = "button";
         dailyBtn.className = "btn mfi-ptw-sky";
         dailyBtn.style.cssText = "font-weight:800;white-space:nowrap;";
@@ -6338,23 +6360,21 @@ window.submitMasterPtwWorkflow = async function() {
       }
 
       const approver = window.canEditPortalReports();
-      let appBtn = document.getElementById("ptwApprovalPromptBtn");
+      let appBtn = document.getElementById("mfiUniApprovalBtn");
       if (!approver) {
         if (appBtn) appBtn.remove();
         return;
       }
       if (!appBtn) {
         appBtn = document.createElement("button");
-        appBtn.id = "ptwApprovalPromptBtn";
+        appBtn.id = "mfiUniApprovalBtn";
         appBtn.type = "button";
         appBtn.style.cssText = "font-weight:800;white-space:nowrap;";
         appBtn.onclick = () => {
           if (typeof window.openPtwApprovalQueue === "function") window.openPtwApprovalQueue();
         };
       }
-      const list = Array.isArray(window.centralState?.ptwRecords)
-        ? window.centralState.ptwRecords
-        : [];
+      const list = Array.isArray(window.centralState?.ptwRecords) ? window.centralState.ptwRecords : [];
       const pendCnt = list.filter(r => !String(r.status || "").toLowerCase().includes("compli")).length;
       appBtn.innerHTML = pendCnt > 0
         ? "&#x23F3; PTW for Approval (" + pendCnt + ")"
@@ -6365,6 +6385,7 @@ window.submitMasterPtwWorkflow = async function() {
       }
     } catch (_) {}
   }
+
 
   setInterval(syncUnifiedPortalBar, 1200);
   setTimeout(function () {
