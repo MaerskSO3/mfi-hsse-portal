@@ -6174,17 +6174,22 @@ function openWireframeModal(code, readOnly, tabId, editData) {
 
   const prevSubmit = window.submitMasterPtwWorkflow;
   if (typeof prevSubmit === "function") {
-    window.submitMasterPtwWorkflow = async function () {
-      const out = await prevSubmit.apply(this, arguments);
-      try {
-        const list = window.centralState?.ptwRecords || [];
-        if (list.length > 0) {
-          await window.mfiSyncPtwRecordToSupabase(list[0]);
-        }
-        await window.mfiPullPtwRecordsFromSupabase();
-      } catch (_) {}
-      return out;
-    };
+   window.submitMasterPtwWorkflow = async function () {
+    const cur = typeof collectM005FormData === "function" ? collectM005FormData() : null;
+    const out = await prevSubmit.apply(this, arguments);
+    try {
+      const list = window.centralState?.ptwRecords || [];
+      const saved = (cur && list.find(r => r.seriesNo === cur.seriesNo)) || list[0];
+      if (saved && typeof window.mfiSyncPtwRecordToSupabase === "function") {
+        await window.mfiSyncPtwRecordToSupabase(saved);
+      }
+      if (typeof window.renderPtwSummaryTab === "function") window.renderPtwSummaryTab();
+    } catch (err) {
+      console.error("PTW sync error:", err);
+    }
+    return out;
+  };
+
   }
 
   function findQuickBarContainer() {
