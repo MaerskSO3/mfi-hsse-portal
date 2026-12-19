@@ -5505,7 +5505,7 @@ window.submitMasterPtwWorkflow = async function() {
       const clinicBtn = Array.from(document.querySelectorAll("button")).find(b => /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || ""));
       if (!clinicBtn || !clinicBtn.parentElement) return;
       let btn = document.getElementById("ptwApprovalPromptBtn");
-      if (!isHsseApprover()) { if (btn) btn.remove(); return; }
+          if (!canEditPortalReports()) { if (btn) btn.remove(); return; }
       const pendCnt = (centralState.ptwRecords || []).filter(r => !String(r.status || "").toLowerCase().includes("compli")).length;
       if (!btn) {
         btn = document.createElement("button");
