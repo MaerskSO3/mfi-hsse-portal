@@ -4077,11 +4077,10 @@ function renderOfficialPtwForm(tplType, readOnly, editData) {
       });
      const bMore = document.createElement("div");
   bMore.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:#94a3b8;";
-  const sPrefix = "MFI-DVO-HSSE-PTW-04-";
   const sNumOnly = String(series).replace(/^MFI-DVO-HSSE-PTW-04-?/i, "") || "2026-0001";
-  bMore.innerHTML = '<span>Series:</span>' +
+  bMore.innerHTML = '<span>Control No.:</span>' +
     '<input id="ptw_series_prefix" type="text" value="' + sPrefix + '" readonly style="width:155px;padding:3px 6px;font-size:11px;font-weight:700;background:#0b132b;color:#38bdf8;border:1px solid #334155;border-radius:4px;" />' +
-    '<input id="ptw_series_num" type="text" value="' + sNumOnly + '" ' + (readOnly ? 'readonly' : '') + ' style="width:92px;padding:3px 6px;font-size:11px;font-weight:700;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:4px;" />' +
+      '<input id="ptw_series_num" type="text" value="' + sNumOnly + '" readonly tabindex="-1" style="width:94px;padding:3px 6px;font-size:11px;font-weight:700;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:4px;pointer-events:none;opacity:0.75;" />' +
     '<input id="ptw_series" type="hidden" value="' + sPrefix + sNumOnly + '" />' +
     '<span>• Auto-Syncs Portal, Supabase &amp; Google Sheet</span>';
   const numInp = bMore.querySelector("#ptw_series_num");
@@ -5375,7 +5374,7 @@ function openWireframeModal(code, readOnly, tabId, editData) {
     document.head.appendChild(st);
     function isHsseApprover() {
       const r = String((typeof userProfile !== "undefined" && userProfile?.role) || currentUser?.role || "").toLowerCase();
-      return ["owner", "officer", "safety_officer", "safety_champion", "admin"].some(k => r.includes(k)) || (currentUser?.email === "maerskhsse.s03@gmail.com");
+       return canEditPortalReports();
     }
     window.openPtwApprovalQueue = function() {
       if (!isHsseApprover()) return;
@@ -5411,7 +5410,7 @@ function getPendingDailyValPtws() {
 function syncDailyValTabBtn() {
   const anchor = document.getElementById("ptwApprovalPromptBtn") ||
     Array.from(document.querySelectorAll("button")).find(b =>
-      /clinic\s*&\s*fa\s*inventory|file\s*vault|logout|sign\s*out/i.test(b.textContent || "")
+        /clinic\s*&\s*fa\s*inventory/i.test(b.textContent || "")
     );
   if (!anchor || !anchor.parentElement) return;
   let btn = document.getElementById("ptwDailyValTabBtn");
@@ -6041,7 +6040,7 @@ window.submitMasterPtwWorkflow = async function() {
         el.addEventListener("click", (ev) => {
           ev.preventDefault();
           ev.stopImmediatePropagation();
-          if (!isPtwApproverRole()) {
+              if (!canEditPortalReports()) {
             alert("Access restricted: only HSSE Officer and Safety Champion can open PTW for Approval.");
             return;
           }
@@ -6064,7 +6063,7 @@ window.submitMasterPtwWorkflow = async function() {
     const rows = filterMode === "PENDING"
       ? all.filter((r) => /pending|for approval/i.test(String(r.status || "")))
       : all;
-    const approver = isPtwApproverRole();
+    const approver = canEditPortalReports();
 
     modal.innerHTML = `
       <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;max-width:920px;width:100%;max-height:82vh;overflow:auto;padding:16px;color:#f8fafc;">
@@ -6132,6 +6131,7 @@ window.submitMasterPtwWorkflow = async function() {
         localStorage.setItem(storeKey, JSON.stringify(list));
       }
       setTimeout(updateApprovalBadgeAndLock, 150);
+          setTimeout(() => { if (typeof renderOfficialPtwForm === "function") renderOfficialPtwForm("GENERAL", false, {}); if (typeof window.renderPtwSummaryTab === "function") window.renderPtwSummaryTab(); updateApprovalBadgeAndLock(); }, 220);
       return res;
     };
   }
