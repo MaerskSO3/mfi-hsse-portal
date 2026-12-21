@@ -3906,6 +3906,17 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       const mBody = document.getElementById("modalBody");
       const mModal = document.getElementById("entryModal");
       if (!mBody || !mModal || !mModal.classList.contains("open")) return;
+    const modalText =
+      (document.getElementById("modalTitle")?.textContent || "") + " " +
+      (mModal.textContent || "");
+    if (
+      /System Settings|User Control|Zero Reset/i.test(modalText) ||
+      (/1\.\s*Users/i.test(modalText) && /7\.\s*Activity Tracker/i.test(modalText))
+    ) {
+      document.querySelectorAll("#globalMultiFileBox").forEach(el => el.remove());
+      return;
+    }
+
       if (document.getElementById("globalMultiFileBox") || document.getElementById("ptwOfficialFormHost") || document.getElementById("ptwSummaryCleanWrap") || document.getElementById("ptwQueueNoUpload")) return;
 
       const box = document.createElement("div");
