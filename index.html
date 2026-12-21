@@ -4527,9 +4527,6 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     return r === "HSSE_OFFICER" || r === "SAFETY_CHAMPION";
   };
 
-  setTimeout(function () {
-    window.mfiPullPtwRecordsFromSupabase();
-  }, 800);
 })();
 </script>
 
