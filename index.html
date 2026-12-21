@@ -4135,6 +4135,180 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
 })();
 </script>
+<script id="mfiSettingsRolesMatrixPatch">
+(function () {
+  const DEFAULT_SCOPES = {
+    SAFETY_CHAMPION: "01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12",
+    SAFETY_OFFICER: "01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12",
+    MANAGEMENT: "01, 02, 12",
+    OPERATIONS: "03, 04, 06, 07"
+  };
+
+  const ROLE_ROWS = [
+    {
+      key: "HSSE_OFFICER",
+      title: "HSSE Officer (Owner)",
+      desc: "Owner who rules everything and oversees the whole system. Can manipulate, edit, delete, and modify. Everything appears on the dashboard with nothing missed.",
+      fixedModules: "01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12",
+      readOnlyScope: true
+    },
+    {
+      key: "SAFETY_CHAMPION",
+      title: "Safety Champion",
+      desc: "Same dashboard and module list as HSSE Officer, except rules intended strictly for the Owner do not apply. Not allowed beyond Owner roles (modules 01-12 can be added or removed).",
+      readOnlyScope: false
+    },
+    {
+      key: "SAFETY_OFFICER",
+      title: "Safety Officer",
+      desc: "Can perform all transactions, but editing and deleting entries are not allowed. Modules 01-12 can be added or removed.",
+      readOnlyScope: false
+    },
+    {
+      key: "MANAGEMENT",
+      title: "Management",
+      desc: "Can perform all transactions within its limited module scope, but editing and deleting entries are not allowed. Modules 01-12 can be added or removed.",
+      readOnlyScope: false
+    },
+    {
+      key: "OPERATIONS",
+      title: "Operation",
+      desc: "Can perform all transactions within its limited module scope, but editing and deleting entries are not allowed. Modules 01-12 can be added or removed.",
+      readOnlyScope: false
+    }
+  ];
+
+  function isSettingsModalOpen() {
+    const t = document.getElementById("modalTitle")?.textContent || "";
+    return /System Settings,\s*User Control/i.test(t);
+  }
+
+  function hideUploadBoxInSettings() {
+    if (!isSettingsModalOpen()) return;
+    const body = document.getElementById("modalBody");
+    if (!body) return;
+    body.querySelectorAll("div").forEach(el => {
+      const txt = el.textContent || "";
+      if (
+        txt.includes("Attach Evidence / Supporting Files") &&
+        el.querySelector('input[type="file"]') &&
+        el.parentElement === body
+      ) {
+        el.style.display = "none";
+      }
+    });
+    body.querySelectorAll('input[type="file"]').forEach(inp => {
+      const box = inp.closest('[style*="dashed"]') || inp.parentElement;
+      if (box) box.style.display = "none";
+    });
+  }
+
+  function readSavedScopes() {
+    const stored =
+      window.centralState?.roleScopes ||
+      window.centralState?.roleRestrictions ||
+      JSON.parse(localStorage.getItem("mfi_role_scopes_v2") || "null") ||
+      {};
+    return Object.assign({}, DEFAULT_SCOPES, stored);
+  }
+
+  function parseModuleList(raw) {
+    const nums = String(raw || "")
+      .split(",")
+      .map(s => s.trim().padStart(2, "0"))
+      .filter(s => /^(0[1-9]|1[0-2])$/.test(s));
+    return Array.from(new Set(nums)).join(", ");
+  }
+
+  function renderRolesMatrix() {
+    if (!isSettingsModalOpen()) return;
+    const body = document.getElementById("modalBody");
+    if (!body) return;
+    const saveBtn = Array.from(body.querySelectorAll("button")).find(b =>
+      /Save Role Restrictions/i.test(b.textContent || "")
+    );
+    if (!saveBtn || body.querySelector("#mfiRoleMatrixWrap")) return;
+
+    const scopes = readSavedScopes();
+    Array.from(body.children).forEach(child => {
+      const txt = child.textContent || "";
+      if (
+        /Safety Officer Modules|Safety Champion Modules|Management Modules|Operations Modules|Nurse \/ First-Aider Modules|Viewer Modules|Save Role Restrictions/i.test(txt)
+      ) {
+        child.style.display = "none";
+      }
+    });
+
+    const wrap = document.createElement("div");
+    wrap.id = "mfiRoleMatrixWrap";
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:8px;";
+    wrap.innerHTML =
+      `<div style="font-size:11px;color:#93c5fd;font-weight:700;">All roles except HSSE Officer (Owner) can have any task/module from 01 to 12 added or removed.</div>` +
+      ROLE_ROWS.map(r => {
+        const val = r.fixedModules || scopes[r.key] || "";
+        return `
+          <div style="border:1px solid #334155;border-radius:8px;padding:10px;background:#0f172a;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <span style="font-size:12px;font-weight:800;color:#f8fafc;">${r.title}</span>
+              <span style="font-size:10px;color:${r.readOnlyScope ? "#38bdf8" : "#fde68a"};font-weight:700;">
+                ${r.readOnlyScope ? "OWNER — UNRESTRICTED" : "NO EDIT / DELETE"}
+              </span>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;line-height:1.35;margin-bottom:6px;">${r.desc}</div>
+            <input
+              type="text"
+              data-role-scope="${r.key}"
+              value="${val}"
+              ${r.readOnlyScope ? "readonly" : ""}
+              placeholder="01, 02, 03 ... 12"
+              style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid #475569;background:${r.readOnlyScope ? "#1e293b" : "#020617"};color:#f8fafc;font-size:12px;"
+            />
+          </div>`;
+      }).join("") +
+      `<button type="button" id="mfiSaveRoleMatrixBtn" class="btn btn-sky" style="margin-top:4px;font-weight:800;">Save Role Restrictions</button>`;
+
+    body.appendChild(wrap);
+
+    wrap.querySelector("#mfiSaveRoleMatrixBtn").onclick = async function () {
+      const updated = {
+        HSSE_OFFICER: "01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12"
+      };
+      wrap.querySelectorAll("input[data-role-scope]").forEach(inp => {
+        const k = inp.getAttribute("data-role-scope");
+        if (k === "HSSE_OFFICER") return;
+        const cleaned = parseModuleList(inp.value);
+        inp.value = cleaned;
+        updated[k] = cleaned;
+      });
+      localStorage.setItem("mfi_role_scopes_v2", JSON.stringify(updated));
+      if (window.centralState) {
+        window.centralState.roleScopes = updated;
+        window.centralState.roleRestrictions = updated;
+      }
+      if (typeof saveCentralStateToCloud === "function") {
+        await saveCentralStateToCloud();
+      }
+      alert("Role descriptions and module assignments (01-12) saved.");
+    };
+  }
+
+  window.mfiCanEditOrDeleteRecord = function (role) {
+    const r = String(
+      role ||
+      (typeof readActiveRole === "function" ? readActiveRole() : "") ||
+      (typeof detectHeaderRole === "function" ? detectHeaderRole() : "")
+    ).toUpperCase();
+    return r === "HSSE_OFFICER";
+  };
+
+  function tick() {
+    hideUploadBoxInSettings();
+    renderRolesMatrix();
+  }
+
+  setInterval(tick, 300);
+})();
+</script>
 
 </body>
 </html>
