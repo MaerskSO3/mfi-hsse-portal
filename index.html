@@ -4192,18 +4192,25 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       if (/delete\s*entry/i.test(el.textContent || "") && !window.mfiCanDeleteRecord()) el.style.display = "none";
       if (/edit\s*entry/i.test(el.textContent || "") && !window.mfiCanEditRecord()) el.style.display = "none";
     });
-    body.querySelectorAll("div").forEach(el => {
-      if (el.id === "mfiBrandingLogoBox" || el.closest("#mfiBrandingLogoBox")) return;
+       Array.from(modal.querySelectorAll("div, section, fieldset, form")).forEach(el => {
+      if (!el.isConnected || el === modal || el === body) return;
+      if (el.id === "mfiBrandingLogoBox" || el.closest("#mfiBrandingLogoBox") || el.querySelector("#mfiBrandingLogoBox")) return;
       const txt = el.textContent || "";
-      if (txt.includes("Attach Evidence / Supporting Files") && el.querySelector('input[type="file"]') && el.parentElement === body) {
+      if (
+        txt.includes("Attach Evidence / Supporting Files") &&
+        (el.querySelector('input[type="file"]') || /\+\s*Add File/i.test(txt)) &&
+        !Array.from(el.children).some(ch => (ch.textContent || "").includes("Attach Evidence / Supporting Files") && (ch.querySelector('input[type="file"]') || /\+\s*Add File/i.test(ch.textContent || "")))
+      ) {
         el.remove();
       }
     });
-    body.querySelectorAll('input[type="file"]').forEach(inp => {
-      if (inp.id === "mfiCompanyLogoInput" || inp.closest("#mfiBrandingLogoBox")) return;
-      const box = inp.closest('[style*="dashed"]') || inp.parentElement;
-      if (box) box.remove();
+    Array.from(modal.querySelectorAll('input[type="file"]')).forEach(inp => {
+      if (!inp.isConnected || inp.id === "mfiCompanyLogoInput" || inp.closest("#mfiBrandingLogoBox")) return;
+      const card = inp.closest('[style*="dashed"]') || inp.parentElement;
+      if (card && card !== modal && card !== body && !card.querySelector("#mfiBrandingLogoBox")) card.remove();
+      else inp.remove();
     });
+
   }
   const LOGO_KEY = "mfi_company_logo_url_v1";
 
