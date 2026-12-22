@@ -4439,6 +4439,771 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   setInterval(tick, 300);
 })();
 </script>
+<script id="mfiMasterPtwPdfModule">
+(function () {
+  "use strict";
+
+  const MASTER_PTW_STORE_KEY = "mfi_master_ptw_records_v1";
+  const MASTER_PTW_SEQ_KEY = "mfi_master_ptw_seq_v1";
+
+  function getActiveUserContext() {
+    const rawRole =
+      (typeof getEffectiveRole === "function" && getEffectiveRole()) ||
+      (typeof readActiveRole === "function" && readActiveRole()) ||
+      (typeof detectHeaderRole === "function" && detectHeaderRole()) ||
+      "VIEWER";
+    const role = String(rawRole).trim().toUpperCase().replace(/\s+/g, "_");
+    const userObj = window.currentUser || window.activeUser || {};
+    const name =
+      userObj.full_name ||
+      userObj.name ||
+      document.getElementById("headerUserName")?.textContent?.trim() ||
+      role;
+    const contractor =
+      userObj.contractor ||
+      userObj.company ||
+      (typeof getUserAssignedContractor === "function" ? getUserAssignedContractor() : "") ||
+      "Maersk Internal";
+    return { role, name, contractor };
+  }
+
+  function loadMasterPtwRecords() {
+    try {
+      return JSON.parse(localStorage.getItem(MASTER_PTW_STORE_KEY) || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveMasterPtwRecords(list) {
+    localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(list));
+  }
+
+  function peekNextPtwNumber() {
+    const year = new Date().getFullYear();
+    const seq = parseInt(localStorage.getItem(MASTER_PTW_SEQ_KEY) || "1", 10) || 1;
+    return year + "-" + String(seq).padStart(3, "0");
+  }
+  function openUnifiedPtwLauncher(preset) {
+    const ctx = getActiveUserContext();
+    const modal = document.getElementById("entryModal");
+    const titleEl = document.getElementById("modalTitle");
+    const body = document.getElementById("modalBody");
+    const saveBtn = document.getElementById("saveEntryBtn");
+    if (!modal || !body) return;
+
+    if (titleEl) {
+      titleEl.textContent =
+        "Risk & Operational Safety — Unified Permit-to-Work (PTW)";
+    }
+    if (saveBtn) saveBtn.style.display = "none";
+
+    const records = loadMasterPtwRecords();
+    const pendingCount = records.filter((r) => r.status === "FOR_APPROVED").length;
+    const activeCount = records.filter((r) => r.status === "APPROVED").length;
+
+    body.innerHTML = "";
+    const host = document.createElement("div");
+    host.id = "ptwOfficialFormHost";
+    host.style.cssText =
+      "padding:10px 4px;font-family:system-ui,-apple-system,sans-serif;";
+
+    const sub = document.createElement("div");
+    sub.style.cssText =
+      "font-size:12px;color:#94a3b8;margin-bottom:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;";
+    sub.innerHTML =
+      "<span>Maersk Filipinas Inc. • Tibungco, Bunawan, Davao City</span>" +
+      "<span>User: <b>" + ctx.name + "</b> (" + ctx.role + ") • Contractor: <b>" +
+      (preset?.vendor || ctx.contractor) + "</b></span>";
+    host.appendChild(sub);
+
+    const buttons = [
+      { key: "MASTER_PTW", label: "Master PTW", stage: "Stage 1" },
+      { key: "HOTWORK", label: "Hotwork Permit", stage: "Stage 1" },
+      { key: "HEIGHTS", label: "Work at Heights Permit", stage: "Stage 1" },
+      { key: "CONFINED", label: "Confined Space Permit", stage: "Stage 1" },
+      { key: "LIFTING", label: "Lifting Permit", stage: "Stage 1" },
+      { key: "ELECTRICAL", label: "Electrical Permit", stage: "Stage 1" },
+      { key: "FOR_APPROVED", label: "For APPROVED (" + pendingCount + ")", stage: "Stage 2" },
+      { key: "COMPLETION", label: "COMPLETION (" + activeCount + ")", stage: "Stage 3" },
+      { key: "CANCELLATION", label: "CANCELLATION / WSO", stage: "Stage 3" },
+      { key: "SUMMARY", label: "PTW SUMMARY (" + records.length + ")", stage: "Central Log" }
+    ];
+
+    const grid = document.createElement("div");
+    grid.style.cssText =
+      "display:grid;grid-template-columns:repeat(3,1fr);gap:12px;";
+
+    buttons.forEach((b, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = b.label;
+      btn.dataset.ptwAction = b.key;
+      btn.style.cssText =
+        "padding:14px 10px;border:2px solid #0f172a;border-radius:6px;" +
+        "background:#ffffff;color:#0f172a;font-weight:700;font-size:13px;" +
+        "cursor:pointer;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.15);" +
+        (idx === 9 ? "grid-column:2 / 3;" : "");
+      btn.addEventListener("click", () => {
+        if (typeof window.handleUnifiedPtwAction === "function") {
+          window.handleUnifiedPtwAction(b.key, preset || {});
+        } else {
+          alert(b.label + " selected — Step 3 will mount the Page 1 Master PTW form here.");
+        }
+      });
+      grid.appendChild(btn);
+    });
+
+    host.appendChild(grid);
+    body.appendChild(host);
+    modal.classList.add("open");
+  }
+
+  // Entry Point 1: Monday PTW & Weekly Rescue Counter -> Upload PTW (Complied)
+  window.openMasterPtwPrefilled = function (vendor, depot, isRescue) {
+    openUnifiedPtwLauncher({
+      vendor: vendor || getActiveUserContext().contractor,
+      depot: depot || "Depot 1",
+      isRescue: Boolean(isRescue)
+    });
+  };
+
+  // Entry Point 2: Module 03 -> MFI-DVO-HSSE-PTW-04 Edit / Upload
+  const origOpenUpdateModal = window.openUpdateModal;
+  window.openUpdateModal = function (docCode) {
+    if (String(docCode || "").trim().toUpperCase() === "MFI-DVO-HSSE-PTW-04") {
+      openUnifiedPtwLauncher({ docCode: "MFI-DVO-HSSE-PTW-04" });
+      return;
+    }
+    if (typeof origOpenUpdateModal === "function") {
+      return origOpenUpdateModal.apply(this, arguments);
+    }
+  };
+  const TEMPLATE_BYTES_KEY = "mfi_master_ptw_page1_template_b64_v1";
+
+  function nowManilaInfo() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Manila",
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).formatToParts(now);
+    const map = {};
+    parts.forEach((p) => { map[p.type] = p.value; });
+    const isMonday = map.weekday === "Mon";
+    const mins = parseInt(map.hour || "0", 10) * 60 + parseInt(map.minute || "0", 10);
+    return {
+      isMondayUnlocked: isMonday && mins >= 1,
+      stamp: map.month + " " + map.day + ", " + map.year + " " + map.hour + ":" + map.minute
+    };
+  }
+
+  function allocateNextPtwNumber() {
+    const num = peekNextPtwNumber();
+    const next = (parseInt(localStorage.getItem(MASTER_PTW_SEQ_KEY) || "1", 10) || 1) + 1;
+    localStorage.setItem(MASTER_PTW_SEQ_KEY, String(next));
+    return num;
+  }
+
+  function isApproverOrChampion(role) {
+    return role === "HSSE_OFFICER" || role === "SAFETY_CHAMPION";
+  }
+
+  function openSignaturePadModal(label, existingDataUrl, onSave) {
+    const overlay = document.createElement("div");
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,0.78);" +
+      "display:flex;align-items:center;justify-content:center;padding:16px;";
+    const box = document.createElement("div");
+    box.style.cssText =
+      "background:#ffffff;color:#0f172a;border-radius:10px;padding:16px;width:100%;max-width:440px;";
+    const title = document.createElement("div");
+    title.style.cssText = "font-weight:700;font-size:14px;margin-bottom:8px;";
+    title.textContent = "Draw E-Signature — " + label;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 400;
+    canvas.height = 140;
+    canvas.style.cssText =
+      "width:100%;height:140px;border:2px dashed #64748b;border-radius:6px;background:#f8fafc;touch-action:none;cursor:crosshair;";
+    const ctx2d = canvas.getContext("2d");
+    ctx2d.strokeStyle = "#1d4ed8";
+    ctx2d.lineWidth = 2.4;
+    ctx2d.lineCap = "round";
+
+    if (existingDataUrl) {
+      const img = new Image();
+      img.onload = () => ctx2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.src = existingDataUrl;
+    }
+
+    let drawing = false;
+    const pos = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const pt = e.touches ? e.touches[0] : e;
+      return {
+        x: ((pt.clientX - r.left) / r.width) * canvas.width,
+        y: ((pt.clientY - r.top) / r.height) * canvas.height
+      };
+    };
+    const start = (e) => { drawing = true; const p = pos(e); ctx2d.beginPath(); ctx2d.moveTo(p.x, p.y); };
+    const move = (e) => { if (!drawing) return; e.preventDefault(); const p = pos(e); ctx2d.lineTo(p.x, p.y); ctx2d.stroke(); };
+    const end = () => { drawing = false; };
+    canvas.addEventListener("mousedown", start);
+    canvas.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", end);
+    canvas.addEventListener("touchstart", start, { passive: false });
+    canvas.addEventListener("touchmove", move, { passive: false });
+    canvas.addEventListener("touchend", end);
+
+    const bar = document.createElement("div");
+    bar.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:10px;";
+    const clr = document.createElement("button");
+    clr.type = "button";
+    clr.className = "btn btn-dark";
+    clr.textContent = "Clear";
+    clr.onclick = () => ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "btn btn-dark";
+    cancel.textContent = "Cancel";
+    cancel.onclick = () => overlay.remove();
+
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "btn btn-sky";
+    save.textContent = "Save Signature";
+    save.onclick = () => { onSave(canvas.toDataURL("image/png")); overlay.remove(); };
+
+    bar.append(clr, cancel, save);
+    box.append(title, canvas, bar);
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+  }
+  async function generateSingleMasterPdfBytes(rec) {
+    const { PDFDocument, StandardFonts, rgb, TextAlignment } = window.PDFLib;
+    const savedTplB64 = localStorage.getItem(TEMPLATE_BYTES_KEY);
+    let doc;
+
+    if (savedTplB64) {
+      const bin = Uint8Array.from(atob(savedTplB64), (c) => c.charCodeAt(0));
+      doc = await PDFDocument.load(bin, { ignoreEncryption: true });
+    } else {
+      doc = await PDFDocument.create();
+      const page = doc.addPage([595.28, 841.89]);
+      const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+      const reg = await doc.embedFont(StandardFonts.Helvetica);
+      const blue = rgb(0.08, 0.34, 0.72);
+      const navy = rgb(0, 0.14, 0.24);
+
+      page.drawRectangle({ x: 24, y: 786, width: 547, height: 32, color: navy });
+      page.drawText("MAERSK FILIPINAS INC. — MASTER WORK PERMIT (PAGE 1)", {
+        x: 34, y: 798, size: 10.5, font: bold, color: rgb(1, 1, 1)
+      });
+
+      const f = rec.fields || {};
+      const headerRows = [
+        ["Control No.:", "MFI-DVO-HSSE-PTW-04", "PTW No.:", rec.ptwNo],
+        ["Revision No.:", "", "WMS No.:", f.wmsNo || ""],
+        ["Effectivity Date:", "", "HIRAC/JHA No.:", f.hiracNo || ""]
+      ];
+      let y = 766;
+      headerRows.forEach(([l1, v1, l2, v2]) => {
+        page.drawText(l1, { x: 28, y, size: 8, font: bold });
+        page.drawText(v1, { x: 115, y, size: 8.5, font: bold, color: blue });
+        page.drawText(l2, { x: 315, y, size: 8, font: bold });
+        page.drawText(v2, { x: 405, y, size: 8.5, font: bold, color: blue });
+        y -= 15;
+      });
+
+      const blocks = [
+        ["Company Name", f.companyName || rec.contractor],
+        ["Date Issued", f.dateIssued || ""],
+        ["Job Description / Scope", f.jobScope || ""],
+        ["Specific Location", f.location || ""],
+        ["Duration (From - To)", (f.durationFrom || "") + " to " + (f.durationTo || "")],
+        ["Manpower Deployment", f.manpower || ""],
+        ["Precautions Checked", (f.precautions || []).join(", ") || "N/A"],
+        ["Permit Category", (f.categories || []).join(", ") || "N/A"],
+        ["PPE Checked", (f.ppe || []).join(", ") || "N/A"],
+        ["Equipment (1-4)", (f.equipment || []).filter(Boolean).join(" | ") || "N/A"],
+        ["Applicant", (f.applicantName || "") + " (" + (f.applicantDateTime || "") + ")"],
+        ["Inspected by (HSE Officer)", (f.hseOfficerName || "") + " (" + (f.hseOfficerDateTime || "") + ")"],
+        ["Approved by (PM/Eng/Sup)", (f.supervisorName || "") + " (" + (f.supervisorDateTime || "") + ")"],
+        ["Noted by (MAERSK - HSE DEPT)", f.maerskHsseName || ""],
+        ["Work Completed", (f.completedName || "") + " (" + (f.completedDateTime || "") + ")"],
+        ["Cancellation / WSO", (f.wsoAuthority || "") + " " + (f.wsoDate || "") + " " + (f.wsoTime || "")],
+        ["Workers (1-30)", (f.workers || []).filter(Boolean).join("; ") || "N/A"]
+      ];
+
+      y -= 8;
+      blocks.forEach(([lbl, val]) => {
+        if (y < 40) return;
+        page.drawRectangle({ x: 26, y: y - 4, width: 543, height: 17, borderWidth: 0.6, borderColor: rgb(0.75, 0.8, 0.86) });
+        page.drawText(lbl + ":", { x: 30, y: y + 1, size: 7.5, font: bold });
+        const text = String(val || "").slice(0, 72);
+        const w = reg.widthOfTextAtSize(text, 8);
+        const centerX = Math.max(195, 375 - w / 2);
+        page.drawText(text, { x: centerX, y: y + 1, size: 8, font: reg, color: blue });
+        y -= 20;
+      });
+
+      const sigEntries = [
+        [f.applicantSig, 120, 255],
+        [f.hseOfficerSig, 260, 235],
+        [f.supervisorSig, 400, 215],
+        [f.maerskHsseSig, 260, 195],
+        [f.completedSig, 120, 175],
+        [f.wsoSig, 400, 155]
+      ];
+      for (const [sigUrl, sx, sy] of sigEntries) {
+        if (sigUrl && sigUrl.startsWith("data:image/png")) {
+          const img = await doc.embedPng(sigUrl);
+          page.drawImage(img, { x: sx, y: sy, width: 72, height: 22 });
+        }
+      }
+    }
+
+    const form = doc.getForm();
+    const f = rec.fields || {};
+    const fieldMap = {
+      control_no: "MFI-DVO-HSSE-PTW-04",
+      revision_no: "",
+      effectivity_date: "",
+      ptw_no: rec.ptwNo,
+      wms_no: f.wmsNo || "",
+      hirac_no: f.hiracNo || "",
+      company_name: f.companyName || rec.contractor,
+      date_issued: f.dateIssued || "",
+      job_scope: f.jobScope || "",
+      location: f.location || ""
+    };
+    Object.keys(fieldMap).forEach((k) => {
+      try {
+        const tf = form.getTextField(k);
+        tf.setAlignment(TextAlignment.Center);
+        tf.setText(String(fieldMap[k] || ""));
+      } catch (_) {}
+    });
+
+    return doc.save();
+  }
+  function openQueueOrSummaryView(viewKey, preset) {
+    const records = loadMasterPtwRecords();
+    const body = document.getElementById("modalBody");
+    const titleEl = document.getElementById("modalTitle");
+    if (titleEl) titleEl.textContent = "Unified PTW — " + viewKey.replace("_", " ");
+
+    const filtered =
+      viewKey === "FOR_APPROVED"
+        ? records.filter((r) => r.status === "FOR_APPROVED")
+        : viewKey === "COMPLETION"
+        ? records.filter((r) => r.status === "APPROVED")
+        : viewKey === "CANCELLATION"
+        ? records.filter((r) => r.status !== "COMPLETED" && r.status !== "CANCELLED")
+        : records;
+
+    const rowsHtml = filtered
+      .map(
+        (r) =>
+          '<tr style="border-bottom:1px solid #334155;">' +
+          '<td style="padding:6px;">' + r.date + "</td>" +
+          '<td style="padding:6px;font-weight:700;color:#38bdf8;">' + r.ptwNo + "</td>" +
+          '<td style="padding:6px;">' + r.contractor + "</td>" +
+          '<td style="padding:6px;">' + (r.permitTypes || []).join(", ") + " [" + r.status + "]</td>" +
+          '<td style="padding:6px;">' + (r.trail || []).join(" → ") + "</td>" +
+          '<td style="padding:6px;display:flex;gap:4px;">' +
+          '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
+          '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">View PDF</button>' +
+          "</td></tr>"
+      )
+      .join("");
+
+    body.innerHTML =
+      '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;">' +
+      '<div><button type="button" id="ptwBackBtn2" class="btn btn-dark">← Back to PTW Launcher</button></div>' +
+      '<div style="overflow-x:auto;">' +
+      '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+      '<thead><tr style="background:#0f172a;text-align:left;">' +
+      '<th style="padding:6px;">Date</th>' +
+      '<th style="padding:6px;">PTW No.</th>' +
+      '<th style="padding:6px;">contractor</th>' +
+      '<th style="padding:6px;">PTW ( master pte, Hotwork, Work at heights, etc)</th>' +
+      '<th style="padding:6px;">user /roles transacted</th>' +
+      '<th style="padding:6px;">view file</th>' +
+      "</tr></thead>" +
+      "<tbody>" +
+      (rowsHtml || '<tr><td colspan="6" style="padding:10px;text-align:center;">No PTW records in this stage yet.</td></tr>') +
+      "</tbody></table></div></div>";
+
+    document.getElementById("ptwBackBtn2").onclick = () => openUnifiedPtwLauncher(preset);
+    body.querySelectorAll("[data-open-ptw]").forEach((btn) => {
+      btn.onclick = () => {
+        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.openPtw);
+        if (target && typeof openMasterPtwForm === "function") {
+          openMasterPtwForm(target, preset, viewKey);
+        }
+      };
+    });
+    body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
+      btn.onclick = () => {
+        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
+        if (!target || !target.pdfBase64) return;
+        const bin = Uint8Array.from(atob(target.pdfBase64), (c) => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bin], { type: "application/pdf" }));
+        window.open(url, "_blank");
+      };
+    });
+  }
+
+  function openMasterPtwForm(existingRec, preset, mode) {
+    const ctx = getActiveUserContext();
+    const records = loadMasterPtwRecords();
+
+    if (!existingRec) {
+      const blocked = records.find(
+        (r) =>
+          r.creatorName === ctx.name &&
+          r.creatorRole === ctx.role &&
+          r.status !== "COMPLETED" &&
+          r.status !== "CANCELLED"
+      );
+      if (blocked && ctx.role !== "HSSE_OFFICER") {
+        alert(
+          "You have an open Master PTW (" +
+            blocked.ptwNo +
+            "). Complete its WORK COMPLETED section first before starting a new application."
+        );
+        return;
+      }
+    }
+
+    const isNew = !existingRec;
+    const ptwNo = isNew ? peekNextPtwNumber() : existingRec.ptwNo;
+    const rec = existingRec || {
+      ptwNo: ptwNo,
+      date: nowManilaInfo().stamp,
+      contractor: (preset && preset.vendor) || ctx.contractor,
+      permitTypes: ["Master PTW"],
+      creatorName: ctx.name,
+      creatorRole: ctx.role,
+      trail: [ctx.name + " (" + ctx.role + ")"],
+      status: "DRAFT",
+      fields: {
+        companyName: (preset && preset.vendor) || ctx.contractor,
+        dateIssued: nowManilaInfo().stamp.split(" ").slice(0, 3).join(" "),
+        precautions: [],
+        categories: [],
+        ppe: [],
+        equipment: ["", "", "", ""],
+        workers: Array(30).fill("")
+      }
+    };
+
+    const f = rec.fields;
+    const mondayInfo = nowManilaInfo();
+    const canApproveBlock = ctx.role === "HSSE_OFFICER" || isApproverOrChampion(ctx.role);
+    const canCompleteBlock =
+      ctx.role === "HSSE_OFFICER" ||
+      (rec.creatorName === ctx.name && rec.creatorRole === ctx.role && mondayInfo.isMondayUnlocked);
+
+    const body = document.getElementById("modalBody");
+    const titleEl = document.getElementById("modalTitle");
+    if (titleEl) titleEl.textContent = "Master PTW — " + rec.ptwNo + " (" + (mode || rec.status) + ")";
+
+    body.innerHTML =
+      '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;max-height:74vh;overflow-y:auto;padding-right:4px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+      '<button type="button" id="ptwBackLauncherBtn" class="btn btn-dark">← Back to PTW Launcher</button>' +
+      '<label class="btn btn-dark" style="cursor:pointer;">Upload Official Page 1 PDF' +
+      '<input type="file" id="ptwTplUploadInp" accept="application/pdf" style="display:none;"></label>' +
+      '<button type="button" id="ptwSaveSubmitBtn" class="btn btn-green">SAVE / SUBMIT (Single PDF)</button>' +
+      "</div>" +
+      '<div id="ptwPage1SectionsMount" style="display:flex;flex-direction:column;gap:10px;"></div>' +
+      "</div>";
+
+    document.getElementById("ptwBackLauncherBtn").onclick = () => openUnifiedPtwLauncher(preset);
+    document.getElementById("ptwTplUploadInp").onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bin = "";
+      bytes.forEach((b) => { bin += String.fromCharCode(b); });
+      localStorage.setItem(TEMPLATE_BYTES_KEY, btoa(bin));
+      alert("Official Master PTW Page 1 template saved for all transactions.");
+    };
+
+    if (typeof window.renderMasterPtwPage1Sections === "function") {
+      window.renderMasterPtwPage1Sections(
+        document.getElementById("ptwPage1SectionsMount"),
+        rec,
+        ctx,
+        canApproveBlock,
+        canCompleteBlock
+      );
+    }
+
+    document.getElementById("ptwSaveSubmitBtn").onclick = async () => {
+      if (typeof window.collectMasterPtwPage1Values === "function") {
+        window.collectMasterPtwPage1Values(rec);
+      }
+      if (isNew) {
+        rec.ptwNo = allocateNextPtwNumber();
+        rec.status = "FOR_APPROVED";
+      } else if (f.wsoAuthority && canApproveBlock) {
+        rec.status = "CANCELLED";
+      } else if (f.completedName && canCompleteBlock) {
+        rec.status = "COMPLETED";
+      } else if (f.hseOfficerName && f.supervisorName) {
+        rec.status = "APPROVED";
+      }
+
+      const actor = ctx.name + " (" + ctx.role + ")";
+      if (!rec.trail.includes(actor)) rec.trail.push(actor);
+      rec.date = nowManilaInfo().stamp;
+      rec.contractor = f.companyName || rec.contractor;
+
+      const pdfBytes = await generateSingleMasterPdfBytes(rec);
+      let b64 = "";
+      pdfBytes.forEach((b) => { b64 += String.fromCharCode(b); });
+      rec.pdfBase64 = btoa(b64);
+
+      const list = loadMasterPtwRecords();
+      const idx = list.findIndex((item) => item.ptwNo === rec.ptwNo);
+      if (idx >= 0) list[idx] = rec;
+      else list.unshift(rec);
+      saveMasterPtwRecords(list);
+
+      openUnifiedPtwLauncher(preset);
+    };
+  }
+
+  window.handleUnifiedPtwAction = function (actionKey, preset) {
+    if (actionKey === "MASTER_PTW") {
+      openMasterPtwForm(null, preset, "APPLICATION");
+      return;
+    }
+    if (["FOR_APPROVED", "COMPLETION", "CANCELLATION", "SUMMARY"].includes(actionKey)) {
+      openQueueOrSummaryView(actionKey, preset);
+      return;
+    }
+    alert(actionKey + " permit tab will attach to the active Master PTW series once Master PTW is saved.");
+  };
+  const PRECAUTION_ITEMS = [
+    "Job Hazard Analysis / HIRAC", "Safety Signage / Barricades", "Fire Extinguisher Ready",
+    "Area Cleared of Combustibles", "Atmospheric / Gas Testing", "Isolation / Lock-Out Tag-Out",
+    "Depressurized / Drained Lines", "Grounding / Bonding Checked", "Scaffold Inspected & Tagged",
+    "Fall Arrest / Lifeline Installed", "Rescue Plan & Standby Ready", "Valid Crane / Lifting Cert",
+    "Rigging Gear Inspected", "Outriggers Fully Extended", "Traffic Management Plan",
+    "Flagman / Spotter Assigned", "Underground Utilities Checked", "Shoring / Sloping Installed",
+    "Electrical Tools Inspected", "GFCI / ELCB Protection", "Illumination Adequate",
+    "Toolbox Meeting Conducted", "Adequate Ventilation", "Anchorage Point Verified"
+  ];
+  const CATEGORY_ITEMS = [
+    "Hot Work Permit", "Cold Work Permit", "Confined Space Entry Permit", "Electrical Work Permit",
+    "Lifting Permit", "Road Closure Work Permit", "Excavation Permit"
+  ];
+  const PPE_ITEMS = [
+    "Hard Hat with Chin Strap", "Safety Glasses / Goggles", "Face Shield",
+    "Ear Plugs / Muffs", "Dust / Chemical Respirator", "High-Visibility Vest",
+    "Safety Shoes / Boots", "Leather / Chemical Gloves", "Insulated Electrical Gloves",
+    "Full Body Harness", "Double Lanyard w/ Shock Absorber", "Welding Mask / Apron",
+    "Working Pants / Coverall", "Rain Coat"
+  ];
+
+  function buildCheckGridHtml(prefix, items, selectedList, otherVal) {
+    const set = new Set(selectedList || []);
+    const cells = items
+      .map(
+        (label, i) =>
+          '<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#e2e8f0;cursor:pointer;">' +
+          '<input type="checkbox" data-chk-group="' + prefix + '" value="' + label + '" ' +
+          (set.has(label) ? "checked" : "") + ' style="accent-color:#2563eb;width:14px;height:14px;">' +
+          "<span>" + label + "</span></label>"
+      )
+      .join("");
+    return (
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' +
+      cells +
+      '<div style="grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px;">' +
+      '<input type="checkbox" id="' + prefix + '_other_chk" ' + (otherVal && otherVal !== "N/A" ? "checked" : "") + ' style="accent-color:#2563eb;">' +
+      '<span style="font-size:11px;">Others:</span>' +
+      '<input type="text" id="' + prefix + '_other_txt" value="' + (otherVal || "N/A") + '" style="flex:1;text-align:center;color:#60a5fa;">' +
+      "</div></div>"
+    );
+  }
+  window.renderMasterPtwPage1Sections = function (mount, rec, ctx, canApproveBlock, canCompleteBlock) {
+    const f = rec.fields;
+    const isHsse = ctx.role === "HSSE_OFFICER";
+    const equipRows = [0, 1, 2, 3].map((i) => {
+      const item = (f.equipment && f.equipment[i]) || { desc: "", rigger: "" };
+      const desc = typeof item === "string" ? item : item.desc || "";
+      const rigger = typeof item === "string" ? "" : item.rigger || "";
+      return (
+        '<div style="display:grid;grid-template-columns:32px 1fr 1fr;gap:6px;align-items:center;">' +
+        '<span style="text-align:center;font-weight:700;">' + (i + 1) + "</span>" +
+        '<input type="text" id="f_eq_desc_' + i + '" placeholder="Description" value="' + desc + '" style="text-align:center;color:#60a5fa;">' +
+        '<input type="text" id="f_eq_rig_' + i + '" placeholder="Rigger / Spotter" value="' + rigger + '" style="text-align:center;color:#60a5fa;">' +
+        "</div>"
+      );
+    }).join("");
+
+    const workerRows = Array.from({ length: 30 }, (_, i) => {
+      const w = (f.workers && f.workers[i]) || { name: "", pos: "" };
+      const wName = typeof w === "string" ? w : w.name || "";
+      const wPos = typeof w === "string" ? "" : w.pos || "";
+      return (
+        '<div style="display:grid;grid-template-columns:28px 1fr 1fr;gap:4px;align-items:center;">' +
+        '<span style="text-align:center;font-size:11px;">' + (i + 1) + "</span>" +
+        '<input type="text" id="f_wk_name_' + i + '" placeholder="Name" value="' + wName + '" style="text-align:center;color:#60a5fa;font-size:11px;">' +
+        '<input type="text" id="f_wk_pos_' + i + '" placeholder="Position" value="' + wPos + '" style="text-align:center;color:#60a5fa;font-size:11px;">' +
+        "</div>"
+      );
+    }).join("");
+
+    mount.innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:#0f172a;padding:10px;border-radius:8px;">' +
+      '<div><label>Control No. (Fixed)</label><input type="text" value="MFI-DVO-HSSE-PTW-04" readonly style="text-align:center;color:#38bdf8;font-weight:700;"></div>' +
+      '<div><label>Revision No. (Blank)</label><input type="text" value="" readonly style="text-align:center;"></div>' +
+      '<div><label>Effectivity Date (Blank)</label><input type="text" value="" readonly style="text-align:center;"></div>' +
+      '<div><label>PTW No. (Auto Series)</label><input type="text" value="' + rec.ptwNo + '" readonly style="text-align:center;color:#38bdf8;font-weight:700;"></div>' +
+      '<div><label>WMS No. (Editable)</label><input type="text" id="f_wmsNo" value="' + (f.wmsNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>HIRAC / JHA No. (Editable)</label><input type="text" id="f_hiracNo" value="' + (f.hiracNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      "</div>" +
+      '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:#0f172a;padding:10px;border-radius:8px;">' +
+      '<div><label>Company Name (Assigned Contractor)</label><input type="text" id="f_companyName" value="' + (f.companyName || rec.contractor) + '" ' + (isHsse ? "" : "readonly") + ' style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Date Issued</label><input type="text" id="f_dateIssued" value="' + (f.dateIssued || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Job Description / Scope of Work</label><input type="text" id="f_jobScope" value="' + (f.jobScope || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Specific Location</label><input type="text" id="f_location" value="' + (f.location || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Duration From</label><input type="text" id="f_durationFrom" value="' + (f.durationFrom || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Duration To</label><input type="text" id="f_durationTo" value="' + (f.durationTo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div style="grid-column:1/-1;"><label>Manpower Deployment</label><input type="text" id="f_manpower" value="' + (f.manpower || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      "</div>" +
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">PRECAUTIONS NECESSARY AND ACTIONS NEEDED PRIOR START OF WORK</div>' + buildCheckGridHtml("prec", PRECAUTION_ITEMS, f.precautions, f.precOther) + "</div>" +
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">PERMIT CATEGORY</div>' + buildCheckGridHtml("cat", CATEGORY_ITEMS, f.categories, f.catOther) + "</div>" +
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">PERSONAL PROTECTIVE EQUIPMENT (PPE)</div>' + buildCheckGridHtml("ppe", PPE_ITEMS, f.ppe, f.ppeOther) + "</div>" +
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;display:flex;flex-direction:column;gap:6px;"><div style="font-weight:700;font-size:12px;">EQUIPMENT TO BE USED (1–4)</div>' + equipRows + "</div>" +
+      '<div id="ptwSigBlocksMount"></div>' +
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">LIST OF WORKERS (1–30)</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">' + workerRows + "</div></div>";
+
+    if (typeof window.mountMasterPtwSignatures === "function") {
+      window.mountMasterPtwSignatures(document.getElementById("ptwSigBlocksMount"), rec, ctx, canApproveBlock, canCompleteBlock);
+    }
+  };
+  window.mountMasterPtwSignatures = function (mount, rec, ctx, canApproveBlock, canCompleteBlock) {
+    const f = rec.fields;
+    f.sigPos = f.sigPos || {};
+    const blocks = [
+      { key: "applicant", title: "Permit Applicant (Prepared / Requested by)", nameId: "f_applicantName", nameVal: f.applicantName || ctx.name, dtId: "f_applicantDateTime", dtVal: f.applicantDateTime || "", ctId: "f_applicantContact", ctVal: f.applicantContact || "", sigKey: "applicantSig", locked: false },
+      { key: "hse", title: "Inspected by (HSE Officer) *", nameId: "f_hseOfficerName", nameVal: f.hseOfficerName || "", dtId: "f_hseOfficerDateTime", dtVal: f.hseOfficerDateTime || "", ctId: "f_hseOfficerContact", ctVal: f.hseOfficerContact || "", sigKey: "hseOfficerSig", locked: false },
+      { key: "sup", title: "Approved by (PM / Engineer / Area Supervisor) *", nameId: "f_supervisorName", nameVal: f.supervisorName || "", dtId: "f_supervisorDateTime", dtVal: f.supervisorDateTime || "", ctId: "f_supervisorContact", ctVal: f.supervisorContact || "", sigKey: "supervisorSig", locked: false },
+      { key: "maersk", title: "Noted by (MAERSK - HSE DEPT)" + (canApproveBlock ? "" : " [Locked]"), nameId: "f_maerskHsseName", nameVal: f.maerskHsseName || "", dtId: "f_maerskDateTime", dtVal: f.maerskDateTime || "", ctId: "f_maerskContact", ctVal: f.maerskContact || "", sigKey: "maerskHsseSig", locked: !canApproveBlock },
+      { key: "comp", title: "WORK COMPLETED" + (canCompleteBlock ? "" : " [Mon 00:01 Lock]"), nameId: "f_completedName", nameVal: f.completedName || "", dtId: "f_completedDateTime", dtVal: f.completedDateTime || "", ctId: "f_completedContact", ctVal: f.completedContact || "", sigKey: "completedSig", locked: !canCompleteBlock },
+      { key: "wso", title: "CANCELLATION / WORK STOPPAGE ORDER" + (canApproveBlock ? "" : " [Locked]"), nameId: "f_wsoAuthority", nameVal: f.wsoAuthority || "", dtId: "f_wsoDate", dtVal: f.wsoDate || "", ctId: "f_wsoTime", ctVal: f.wsoTime || "", sigKey: "wsoSig", locked: !canApproveBlock }
+    ];
+
+    mount.innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' +
+      blocks.map((b) => {
+        const dis = b.locked ? "disabled" : "";
+        const sigImg = f[b.sigKey]
+          ? '<img id="img_' + b.key + '" src="' + f[b.sigKey] + '" style="height:34px;max-width:130px;cursor:move;position:relative;left:' + ((f.sigPos[b.key] && f.sigPos[b.key].x) || 0) + 'px;top:' + ((f.sigPos[b.key] && f.sigPos[b.key].y) || 0) + 'px;">'
+          : '<span style="font-size:10px;color:#64748b;">No signature yet</span>';
+        return (
+          '<div style="background:#0f172a;padding:8px;border-radius:8px;display:flex;flex-direction:column;gap:4px;">' +
+          '<div style="font-size:11px;font-weight:700;">' + b.title + "</div>" +
+          '<div style="min-height:40px;border:1px dashed #334155;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;">' + sigImg + "</div>" +
+          '<button type="button" class="btn btn-sky" data-sign-btn="' + b.key + '" ' + dis + ">E-Signature</button>" +
+          '<input type="text" id="' + b.nameId + '" placeholder="Full Name" value="' + b.nameVal + '" ' + dis + ' style="text-align:center;color:#60a5fa;font-size:11px;">' +
+          '<input type="text" id="' + b.dtId + '" placeholder="' + (b.key === "wso" ? "Date" : "Date & Time") + '" value="' + b.dtVal + '" ' + dis + ' style="text-align:center;color:#60a5fa;font-size:11px;">' +
+          '<input type="text" id="' + b.ctId + '" placeholder="' + (b.key === "wso" ? "Time" : "Contact No.") + '" value="' + b.ctVal + '" ' + dis + ' style="text-align:center;color:#60a5fa;font-size:11px;">' +
+          "</div>"
+        );
+      }).join("") +
+      "</div>";
+
+    blocks.forEach((b) => {
+      const btn = mount.querySelector('[data-sign-btn="' + b.key + '"]');
+      if (btn && !b.locked) {
+        btn.onclick = () => openSignaturePadModal(b.title, f[b.sigKey], (url) => {
+          f[b.sigKey] = url;
+          window.mountMasterPtwSignatures(mount, rec, ctx, canApproveBlock, canCompleteBlock);
+        });
+      }
+      const img = document.getElementById("img_" + b.key);
+      if (img && !b.locked) {
+        let drag = false, sx = 0, sy = 0, ox = (f.sigPos[b.key] && f.sigPos[b.key].x) || 0, oy = (f.sigPos[b.key] && f.sigPos[b.key].y) || 0;
+        img.onmousedown = (e) => { drag = true; sx = e.clientX - ox; sy = e.clientY - oy; e.preventDefault(); };
+        window.addEventListener("mousemove", (e) => {
+          if (!drag) return;
+          ox = Math.max(-55, Math.min(55, e.clientX - sx));
+          oy = Math.max(-10, Math.min(10, e.clientY - sy));
+          img.style.left = ox + "px";
+          img.style.top = oy + "px";
+          f.sigPos[b.key] = { x: ox, y: oy };
+        });
+        window.addEventListener("mouseup", () => { drag = false; });
+      }
+    });
+  };
+
+  window.collectMasterPtwPage1Values = function (rec) {
+    const f = rec.fields;
+    const val = (id) => (document.getElementById(id) ? document.getElementById(id).value.trim() : "");
+    const checks = (grp) => Array.from(document.querySelectorAll('[data-chk-group="' + grp + '"]:checked')).map((el) => el.value);
+    f.wmsNo = val("f_wmsNo");
+    f.hiracNo = val("f_hiracNo");
+    f.companyName = val("f_companyName");
+    f.dateIssued = val("f_dateIssued");
+    f.jobScope = val("f_jobScope");
+    f.location = val("f_location");
+    f.durationFrom = val("f_durationFrom");
+    f.durationTo = val("f_durationTo");
+    f.manpower = val("f_manpower");
+    f.precautions = checks("prec");
+    f.precOther = val("prec_other_txt") || "N/A";
+    f.categories = checks("cat");
+    f.catOther = val("cat_other_txt") || "N/A";
+    f.ppe = checks("ppe");
+    f.ppeOther = val("ppe_other_txt") || "N/A";
+    f.equipment = [0, 1, 2, 3].map((i) => ({ desc: val("f_eq_desc_" + i), rigger: val("f_eq_rig_" + i) }));
+    f.workers = Array.from({ length: 30 }, (_, i) => ({ name: val("f_wk_name_" + i), pos: val("f_wk_pos_" + i) }));
+    f.applicantName = val("f_applicantName");
+    f.applicantDateTime = val("f_applicantDateTime");
+    f.applicantContact = val("f_applicantContact");
+    f.hseOfficerName = val("f_hseOfficerName");
+    f.hseOfficerDateTime = val("f_hseOfficerDateTime");
+    f.hseOfficerContact = val("f_hseOfficerContact");
+    f.supervisorName = val("f_supervisorName");
+    f.supervisorDateTime = val("f_supervisorDateTime");
+    f.supervisorContact = val("f_supervisorContact");
+    f.maerskHsseName = val("f_maerskHsseName");
+    f.maerskDateTime = val("f_maerskDateTime");
+    f.maerskContact = val("f_maerskContact");
+    f.completedName = val("f_completedName");
+    f.completedDateTime = val("f_completedDateTime");
+    f.completedContact = val("f_completedContact");
+    f.wsoAuthority = val("f_wsoAuthority");
+    f.wsoDate = val("f_wsoDate");
+    f.wsoTime = val("f_wsoTime");
+  };
+
+  window.MFI_PTW_ENGINE = {
+    getActiveUserContext,
+    loadMasterPtwRecords,
+    saveMasterPtwRecords,
+    peekNextPtwNumber,
+    openUnifiedPtwLauncher
+  };
+})();
+</script>
+
 
 </body>
 </html>
