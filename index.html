@@ -4854,7 +4854,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     // Precautions Checkboxes (3 cols x 8 rows)
     const precAll = typeof PRECAUTION_ITEMS !== "undefined" ? PRECAUTION_ITEMS : [];
     const precSet = new Set(f.precautions || []);
-    const precCols =;
+        const precCols = new Array(78, 257, 436);
     precAll.forEach((lbl, idx) => {
       if (!precSet.has(lbl)) return;
       const col = Math.floor(idx / 8);
@@ -4869,7 +4869,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     // Permit Category Checkboxes (2 cols x 4 rows)
     const catAll = typeof CATEGORY_ITEMS !== "undefined" ? CATEGORY_ITEMS : [];
     const catSet = new Set(f.categories || []);
-    const catCols =;
+        const catCols = new Array(78, 316);
     catAll.forEach((lbl, idx) => {
       if (!catSet.has(lbl)) return;
       const col = Math.floor(idx / 4);
@@ -4884,7 +4884,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     // PPE Checkboxes (3 cols x 5 rows)
     const ppeAll = typeof PPE_ITEMS !== "undefined" ? PPE_ITEMS : [];
     const ppeSet = new Set(f.ppe || []);
-    const ppeCols =;
+       const ppeCols = new Array(78, 178, 272);
     ppeAll.forEach((lbl, idx) => {
       if (!ppeSet.has(lbl)) return;
       const col = Math.floor(idx / 5);
