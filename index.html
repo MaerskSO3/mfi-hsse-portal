@@ -4797,115 +4797,155 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     overlay.appendChild(box);
     document.body.appendChild(overlay);
   }
-
   async function generateSingleMasterPdfBytes(rec) {
-    const { PDFDocument, StandardFonts, rgb, TextAlignment } = window.PDFLib;
+    const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
     const savedTplB64 = localStorage.getItem(TEMPLATE_BYTES_KEY);
-    let doc;
-
+    let tplBytes = null;
     if (savedTplB64) {
-      const bin = Uint8Array.from(atob(savedTplB64), (c) => c.charCodeAt(0));
-      doc = await PDFDocument.load(bin, { ignoreEncryption: true });
+      tplBytes = Uint8Array.from(atob(savedTplB64), (c) => c.charCodeAt(0));
     } else {
-      doc = await PDFDocument.create();
-      const page = doc.addPage([595.28, 841.89]);
-      const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-      const reg = await doc.embedFont(StandardFonts.Helvetica);
-      const blue = rgb(0.08, 0.34, 0.72);
-      const navy = rgb(0, 0.14, 0.24);
+      try {
+        const resp = await fetch("./assets/ptw/master-ptw-page1.pdf", { cache: "no-store" });
+        if (resp.ok) tplBytes = new Uint8Array(await resp.arrayBuffer());
+      } catch (_) {}
+    }
 
-      page.drawRectangle({ x: 24, y: 786, width: 547, height: 32, color: navy });
-      page.drawText("MAERSK FILIPINAS INC. — MASTER WORK PERMIT (PAGE 1)", {
-        x: 34, y: 798, size: 10.5, font: bold, color: rgb(1, 1, 1)
+    const doc = tplBytes
+      ? await PDFDocument.load(tplBytes, { ignoreEncryption: true })
+      : await PDFDocument.create();
+    const page = tplBytes ? doc.getPages()[0] : doc.addPage([612, 792]);
+    const { width, height } = page.getSize();
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const reg = await doc.embedFont(StandardFonts.Helvetica);
+    const blue = rgb(0.06, 0.32, 0.74);
+    const sx = width / 612;
+    const sy = height / 792;
+    const f = rec.fields || {};
+
+    const putCenter = (txt, cx, yFromTop, size, isBold) => {
+      const s = String(txt || "").trim();
+      if (!s) return;
+      const font = isBold ? bold : reg;
+      const w = font.widthOfTextAtSize(s, size);
+      page.drawText(s, {
+        x: cx * sx - w / 2,
+        y: height - yFromTop * sy,
+        size: size,
+        font: font,
+        color: blue
       });
+    };
 
-      const f = rec.fields || {};
-      const headerRows = [
-        ["Control No.:", "MFI-DVO-HSSE-PTW-04", "PTW No.:", rec.ptwNo],
-        ["Revision No.:", "", "WMS No.:", f.wmsNo || ""],
-        ["Effectivity Date:", "", "HIRAC/JHA No.:", f.hiracNo || ""]
-      ];
-      let y = 766;
-      headerRows.forEach(([l1, v1, l2, v2]) => {
-        page.drawText(l1, { x: 28, y, size: 8, font: bold });
-        page.drawText(v1, { x: 115, y, size: 8.5, font: bold, color: blue });
-        page.drawText(l2, { x: 315, y, size: 8, font: bold });
-        page.drawText(v2, { x: 405, y, size: 8.5, font: bold, color: blue });
-        y -= 15;
-      });
+    // Header right block (Control No fixed, Rev/Eff blank, PTW No auto-series, WMS & HIRAC editable)
+    putCenter("MFI-DVO-HSSE-PTW-04", 516, 61, 6.8, true);
+    putCenter(rec.ptwNo, 516, 83, 7.2, true);
+    putCenter(f.wmsNo, 516, 91, 7.0, false);
+    putCenter(f.hiracNo, 516, 99, 7.0, false);
 
-      const blocks = [
-        ["Company Name", f.companyName || rec.contractor],
-        ["Date Issued", f.dateIssued || ""],
-        ["Job Description / Scope", f.jobScope || ""],
-        ["Specific Location", f.location || ""],
-        ["Duration (From - To)", (f.durationFrom || "") + " to " + (f.durationTo || "")],
-        ["Manpower Deployment", f.manpower || ""],
-        ["Precautions Checked", (f.precautions || []).join(", ") || "N/A"],
-        ["Permit Category", (f.categories || []).join(", ") || "N/A"],
-        ["PPE Checked", (f.ppe || []).join(", ") || "N/A"],
-        ["Equipment (1-4)", (f.equipment || []).filter(Boolean).join(" | ") || "N/A"],
-        ["Applicant", (f.applicantName || "") + " (" + (f.applicantDateTime || "") + ")"],
-        ["Inspected by (HSE Officer)", (f.hseOfficerName || "") + " (" + (f.hseOfficerDateTime || "") + ")"],
-        ["Approved by (PM/Eng/Sup)", (f.supervisorName || "") + " (" + (f.supervisorDateTime || "") + ")"],
-        ["Noted by (MAERSK - HSE DEPT)", f.maerskHsseName || ""],
-        ["Work Completed", (f.completedName || "") + " (" + (f.completedDateTime || "") + ")"],
-        ["Cancellation / WSO", (f.wsoAuthority || "") + " " + (f.wsoDate || "") + " " + (f.wsoTime || "")],
-        ["Workers (1-30)", (f.workers || []).filter(Boolean).join("; ") || "N/A"]
-      ];
+    // Work Application
+    putCenter(f.companyName || rec.contractor, 215, 124, 7.5, true);
+    putCenter(f.dateIssued, 456, 124, 7.5, false);
+    putCenter(f.jobScope, 198, 144, 7.2, false);
+    putCenter(f.location, 435, 144, 7.2, false);
+    putCenter(f.durationFrom, 135, 164, 7.0, false);
+    putCenter(f.durationTo, 265, 164, 7.0, false);
+    putCenter(f.manpower, 435, 164, 7.2, false);
 
-      y -= 8;
-      blocks.forEach(([lbl, val]) => {
-        if (y < 40) return;
-        page.drawRectangle({ x: 26, y: y - 4, width: 543, height: 17, borderWidth: 0.6, borderColor: rgb(0.75, 0.8, 0.86) });
-        page.drawText(lbl + ":", { x: 30, y: y + 1, size: 7.5, font: bold });
-        const text = String(val || "").slice(0, 72);
-        const w = reg.widthOfTextAtSize(text, 8);
-        const centerX = Math.max(195, 375 - w / 2);
-        page.drawText(text, { x: centerX, y: y + 1, size: 8, font: reg, color: blue });
-        y -= 20;
-      });
+    // Precautions Checkboxes (3 cols x 8 rows)
+    const precAll = typeof PRECAUTION_ITEMS !== "undefined" ? PRECAUTION_ITEMS : [];
+    const precSet = new Set(f.precautions || []);
+    const precCols =;
+    precAll.forEach((lbl, idx) => {
+      if (!precSet.has(lbl)) return;
+      const col = Math.floor(idx / 8);
+      const row = idx % 8;
+      if (precCols[col]) putCenter("X", precCols[col], 188 + row * 9.5, 7.5, true);
+    });
+    if (f.precOther && f.precOther !== "N/A") {
+      putCenter("X", 436, 188 + 6 * 9.5, 7.5, true);
+      putCenter(f.precOther, 505, 188 + 7 * 9.5, 6.5, false);
+    }
 
-      const sigEntries = [
-        [f.applicantSig, 120, 255],
-        [f.hseOfficerSig, 260, 235],
-        [f.supervisorSig, 400, 215],
-        [f.maerskHsseSig, 260, 195],
-        [f.completedSig, 120, 175],
-        [f.wsoSig, 400, 155]
-      ];
-      for (const [sigUrl, sx, sy] of sigEntries) {
-        if (sigUrl && sigUrl.startsWith("data:image/png")) {
-          const img = await doc.embedPng(sigUrl);
-          page.drawImage(img, { x: sx, y: sy, width: 72, height: 22 });
-        }
+    // Permit Category Checkboxes (2 cols x 4 rows)
+    const catAll = typeof CATEGORY_ITEMS !== "undefined" ? CATEGORY_ITEMS : [];
+    const catSet = new Set(f.categories || []);
+    const catCols =;
+    catAll.forEach((lbl, idx) => {
+      if (!catSet.has(lbl)) return;
+      const col = Math.floor(idx / 4);
+      const row = idx % 4;
+      if (catCols[col]) putCenter("X", catCols[col], 274 + row * 10, 7.5, true);
+    });
+    if (f.catOther && f.catOther !== "N/A") {
+      putCenter("X", 316, 274 + 3 * 10, 7.5, true);
+      putCenter(f.catOther, 465, 274 + 3 * 10, 6.5, false);
+    }
+
+    // PPE Checkboxes (3 cols x 5 rows)
+    const ppeAll = typeof PPE_ITEMS !== "undefined" ? PPE_ITEMS : [];
+    const ppeSet = new Set(f.ppe || []);
+    const ppeCols =;
+    ppeAll.forEach((lbl, idx) => {
+      if (!ppeSet.has(lbl)) return;
+      const col = Math.floor(idx / 5);
+      const row = idx % 5;
+      if (ppeCols[col]) putCenter("X", ppeCols[col], 335 + row * 12.5, 7.5, true);
+    });
+    if (f.ppeOther && f.ppeOther !== "N/A") {
+      putCenter("X", 272, 335 + 3 * 12.5, 7.5, true);
+      putCenter(f.ppeOther, 326, 335 + 4 * 12.5, 6.2, false);
+    }
+
+    // Equipment 1-4
+    (f.equipment || []).slice(0, 4).forEach((eq, i) => {
+      const desc = typeof eq === "string" ? eq : (eq && eq.desc) || "";
+      const rig = typeof eq === "string" ? "" : (eq && eq.rigger) || "";
+      putCenter(desc, 412, 344 + i * 13.5, 7.0, false);
+      putCenter(rig, 498, 344 + i * 13.5, 7.0, false);
+    });
+
+    // Permit Conditions, Approvals, Work Completed, Cancellation / WSO text + draggable E-Signatures
+    const pos = f.sigPos || {};
+    const sigBoxes = [
+      [f.applicantSig, "applicant", 300, 424, f.applicantName, 300, 439, f.applicantDateTime, 455, 422, f.applicantContact, 455, 439],
+      [f.hseOfficerSig, "hse", 118, 462, f.hseOfficerName, 118, 476, f.hseOfficerDateTime, 198, 462, f.hseOfficerContact, 198, 476],
+      [f.supervisorSig, "sup", 282, 462, f.supervisorName, 282, 476, f.supervisorDateTime, 360, 462, f.supervisorContact, 360, 476],
+      [f.maerskHsseSig, "maersk", 468, 462, f.maerskHsseName, 468, 476, f.maerskDateTime, 468, 452, f.maerskContact, 468, 484],
+      [f.completedSig, "comp", 148, 502, f.completedName, 148, 516, f.completedDateTime, 298, 512, f.completedContact, 455, 512],
+      [f.wsoSig, "wso", 148, 566, f.wsoAuthority, 148, 578, f.wsoDate, 298, 578, f.wsoTime, 455, 578]
+    ];
+
+    for (const [sigUrl, key, sx0, sy0, nm, nx, ny, dt, dtx, dty, ct, ctx0, cty0] of sigBoxes) {
+      putCenter(nm, nx, ny, 7.0, true);
+      putCenter(dt, dtx, dty, 6.5, false);
+      putCenter(ct, ctx0, cty0, 6.5, false);
+      if (sigUrl && sigUrl.startsWith("data:image/png")) {
+        const img = await doc.embedPng(sigUrl);
+        const dx = (pos[key] && pos[key].x) || 0;
+        const dy = (pos[key] && pos[key].y) || 0;
+        page.drawImage(img, {
+          x: (sx0 - 30 + dx * 0.45) * sx,
+          y: height - (sy0 + dy * 0.45) * sy,
+          width: 60 * sx,
+          height: 18 * sy
+        });
       }
     }
 
-    const form = doc.getForm();
-    const f = rec.fields || {};
-    const fieldMap = {
-      control_no: "MFI-DVO-HSSE-PTW-04",
-      revision_no: "",
-      effectivity_date: "",
-      ptw_no: rec.ptwNo,
-      wms_no: f.wmsNo || "",
-      hirac_no: f.hiracNo || "",
-      company_name: f.companyName || rec.contractor,
-      date_issued: f.dateIssued || "",
-      job_scope: f.jobScope || "",
-      location: f.location || ""
-    };
-    Object.keys(fieldMap).forEach((k) => {
-      try {
-        const tf = form.getTextField(k);
-        tf.setAlignment(TextAlignment.Center);
-        tf.setText(String(fieldMap[k] || ""));
-      } catch (_) {}
+    // List of Workers 1-15 (Left) & 16-30 (Right)
+    (f.workers || []).slice(0, 30).forEach((w, idx) => {
+      const wName = typeof w === "string" ? w : (w && w.name) || "";
+      const wPos = typeof w === "string" ? "" : (w && w.pos) || "";
+      const isRight = idx >= 15;
+      const row = idx % 15;
+      const yRow = 626 + row * 9.5;
+      putCenter(wName, isRight ? 365 : 142, yRow, 6.5, false);
+      putCenter(wPos, isRight ? 495 : 228, yRow, 6.5, false);
     });
 
     return doc.save();
   }
+
   async function openQueueOrSummaryView(viewKey, preset) {
     const records = await pullCentralMasterPtwRecords();
     const ctx = getActiveUserContext();
