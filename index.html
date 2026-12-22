@@ -4469,6 +4469,29 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       "";
     return { role, name, contractor };
   }
+  const MASTER_PTW_YEAR_KEY = "mfi_master_ptw_year_v1";
+  const CENTRAL_SYNC_KEY = "MFI_MASTER_PTW_CENTRAL_V1";
+
+  function getManilaSeriesYear() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Manila",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).formatToParts(new Date());
+    const map = {};
+    parts.forEach((p) => { map[p.type] = p.value; });
+    const yr = parseInt(map.year || "2026", 10);
+    const beforeJan1_0001 =
+      map.month === "01" &&
+      map.day === "01" &&
+      parseInt(map.hour || "0", 10) === 0 &&
+      parseInt(map.minute || "0", 10) < 1;
+    return beforeJan1_0001 ? yr - 1 : yr;
+  }
 
   function loadMasterPtwRecords() {
     try {
@@ -4478,16 +4501,55 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     }
   }
 
-  function saveMasterPtwRecords(list) {
+  async function pullCentralMasterPtwRecords() {
+    try {
+      const client = window.sb || window.supabaseClient || (typeof getSupabaseClient === "function" && getSupabaseClient());
+      if (!client || typeof client.from !== "function") return loadMasterPtwRecords();
+      const { data, error } = await client
+        .from("portal_state")
+        .select("payload")
+        .eq("state_key", CENTRAL_SYNC_KEY)
+        .maybeSingle();
+      if (!error && data && data.payload && Array.isArray(data.payload.records)) {
+        localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(data.payload.records));
+        if (data.payload.seq) {
+          localStorage.setItem(MASTER_PTW_SEQ_KEY, String(data.payload.seq));
+        }
+        return data.payload.records;
+      }
+    } catch (_) {}
+    return loadMasterPtwRecords();
+  }
+
+  async function saveMasterPtwRecords(list) {
     localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(list));
+    try {
+      const client = window.sb || window.supabaseClient || (typeof getSupabaseClient === "function" && getSupabaseClient());
+      if (client && typeof client.from === "function") {
+        const seq = parseInt(localStorage.getItem(MASTER_PTW_SEQ_KEY) || "1", 10) || 1;
+        await client.from("portal_state").upsert(
+          {
+            state_key: CENTRAL_SYNC_KEY,
+            payload: { records: list, seq: seq, updatedAt: new Date().toISOString() }
+          },
+          { onConflict: "state_key" }
+        );
+      }
+    } catch (_) {}
   }
 
   function peekNextPtwNumber() {
-    const year = new Date().getFullYear();
+    const activeYear = String(getManilaSeriesYear());
+    const storedYear = localStorage.getItem(MASTER_PTW_YEAR_KEY);
+    if (storedYear !== activeYear) {
+      localStorage.setItem(MASTER_PTW_YEAR_KEY, activeYear);
+      localStorage.setItem(MASTER_PTW_SEQ_KEY, "1");
+    }
     const seq = parseInt(localStorage.getItem(MASTER_PTW_SEQ_KEY) || "1", 10) || 1;
-    return year + "-" + String(seq).padStart(3, "0");
+    return activeYear + "-" + String(seq).padStart(3, "0");
   }
-  function openUnifiedPtwLauncher(preset) {
+  async function openUnifiedPtwLauncher(preset) {
+    await pullCentralMasterPtwRecords();
     const ctx = getActiveUserContext();
     const modal = document.getElementById("entryModal");
     const titleEl = document.getElementById("modalTitle");
@@ -4616,27 +4678,27 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   function isApproverOrChampion(role) {
     return role === "HSSE_OFFICER" || role === "SAFETY_CHAMPION";
   }
-
   function openSignaturePadModal(label, existingDataUrl, onSave) {
     const overlay = document.createElement("div");
     overlay.style.cssText =
-      "position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,0.78);" +
+      "position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,0.82);" +
       "display:flex;align-items:center;justify-content:center;padding:16px;";
     const box = document.createElement("div");
     box.style.cssText =
-      "background:#ffffff;color:#0f172a;border-radius:10px;padding:16px;width:100%;max-width:440px;";
+      "background:#ffffff;color:#0f172a;border-radius:10px;padding:18px;width:100%;max-width:720px;" +
+      "box-shadow:0 20px 48px rgba(0,0,0,0.45);";
     const title = document.createElement("div");
-    title.style.cssText = "font-weight:700;font-size:14px;margin-bottom:8px;";
-    title.textContent = "Draw E-Signature — " + label;
+    title.style.cssText = "font-weight:700;font-size:15px;margin-bottom:10px;";
+    title.textContent = "Draw or Upload E-Signature — " + label;
 
     const canvas = document.createElement("canvas");
-    canvas.width = 400;
-    canvas.height = 140;
+    canvas.width = 680;
+    canvas.height = 260;
     canvas.style.cssText =
-      "width:100%;height:140px;border:2px dashed #64748b;border-radius:6px;background:#f8fafc;touch-action:none;cursor:crosshair;";
+      "width:100%;height:260px;border:2px dashed #64748b;border-radius:8px;background:#f8fafc;touch-action:none;cursor:crosshair;";
     const ctx2d = canvas.getContext("2d");
     ctx2d.strokeStyle = "#1d4ed8";
-    ctx2d.lineWidth = 2.4;
+    ctx2d.lineWidth = 2.6;
     ctx2d.lineCap = "round";
 
     if (existingDataUrl) {
@@ -4665,7 +4727,38 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     canvas.addEventListener("touchend", end);
 
     const bar = document.createElement("div");
-    bar.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:10px;";
+    bar.style.cssText = "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;";
+
+    const uploadLbl = document.createElement("label");
+    uploadLbl.className = "btn btn-dark";
+    uploadLbl.style.cursor = "pointer";
+    uploadLbl.textContent = "Upload Signature Image (PNG/JPG)";
+    const uploadInp = document.createElement("input");
+    uploadInp.type = "file";
+    uploadInp.accept = "image/png,image/jpeg,image/webp";
+    uploadInp.style.display = "none";
+    uploadInp.onchange = (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const upImg = new Image();
+        upImg.onload = () => {
+          ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+          const scale = Math.min((canvas.width - 40) / upImg.width, (canvas.height - 30) / upImg.height, 1);
+          const dw = upImg.width * scale;
+          const dh = upImg.height * scale;
+          ctx2d.drawImage(upImg, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        };
+        upImg.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    uploadLbl.appendChild(uploadInp);
+
+    const rightBtns = document.createElement("div");
+    rightBtns.style.cssText = "display:flex;gap:8px;";
+
     const clr = document.createElement("button");
     clr.type = "button";
     clr.className = "btn btn-dark";
@@ -4684,11 +4777,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     save.textContent = "Save Signature";
     save.onclick = () => { onSave(canvas.toDataURL("image/png")); overlay.remove(); };
 
-    bar.append(clr, cancel, save);
+    rightBtns.append(clr, cancel, save);
+    bar.append(uploadLbl, rightBtns);
     box.append(title, canvas, bar);
     overlay.appendChild(box);
     document.body.appendChild(overlay);
   }
+
   async function generateSingleMasterPdfBytes(rec) {
     const { PDFDocument, StandardFonts, rgb, TextAlignment } = window.PDFLib;
     const savedTplB64 = localStorage.getItem(TEMPLATE_BYTES_KEY);
@@ -4797,8 +4892,9 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
     return doc.save();
   }
-  function openQueueOrSummaryView(viewKey, preset) {
-    const records = loadMasterPtwRecords();
+  async function openQueueOrSummaryView(viewKey, preset) {
+    const records = await pullCentralMasterPtwRecords();
+
     const body = document.getElementById("modalBody");
     const titleEl = document.getElementById("modalTitle");
     if (titleEl) titleEl.textContent = "Unified PTW — " + viewKey.replace("_", " ");
@@ -4864,10 +4960,9 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       };
     });
   }
-
-  function openMasterPtwForm(existingRec, preset, mode) {
+  async function openMasterPtwForm(existingRec, preset, mode) {
     const ctx = getActiveUserContext();
-    const records = loadMasterPtwRecords();
+    const records = await pullCentralMasterPtwRecords();
 
     if (!existingRec) {
       const blocked = records.find(
@@ -4976,14 +5071,14 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       let b64 = "";
       pdfBytes.forEach((b) => { b64 += String.fromCharCode(b); });
       rec.pdfBase64 = btoa(b64);
-
-      const list = loadMasterPtwRecords();
+      const list = await pullCentralMasterPtwRecords();
       const idx = list.findIndex((item) => item.ptwNo === rec.ptwNo);
       if (idx >= 0) list[idx] = rec;
       else list.unshift(rec);
-      saveMasterPtwRecords(list);
+      await saveMasterPtwRecords(list);
 
-      openUnifiedPtwLauncher(preset);
+      await openUnifiedPtwLauncher(preset);
+
     };
   }
 
@@ -5134,7 +5229,8 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     blocks.forEach((b) => {
       const btn = mount.querySelector('[data-sign-btn="' + b.key + '"]');
       if (btn && !b.locked) {
-        btn.onclick = () => openSignaturePadModal(b.title, f[b.sigKey], (url) => {
+              btn.onclick = () => openSignaturePadModal(b.title, f[b.sigKey], (url) => {
+          if (typeof window.collectMasterPtwPage1Values === "function") window.collectMasterPtwPage1Values(rec);
           f[b.sigKey] = url;
           window.mountMasterPtwSignatures(mount, rec, ctx, canApproveBlock, canCompleteBlock);
         });
