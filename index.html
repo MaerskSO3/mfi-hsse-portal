@@ -4501,7 +4501,6 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     }
   }
   async function pullCentralMasterPtwRecords() {
-    const localList = loadMasterPtwRecords();
     try {
       const client = typeof sb !== "undefined" && sb ? sb : window.sb;
       if (client && typeof client.from === "function") {
@@ -4511,36 +4510,22 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           .eq("id", CENTRAL_SYNC_KEY)
           .maybeSingle();
         const remote = res && res.data && res.data.state_json;
-        const remoteList = remote && Array.isArray(remote.records) ? remote.records : [];
-        const mergedMap = new Map();
-        remoteList.forEach((r) => { if (r && r.ptwNo) mergedMap.set(r.ptwNo, r); });
-        let needsPush = false;
-        localList.forEach((r) => {
-          if (r && r.ptwNo && !mergedMap.has(r.ptwNo)) {
-            mergedMap.set(r.ptwNo, r);
-            needsPush = true;
-          }
-        });
-        const merged = Array.from(mergedMap.values());
-        if (merged.length > 0) {
-          localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(merged));
-          if (remote && remote.seq) {
+        if (remote && Array.isArray(remote.records)) {
+          localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(remote.records));
+          if (remote.seq) {
             localStorage.setItem(MASTER_PTW_SEQ_KEY, String(remote.seq));
           }
           if (typeof centralState === "object" && centralState) {
-            centralState.masterPtwRecords = merged;
+            centralState.masterPtwRecords = remote.records;
           }
-          if (needsPush) {
-            await saveMasterPtwRecords(merged);
-          }
-          return merged;
+          return remote.records;
         }
       }
     } catch (_) {}
     if (typeof centralState === "object" && centralState && Array.isArray(centralState.masterPtwRecords)) {
       return centralState.masterPtwRecords;
     }
-    return localList;
+    return loadMasterPtwRecords();
   }
 
   async function saveMasterPtwRecords(list) {
