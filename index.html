@@ -4500,40 +4500,54 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       return [];
     }
   }
-
   async function pullCentralMasterPtwRecords() {
     try {
-      const client = window.sb || window.supabaseClient || (typeof getSupabaseClient === "function" && getSupabaseClient());
-      if (!client || typeof client.from !== "function") return loadMasterPtwRecords();
-      const { data, error } = await client
-        .from("portal_state")
-        .select("payload")
-        .eq("state_key", CENTRAL_SYNC_KEY)
-        .maybeSingle();
-      if (!error && data && data.payload && Array.isArray(data.payload.records)) {
-        localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(data.payload.records));
-        if (data.payload.seq) {
-          localStorage.setItem(MASTER_PTW_SEQ_KEY, String(data.payload.seq));
+      const client = typeof sb !== "undefined" && sb ? sb : window.sb;
+      if (client && typeof client.from === "function") {
+        const res = await client
+          .from("portal_state")
+          .select("state_json")
+          .eq("id", CENTRAL_SYNC_KEY)
+          .maybeSingle();
+        const remote = res && res.data && res.data.state_json;
+        if (remote && Array.isArray(remote.records)) {
+          localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(remote.records));
+          if (remote.seq) {
+            localStorage.setItem(MASTER_PTW_SEQ_KEY, String(remote.seq));
+          }
+          if (typeof centralState === "object" && centralState) {
+            centralState.masterPtwRecords = remote.records;
+          }
+          return remote.records;
         }
-        return data.payload.records;
       }
     } catch (_) {}
+    if (typeof centralState === "object" && centralState && Array.isArray(centralState.masterPtwRecords)) {
+      return centralState.masterPtwRecords;
+    }
     return loadMasterPtwRecords();
   }
 
   async function saveMasterPtwRecords(list) {
     localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(list));
+    if (typeof centralState === "object" && centralState) {
+      centralState.masterPtwRecords = list;
+    }
+    const seq = parseInt(localStorage.getItem(MASTER_PTW_SEQ_KEY) || "1", 10) || 1;
     try {
-      const client = window.sb || window.supabaseClient || (typeof getSupabaseClient === "function" && getSupabaseClient());
+      const client = typeof sb !== "undefined" && sb ? sb : window.sb;
       if (client && typeof client.from === "function") {
-        const seq = parseInt(localStorage.getItem(MASTER_PTW_SEQ_KEY) || "1", 10) || 1;
         await client.from("portal_state").upsert(
           {
-            state_key: CENTRAL_SYNC_KEY,
-            payload: { records: list, seq: seq, updatedAt: new Date().toISOString() }
+            id: CENTRAL_SYNC_KEY,
+            state_json: { records: list, seq: seq, updatedAt: new Date().toISOString() },
+            updated_at: new Date().toISOString()
           },
-          { onConflict: "state_key" }
+          { onConflict: "id" }
         );
+      }
+      if (typeof saveCentralStateToCloud === "function") {
+        await saveCentralStateToCloud();
       }
     } catch (_) {}
   }
