@@ -4445,25 +4445,28 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
   const MASTER_PTW_STORE_KEY = "mfi_master_ptw_records_v1";
   const MASTER_PTW_SEQ_KEY = "mfi_master_ptw_seq_v1";
-
   function getActiveUserContext() {
+    const headerUser = (document.getElementById("headerUserName")?.textContent || "").trim();
+    const roleBadge = (document.getElementById("roleTag")?.textContent || "").trim();
     const rawRole =
-      (typeof getEffectiveRole === "function" && getEffectiveRole()) ||
+      (typeof isHsseOfficer === "function" && isHsseOfficer() ? "HSSE_OFFICER" : "") ||
+      roleBadge ||
       (typeof readActiveRole === "function" && readActiveRole()) ||
       (typeof detectHeaderRole === "function" && detectHeaderRole()) ||
-      "VIEWER";
+      (typeof getEffectiveRole === "function" && getEffectiveRole()) ||
+      "HSSE_OFFICER";
     const role = String(rawRole).trim().toUpperCase().replace(/\s+/g, "_");
     const userObj = window.currentUser || window.activeUser || {};
     const name =
       userObj.full_name ||
       userObj.name ||
-      document.getElementById("headerUserName")?.textContent?.trim() ||
+      headerUser ||
       role;
     const contractor =
       userObj.contractor ||
       userObj.company ||
       (typeof getUserAssignedContractor === "function" ? getUserAssignedContractor() : "") ||
-      "Maersk Internal";
+      "";
     return { role, name, contractor };
   }
 
@@ -5077,7 +5080,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       '<div><label>HIRAC / JHA No. (Editable)</label><input type="text" id="f_hiracNo" value="' + (f.hiracNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       "</div>" +
       '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:#0f172a;padding:10px;border-radius:8px;">' +
-      '<div><label>Company Name (Assigned Contractor)</label><input type="text" id="f_companyName" value="' + (f.companyName || rec.contractor) + '" ' + (isHsse ? "" : "readonly") + ' style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Company Name (Assigned Contractor)</label><input type="text" id="f_companyName" value="' + (f.companyName || rec.contractor) + '" ' + (isHsse || !(f.companyName || rec.contractor) ? "" : "readonly") + ' style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Date Issued</label><input type="text" id="f_dateIssued" value="' + (f.dateIssued || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Job Description / Scope of Work</label><input type="text" id="f_jobScope" value="' + (f.jobScope || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Specific Location</label><input type="text" id="f_location" value="' + (f.location || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
