@@ -4501,6 +4501,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     }
   }
   async function pullCentralMasterPtwRecords() {
+    const localList = loadMasterPtwRecords();
     try {
       const client = typeof sb !== "undefined" && sb ? sb : window.sb;
       if (client && typeof client.from === "function") {
@@ -4510,22 +4511,36 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           .eq("id", CENTRAL_SYNC_KEY)
           .maybeSingle();
         const remote = res && res.data && res.data.state_json;
-        if (remote && Array.isArray(remote.records)) {
-          localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(remote.records));
-          if (remote.seq) {
+        const remoteList = remote && Array.isArray(remote.records) ? remote.records : [];
+        const mergedMap = new Map();
+        remoteList.forEach((r) => { if (r && r.ptwNo) mergedMap.set(r.ptwNo, r); });
+        let needsPush = false;
+        localList.forEach((r) => {
+          if (r && r.ptwNo && !mergedMap.has(r.ptwNo)) {
+            mergedMap.set(r.ptwNo, r);
+            needsPush = true;
+          }
+        });
+        const merged = Array.from(mergedMap.values());
+        if (merged.length > 0) {
+          localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(merged));
+          if (remote && remote.seq) {
             localStorage.setItem(MASTER_PTW_SEQ_KEY, String(remote.seq));
           }
           if (typeof centralState === "object" && centralState) {
-            centralState.masterPtwRecords = remote.records;
+            centralState.masterPtwRecords = merged;
           }
-          return remote.records;
+          if (needsPush) {
+            await saveMasterPtwRecords(merged);
+          }
+          return merged;
         }
       }
     } catch (_) {}
     if (typeof centralState === "object" && centralState && Array.isArray(centralState.masterPtwRecords)) {
       return centralState.masterPtwRecords;
     }
-    return loadMasterPtwRecords();
+    return localList;
   }
 
   async function saveMasterPtwRecords(list) {
@@ -4908,6 +4923,8 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   }
   async function openQueueOrSummaryView(viewKey, preset) {
     const records = await pullCentralMasterPtwRecords();
+    const ctx = getActiveUserContext();
+    const isHsseOwner = ctx.role === "HSSE_OFFICER";
 
     const body = document.getElementById("modalBody");
     const titleEl = document.getElementById("modalTitle");
@@ -4934,6 +4951,9 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           '<td style="padding:6px;display:flex;gap:4px;">' +
           '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
           '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">View PDF</button>' +
+          (isHsseOwner
+            ? '<button type="button" class="btn btn-red" style="background:#dc2626;color:#fff;" data-del-ptw="' + r.ptwNo + '">Delete</button>'
+            : "") +
           "</td></tr>"
       )
       .join("");
@@ -4973,7 +4993,18 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         window.open(url, "_blank");
       };
     });
+    body.querySelectorAll("[data-del-ptw]").forEach((btn) => {
+      btn.onclick = async () => {
+        const ptwNo = btn.dataset.delPtw;
+        if (!confirm("Delete PTW " + ptwNo + " from centralized records?")) return;
+        const current = await pullCentralMasterPtwRecords();
+        const next = current.filter((r) => r.ptwNo !== ptwNo);
+        await saveMasterPtwRecords(next);
+        await openQueueOrSummaryView(viewKey, preset);
+      };
+    });
   }
+
   async function openMasterPtwForm(existingRec, preset, mode) {
     const ctx = getActiveUserContext();
     const records = await pullCentralMasterPtwRecords();
