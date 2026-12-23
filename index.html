@@ -5674,6 +5674,596 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   };
 })();
 </script>
+<script id="mfiHotworkPtwModule">
+(function () {
+  if (window.__mfiHotworkPtwInit) return;
+  window.__mfiHotworkPtwInit = true;
+
+  const HW_PDF_URL = "./assets/ptw/Hot%20work%20ptw.pdf";
+  const HW_DRAG_LAYOUT_KEY = "mfi_hotwork_ptw_drag_layout_v1";
+
+  const HW_TYPES = new Array(
+    "Oxy-acetylene",
+    "Arc Welding",
+    "Blow Torch",
+    "Power Tools",
+    "Others"
+  );
+
+  const HW_ATTACHMENTS = new Array(
+    "Risk Assessment",
+    "Job Safety Analysis",
+    "Method of Statement",
+    "Drawings",
+    "Others"
+  );
+
+  const HW_CONTROL_MEASURES = new Array(
+    "1. Work area and close vicinity clear of flammable/combustible materials",
+    "2. Work area with proper ventilation",
+    "3. Appropriate fire extinguisher located at the location of each hot work activity",
+    "4. Have all involved personnel undergone proper training / safety briefing",
+    "5. Has a documented Approved Work Method Statement, HIRAC etc.) been completed",
+    "6. All involved personnel undergo WAT and are aware of the identified hazards and the required controls",
+    "7. Proper housekeeping is done during and after the activity",
+    "8. Welding machine and accessories are in good condition (e.g. no damaged/spliced cable wires, no improvised/modified ground clamp & electrode holder, etc.)",
+    "9. Gas cylinders, hoses and cutting accessories are in good condition",
+    "10. Proper tapping of welding/electrical machines",
+    "11. Welder and fire watcher are complete with the required PPE",
+    "12. Warning signs and barriers are in placed",
+    "13. Dedicated trained fire watcher in place (with valid Appointment Letter)",
+    "14. Fire blanket/catch required and in place",
+    "15. Flashback arrestor (for oxy-ace or oxy-LPG) fitted to regulator and torch",
+    "16. With proper platform (when activity is in critical area or elevated area)",
+    "17. Oxy-Acetylene cylinders are upright and properly secured.",
+    "18. All gas cylinders are fitted with working pressure regulator"
+  );
+  function hwNowManila() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Manila",
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).formatToParts(new Date());
+    const map = {};
+    parts.forEach((p) => { map[p.type] = p.value; });
+    const mins = parseInt(map.hour || "0", 10) * 60 + parseInt(map.minute || "0", 10);
+    return {
+      isMondayUnlocked: map.weekday === "Mon" && mins >= 1,
+      stamp: map.month + " " + map.day + ", " + map.year + " " + map.hour + ":" + map.minute
+    };
+  }
+
+  function hwIsApprover(role) {
+    return role === "HSSE_OFFICER" || role === "SAFETY_CHAMPION";
+  }
+
+  function hwNextNumber(records) {
+    const yr = String(new Date().getFullYear());
+    const hwNums = (records || [])
+      .filter((r) => String(r.ptwNo || "").startsWith("HW-" + yr + "-"))
+      .map((r) => parseInt(String(r.ptwNo).split("-")[2] || "0", 10))
+      .filter((n) => !isNaN(n));
+    const next = (hwNums.length ? Math.max(...hwNums) : 0) + 1;
+    return "HW-" + yr + "-" + String(next).padStart(3, "0");
+  }
+
+  function hwSignPad(label, existingDataUrl, onSave) {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:16px;";
+    overlay.innerHTML =
+      '<div style="background:#fff;color:#0f172a;border-radius:10px;padding:18px;width:100%;max-width:720px;box-shadow:0 20px 48px rgba(0,0,0,.45);">' +
+      '<div style="font-weight:700;font-size:15px;margin-bottom:10px;">Draw or Upload E-Signature — ' + label + '</div>' +
+      '<canvas id="hwSigCanvas" width="680" height="260" style="width:100%;height:260px;border:2px dashed #64748b;border-radius:8px;background:#f8fafc;touch-action:none;cursor:crosshair;"></canvas>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:10px;">' +
+      '<label class="btn btn-amber" style="background:#d97706;color:#fff;cursor:pointer;margin:0;">Upload PNG/JPG<input type="file" id="hwSigUpload" accept="image/*" style="display:none;"></label>' +
+      '<button type="button" id="hwSigClear" class="btn btn-dark">Clear</button>' +
+      '<button type="button" id="hwSigCancel" class="btn btn-red" style="background:#dc2626;color:#fff;">Cancel</button>' +
+      '<button type="button" id="hwSigSave" class="btn btn-green" style="background:#16a34a;color:#fff;">Apply Signature</button>' +
+      '</div></div>';
+    document.body.appendChild(overlay);
+    const canvas = document.getElementById("hwSigCanvas");
+    const ctx2d = canvas.getContext("2d");
+    ctx2d.strokeStyle = "#1d4ed8";
+    ctx2d.lineWidth = 2.6;
+    ctx2d.lineCap = "round";
+    if (existingDataUrl) {
+      const im = new Image();
+      im.onload = () => ctx2d.drawImage(im, 0, 0, canvas.width, canvas.height);
+      im.src = existingDataUrl;
+    }
+    let drawing = false;
+    const getPos = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const pt = e.touches ? e.touches[0] : e;
+      return { x: (pt.clientX - r.left) * (canvas.width / r.width), y: (pt.clientY - r.top) * (canvas.height / r.height) };
+    };
+    const start = (e) => { drawing = true; const p = getPos(e); ctx2d.beginPath(); ctx2d.moveTo(p.x, p.y); e.preventDefault(); };
+    const move = (e) => { if (!drawing) return; const p = getPos(e); ctx2d.lineTo(p.x, p.y); ctx2d.stroke(); e.preventDefault(); };
+    const stop = () => { drawing = false; };
+    canvas.onmousedown = start; canvas.onmousemove = move; window.addEventListener("mouseup", stop);
+    canvas.ontouchstart = start; canvas.ontouchmove = move; canvas.ontouchend = stop;
+    document.getElementById("hwSigClear").onclick = () => ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+    document.getElementById("hwSigCancel").onclick = () => overlay.remove();
+    document.getElementById("hwSigUpload").onchange = (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const im = new Image();
+        im.onload = () => { ctx2d.clearRect(0, 0, canvas.width, canvas.height); ctx2d.drawImage(im, 0, 0, canvas.width, canvas.height); };
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    };
+    document.getElementById("hwSigSave").onclick = () => { onSave(canvas.toDataURL("image/png")); overlay.remove(); };
+  }
+  window.openHotworkPtwForm = function (existingRec, preset, returnView) {
+    const eng = window.MFI_PTW_ENGINE;
+    if (!eng) return;
+    const ctx = eng.getActiveUserContext();
+    const body = document.getElementById("modalBody");
+    const titleEl = document.getElementById("modalTitle");
+    if (!body) return;
+    if (titleEl) titleEl.textContent = "MAERSK HOT WORK PERMIT — MFI-DVO-HSSE-PTW-05";
+
+    const records = eng.loadMasterPtwRecords();
+    const rec = existingRec || {
+      ptwNo: hwNextNumber(records),
+      permitKind: "HOTWORK",
+      permitTypes: new Array("Hot Work Permit"),
+      date: new Date().toLocaleDateString("en-US", { timeZone: "Asia/Manila" }),
+      contractor: (preset && preset.vendor) || ctx.contractor,
+      depot: (preset && preset.depot) || "Depot 1",
+      status: "DRAFT",
+      creatorName: ctx.name,
+      creatorRole: ctx.role,
+      trail: new Array(ctx.name + " (" + ctx.role + ")"),
+      fields: {}
+    };
+    const f = rec.fields || (rec.fields = {});
+    const isApprover = hwIsApprover(ctx.role);
+    const mon = hwNowManila();
+    const canApprove = isApprover;
+    const canComplete = isApprover || (rec.creatorName === ctx.name && rec.creatorRole === ctx.role && mon.isMondayUnlocked);
+
+    const typeChecks = HW_TYPES.map((t) => {
+      const chk = (f.hwTypes || []).includes(t) ? " checked" : "";
+      return '<label style="display:flex;align-items:center;gap:4px;font-size:11px;background:#0f172a;padding:4px 6px;border-radius:4px;"><input type="checkbox" data-hw-grp="types" value="' + t + '"' + chk + '> ' + t + '</label>';
+    }).join("");
+
+    const attChecks = HW_ATTACHMENTS.map((a) => {
+      const chk = (f.attachments || []).includes(a) ? " checked" : "";
+      return '<label style="display:flex;align-items:center;gap:4px;font-size:11px;background:#0f172a;padding:4px 6px;border-radius:4px;"><input type="checkbox" data-hw-grp="att" value="' + a + '"' + chk + '> ' + a + '</label>';
+    }).join("");
+
+    const cmRows = HW_CONTROL_MEASURES.map((lbl, idx) => {
+      const cur = (f.measures && f.measures[idx]) || { ans: "", rem: "" };
+      const radio = (v) => '<input type="radio" name="hw_cm_' + idx + '" value="' + v + '"' + (cur.ans === v ? " checked" : "") + '>';
+      return '<tr style="border-bottom:1px solid #334155;">' +
+        '<td style="padding:4px 6px;font-size:11px;">' + lbl + '</td>' +
+        '<td style="text-align:center;">' + radio("Yes") + '</td>' +
+        '<td style="text-align:center;">' + radio("No") + '</td>' +
+        '<td style="text-align:center;">' + radio("N/A") + '</td>' +
+        '<td style="padding:3px;"><input type="text" id="hw_cm_rem_' + idx + '" value="' + (cur.rem || "") + '" style="width:100%;font-size:11px;text-align:center;color:#60a5fa;"></td>' +
+        '</tr>';
+    }).join("");
+    const toolRows = new Array(0, 1, 2).map((i) => {
+      const t = (f.tools && f.tools[i]) || { desc: "", serial: "" };
+      return '<div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;">' +
+        '<input type="text" id="hw_tool_desc_' + i + '" placeholder="Power Tool ' + (i + 1) + ' Description" value="' + (t.desc || "") + '" style="text-align:center;color:#60a5fa;">' +
+        '<input type="text" id="hw_tool_ser_' + i + '" placeholder="Serial No." value="' + (t.serial || "") + '" style="text-align:center;color:#60a5fa;">' +
+        '</div>';
+    }).join("");
+
+    const workerRows = Array.from({ length: 30 }, (_, i) => {
+      const w = (f.workers && f.workers[i]) || { name: "", pos: "" };
+      return '<div style="display:grid;grid-template-columns:30px 1fr 1fr;gap:4px;align-items:center;">' +
+        '<span style="font-size:11px;color:#94a3b8;">' + (i + 1) + '.</span>' +
+        '<input type="text" id="hw_wk_nm_' + i + '" placeholder="Worker Name" value="' + (w.name || "") + '" style="font-size:11px;text-align:center;color:#60a5fa;">' +
+        '<input type="text" id="hw_wk_ps_' + i + '" placeholder="Position" value="' + (w.pos || "") + '" style="font-size:11px;text-align:center;color:#60a5fa;">' +
+        '</div>';
+    }).join("");
+
+    const sigBlockHtml = (prefix, heading, locked) => {
+      const dis = locked ? " disabled" : "";
+      const roles = new Array(
+        new Array("foreman", "Performing Authority / Foreman"),
+        new Array("hse", "HSE Officer"),
+        new Array("issuing", "Issuing Authority (Supervisor, PM)"),
+        new Array("approver", "HSSE Officer / Approver")
+      );
+      return '<div style="background:#0f172a;padding:10px;border-radius:8px;">' +
+        '<div style="font-weight:700;font-size:12px;margin-bottom:6px;">' + heading + (locked ? ' <span style="color:#f59e0b;">(Locked)</span>' : '') + '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">' +
+        roles.map((r) => {
+          const k = prefix + "_" + r[0];
+          const sig = f[k + "_sig"] || "";
+          const sigView = sig ? '<img src="' + sig + '" style="height:34px;max-width:120px;">' : '<span style="font-size:10px;color:#64748b;">No signature yet</span>';
+          return '<div style="background:#1e293b;padding:8px;border-radius:6px;display:flex;flex-direction:column;gap:4px;">' +
+            '<div style="font-size:11px;font-weight:700;">' + r[1] + '</div>' +
+            '<input type="text" id="hw_' + k + '_name" placeholder="Name" value="' + (f[k + "_name"] || "") + '"' + dis + ' style="font-size:11px;text-align:center;color:#60a5fa;">' +
+            '<div style="min-height:38px;border:1px dashed #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;">' + sigView + '</div>' +
+            '<button type="button" class="btn btn-sky" data-hw-sign="' + k + '" data-hw-lbl="' + r[1] + '"' + dis + '>E-Signature</button>' +
+            '<input type="text" id="hw_' + k + '_dt" placeholder="Date / Time" value="' + (f[k + "_dt"] || "") + '"' + dis + ' style="font-size:11px;text-align:center;color:#60a5fa;">' +
+            '</div>';
+        }).join("") + '</div></div>';
+    };
+    body.innerHTML =
+      '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;font-family:system-ui,-apple-system,sans-serif;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+      '<button type="button" id="hwBackBtn" class="btn btn-dark">← Back</button>' +
+      '<div style="font-size:12px;color:#94a3b8;">PTW No: <b style="color:#38bdf8;">' + rec.ptwNo + '</b> • Status: <b style="color:#fbbf24;">' + rec.status + '</b></div>' +
+      '</div>' +
+
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:#0f172a;padding:10px;border-radius:8px;">' +
+      '<div><label>Control No. (Fixed)</label><input type="text" value="MFI-DVO-HSSE-PTW-05" readonly style="text-align:center;color:#38bdf8;font-weight:700;"></div>' +
+      '<div><label>Work Permit No.</label><input type="text" value="' + rec.ptwNo + '" readonly style="text-align:center;color:#38bdf8;font-weight:700;"></div>' +
+      '<div><label>Date</label><input type="text" id="hw_date" value="' + (f.date || rec.date) + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Project Name</label><input type="text" id="hw_project" value="' + (f.project || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Specific Location</label><input type="text" id="hw_location" value="' + (f.location || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Company</label><input type="text" id="hw_company" value="' + (f.company || rec.contractor) + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '</div>' +
+
+      '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:#0f172a;padding:10px;border-radius:8px;">' +
+      '<div><label><input type="checkbox" id="hw_mobile_chk"' + (f.mobileChk ? " checked" : "") + '> MOBILE (Valid for 24 Hrs)</label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">' +
+      '<input type="text" id="hw_mobile_start" placeholder="Start Date/Time" value="' + (f.mobileStart || "") + '" style="text-align:center;color:#60a5fa;">' +
+      '<input type="text" id="hw_mobile_end" placeholder="End Date/Time" value="' + (f.mobileEnd || "") + '" style="text-align:center;color:#60a5fa;">' +
+      '</div></div>' +
+      '<div><label><input type="checkbox" id="hw_stat_chk"' + (f.statChk ? " checked" : "") + '> STATIONARY (Valid for 7 Days)</label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">' +
+      '<input type="text" id="hw_stat_start" placeholder="Start Date/Time" value="' + (f.statStart || "") + '" style="text-align:center;color:#60a5fa;">' +
+      '<input type="text" id="hw_stat_end" placeholder="End Date/Time" value="' + (f.statEnd || "") + '" style="text-align:center;color:#60a5fa;">' +
+      '</div></div></div>' +
+
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;display:flex;flex-direction:column;gap:8px;">' +
+      '<div><label>Specific Hot Works to be undertaken</label><input type="text" id="hw_scope" value="' + (f.scope || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + typeChecks + '<input type="text" id="hw_type_other" placeholder="Others (specify)" value="' + (f.typeOther || "") + '" style="width:160px;text-align:center;color:#60a5fa;"></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">' +
+      '<div><label>Welder/Operator (Name & Sign)</label><input type="text" id="hw_welder" value="' + (f.welder || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Watchman (Name & Sign)</label><input type="text" id="hw_watchman" value="' + (f.watchman || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '</div>' +
+      '<div style="font-weight:700;font-size:12px;">Power Tools To Be Used (1-3)</div>' + toolRows +
+      '</div>' +
+
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;display:flex;flex-direction:column;gap:6px;">' +
+      '<div style="font-weight:700;font-size:12px;">HAZARD IDENTIFICATION & RISK ASSESSMENT (Attachments)</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + attChecks + '<input type="text" id="hw_att_other" placeholder="Specify" value="' + (f.attOther || "") + '" style="width:160px;text-align:center;color:#60a5fa;"></div>' +
+      '</div>' +
+
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;overflow-x:auto;">' +
+      '<div style="font-weight:700;font-size:12px;margin-bottom:6px;">REQUIRED CONTROL MEASURES</div>' +
+      '<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#1e293b;font-size:11px;">' +
+      '<th style="padding:4px;text-align:left;">Control Measure</th><th>Yes</th><th>No</th><th>N/A</th><th>Remarks</th>' +
+      '</tr></thead><tbody>' + cmRows + '</tbody></table></div>' +
+
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">' +
+      '<div><label>Other permits in area that could interfere?</label><select id="hw_interfere" style="color:#60a5fa;"><option value="">--</option><option value="Yes"' + (f.interfere === "Yes" ? " selected" : "") + '>Yes</option><option value="No"' + (f.interfere === "No" ? " selected" : "") + '>No</option></select></div>' +
+      '<div><label>If so, specify</label><input type="text" id="hw_interfere_spec" value="' + (f.interfereSpec || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Other Permits or Certificate Required?</label><select id="hw_other_perm" style="color:#60a5fa;"><option value="">--</option><option value="Yes"' + (f.otherPerm === "Yes" ? " selected" : "") + '>Yes</option><option value="No"' + (f.otherPerm === "No" ? " selected" : "") + '>No</option></select></div>' +
+      '<div><label>Confined Space Work Permit No</label><input type="text" id="hw_cs_no" value="' + (f.csNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Electrical Work Permit No</label><input type="text" id="hw_el_no" value="' + (f.elNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Other Permit / Certificate</label><input type="text" id="hw_oth_no" value="' + (f.othNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '</div>' +
+
+      sigBlockHtml("iss", "ISSUER SIGNATORIES (Approval Stage)", !canApprove) +
+      sigBlockHtml("cmp", "COMPLETION SIGNATORIES (Work Completed Stage — No Cancellation Section)", !canComplete) +
+
+      '<div style="background:#0f172a;padding:10px;border-radius:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">LIST OF WORKERS (1-30)</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">' + workerRows + '</div></div>' +
+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">' +
+      '<button type="button" id="hwSubmitBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Submit & Forward to For APPROVED</button>' +
+      (canApprove ? '<button type="button" id="hwApproveBtn" class="btn btn-sky" style="background:#0284c7;color:#fff;">Approve Hotwork Permit (Forward to COMPLETION)</button>' : '') +
+      (canComplete ? '<button type="button" id="hwCompleteBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Mark Work Completed</button>' : '') +
+      '</div></div>';
+    const collectHwFields = () => {
+      const val = (id) => (document.getElementById(id) ? document.getElementById(id).value.trim() : "");
+      const chks = (grp) => Array.from(document.querySelectorAll('[data-hw-grp="' + grp + '"]:checked')).map((el) => el.value);
+      f.date = val("hw_date");
+      f.project = val("hw_project");
+      f.location = val("hw_location");
+      f.company = val("hw_company");
+      rec.contractor = f.company || rec.contractor;
+      f.mobileChk = Boolean(document.getElementById("hw_mobile_chk") && document.getElementById("hw_mobile_chk").checked);
+      f.mobileStart = val("hw_mobile_start");
+      f.mobileEnd = val("hw_mobile_end");
+      f.statChk = Boolean(document.getElementById("hw_stat_chk") && document.getElementById("hw_stat_chk").checked);
+      f.statStart = val("hw_stat_start");
+      f.statEnd = val("hw_stat_end");
+      f.scope = val("hw_scope");
+      f.hwTypes = chks("types");
+      f.typeOther = val("hw_type_other");
+      f.welder = val("hw_welder");
+      f.watchman = val("hw_watchman");
+      f.tools = new Array(0, 1, 2).map((i) => ({ desc: val("hw_tool_desc_" + i), serial: val("hw_tool_ser_" + i) }));
+      f.attachments = chks("att");
+      f.attOther = val("hw_att_other");
+      f.measures = HW_CONTROL_MEASURES.map((_, idx) => {
+        const sel = document.querySelector('input[name="hw_cm_' + idx + '"]:checked');
+        return { ans: sel ? sel.value : "", rem: val("hw_cm_rem_" + idx) };
+      });
+      f.interfere = val("hw_interfere");
+      f.interfereSpec = val("hw_interfere_spec");
+      f.otherPerm = val("hw_other_perm");
+      f.csNo = val("hw_cs_no");
+      f.elNo = val("hw_el_no");
+      f.othNo = val("hw_oth_no");
+      new Array("iss", "cmp").forEach((p) => {
+        new Array("foreman", "hse", "issuing", "approver").forEach((r) => {
+          const k = p + "_" + r;
+          f[k + "_name"] = val("hw_" + k + "_name");
+          f[k + "_dt"] = val("hw_" + k + "_dt");
+        });
+      });
+      f.workers = Array.from({ length: 30 }, (_, i) => ({ name: val("hw_wk_nm_" + i), pos: val("hw_wk_ps_" + i) }));
+    };
+
+    const persistHw = async (nextStatus, trailLabel) => {
+      collectHwFields();
+      rec.status = nextStatus;
+      rec.trail = rec.trail || [];
+      if (trailLabel) rec.trail.push(trailLabel + ": " + ctx.name + " (" + ctx.role + ") @ " + mon.stamp);
+      const list = eng.loadMasterPtwRecords();
+      const idx = list.findIndex((x) => x.ptwNo === rec.ptwNo);
+      if (idx > -1) list[idx] = rec; else list.push(rec);
+      await eng.saveMasterPtwRecords(list);
+    };
+
+    document.getElementById("hwBackBtn").onclick = () => eng.openUnifiedPtwLauncher(preset);
+    body.querySelectorAll("[data-hw-sign]").forEach((btn) => {
+      btn.onclick = () => {
+        collectHwFields();
+        const k = btn.dataset.hwSign;
+        hwSignPad(btn.dataset.hwLbl, f[k + "_sig"], (url) => {
+          f[k + "_sig"] = url;
+          window.openHotworkPtwForm(rec, preset, returnView);
+        });
+      };
+    });
+    document.getElementById("hwSubmitBtn").onclick = async () => {
+      await persistHw("FOR_APPROVED", "Submitted");
+      alert("Hotwork Permit " + rec.ptwNo + " submitted and forwarded to For APPROVED.");
+      eng.openUnifiedPtwLauncher(preset);
+    };
+    const appBtn = document.getElementById("hwApproveBtn");
+    if (appBtn) appBtn.onclick = async () => {
+      await persistHw("APPROVED", "Approved");
+      alert("Hotwork Permit " + rec.ptwNo + " approved and forwarded to COMPLETION.");
+      eng.openUnifiedPtwLauncher(preset);
+    };
+    const cmpBtn = document.getElementById("hwCompleteBtn");
+    if (cmpBtn) cmpBtn.onclick = async () => {
+      await persistHw("COMPLETED", "Completed");
+      alert("Hotwork Permit " + rec.ptwNo + " marked COMPLETED.");
+      eng.openUnifiedPtwLauncher(preset);
+    };
+    document.getElementById("entryModal").classList.add("open");
+  };
+  function buildHwDraggableItems(rec) {
+    const f = rec.fields || {};
+    const items = [];
+    const add = (id, label, text, x, y, size = 7.5, bold = false, img = "") => {
+      if (!text && !img) return;
+      items.push({ id, label, text: String(text || ""), x, y, size, bold, img });
+    };
+
+    // Header & Details
+    add("hw_ptwNo", "Work Permit No", rec.ptwNo, 505, 86, 7.5, true);
+    add("hw_date", "Date", f.date || rec.date, 505, 97, 7, false);
+    add("hw_project", "Project Name", f.project, 200, 121, 7.5, false);
+    add("hw_location", "Location", f.location, 200, 134, 7.5, false);
+    add("hw_company", "Company", f.company || rec.contractor, 200, 147, 7.5, true);
+    if (f.mobileChk) add("hw_mob_x", "Mobile X", "X", 358, 121, 8, true);
+    add("hw_mob_s", "Mobile Start", f.mobileStart, 470, 121, 6.8, false);
+    add("hw_mob_e", "Mobile End", f.mobileEnd, 540, 121, 6.8, false);
+    if (f.statChk) add("hw_stat_x", "Stationary X", "X", 358, 134, 8, true);
+    add("hw_stat_s", "Stat Start", f.statStart, 470, 134, 6.8, false);
+    add("hw_stat_e", "Stat End", f.statEnd, 540, 134, 6.8, false);
+
+    // Task Description & Tools
+    add("hw_scope", "Hot Works Scope", f.scope, 240, 172, 7.2, false);
+    const typeXs = new Array(88, 172, 255, 338, 418);
+    HW_TYPES.forEach((t, i) => {
+      if ((f.hwTypes || []).includes(t)) add("hw_tp_" + i, t, "X", typeXs[i], 195, 8, true);
+    });
+    add("hw_tp_oth", "Types Other", f.typeOther, 495, 195, 6.8, false);
+    add("hw_welder", "Welder", f.welder, 185, 212, 7, false);
+    add("hw_watchman", "Watchman", f.watchman, 185, 226, 7, false);
+    (f.tools || []).slice(0, 3).forEach((tl, i) => {
+      add("hw_tld_" + i, "Tool " + (i + 1), tl.desc, 415, 212 + i * 11, 6.8, false);
+      add("hw_tls_" + i, "Serial " + (i + 1), tl.serial, 520, 212 + i * 11, 6.8, false);
+    });
+
+    // Attachments
+    const attXs = new Array(75, 165, 265, 355, 425);
+    HW_ATTACHMENTS.forEach((a, i) => {
+      if ((f.attachments || []).includes(a)) add("hw_at_" + i, a, "X", attXs[i], 254, 8, true);
+    });
+    add("hw_at_oth", "Att Specify", f.attOther, 505, 254, 6.8, false);
+
+    // 18 Control Measures (Yes / No / N/A + Remarks)
+    (f.measures || []).slice(0, 18).forEach((m, i) => {
+      const y = 285 + i * 11.2;
+      if (m.ans === "Yes") add("hw_cm_y_" + i, "CM " + (i + 1) + " Yes", "X", 398, y, 7.5, true);
+      if (m.ans === "No") add("hw_cm_n_" + i, "CM " + (i + 1) + " No", "X", 422, y, 7.5, true);
+      if (m.ans === "N/A") add("hw_cm_na_" + i, "CM " + (i + 1) + " N/A", "X", 446, y, 7.5, true);
+      add("hw_cm_r_" + i, "CM " + (i + 1) + " Rem", m.rem, 515, y, 6.5, false);
+    });
+
+    // Cross References & Signatories & Workers
+    add("hw_int", "Interfere", f.interfere, 235, 502, 7, true);
+    add("hw_int_s", "Interfere Spec", f.interfereSpec, 435, 502, 6.8, false);
+    add("hw_othp", "Other Perm", f.otherPerm, 235, 515, 7, true);
+    add("hw_cs", "Confined No", f.csNo, 455, 515, 6.8, false);
+    add("hw_el", "Electrical No", f.elNo, 455, 526, 6.8, false);
+    add("hw_ot", "Other No", f.othNo, 455, 537, 6.8, false);
+
+    const colXs = new Array(110, 235, 365, 495);
+    new Array("iss", "cmp").forEach((p, pi) => {
+      const baseY = pi === 0 ? 565 : 620;
+      new Array("foreman", "hse", "issuing", "approver").forEach((r, ci) => {
+        const k = p + "_" + r, cx = colXs[ci];
+        if (f[k + "_sig"]) add("hw_" + k + "_sig", k + " Sig", "", cx, baseY + 12, 8, false, f[k + "_sig"]);
+        add("hw_" + k + "_nm", k + " Name", f[k + "_name"], cx, baseY, 6.8, true);
+        add("hw_" + k + "_dt", k + " DT", f[k + "_dt"], cx, baseY + 25, 6.5, false);
+      });
+    });
+
+    (f.workers || []).slice(0, 30).forEach((w, idx) => {
+      const isRight = idx >= 15, row = idx % 15, yRow = 672 + row * 9.6;
+      add("hw_wk_nm_" + idx, "Worker " + (idx + 1), w.name, isRight ? 365 : 142, yRow, 6.5, false);
+      add("hw_wk_ps_" + idx, "Pos " + (idx + 1), w.pos, isRight ? 495 : 228, yRow, 6.5, false);
+    });
+
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(HW_DRAG_LAYOUT_KEY) || "{}"); } catch (_) {}
+    items.forEach((it) => { if (saved[it.id]) { it.x = saved[it.id].x; it.y = saved[it.id].y; } });
+    return items;
+  }
+  window.openDraggableHotworkPreview = async function (rec) {
+    const scale = 1.45;
+    const tplBytes = await fetch(HW_PDF_URL + "?v=" + Date.now()).then((r) => r.ok ? r.arrayBuffer() : null);
+    if (!tplBytes) throw new Error("Could not load " + HW_PDF_URL);
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = document.querySelector('script[src*="pdf.min.js"]').src.replace("pdf.min.js", "pdf.worker.min.js");
+    }
+    const pdfDoc = await pdfjsLib.getDocument({ data: tplBytes }).promise;
+    const page = await pdfDoc.getPage(1);
+    const baseVp = page.getViewport({ scale: 1 });
+    const renderVp = page.getViewport({ scale });
+
+    const old = document.getElementById("mfiDragPreviewOverlay");
+    if (old) old.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "mfiDragPreviewOverlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.92);display:flex;flex-direction:column;align-items:center;overflow:auto;padding:12px;";
+    overlay.innerHTML =
+      '<div style="position:sticky;top:0;z-index:10;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">' +
+        '<span style="color:#f8fafc;font-weight:700;font-size:13px;">Hot Work PTW ' + rec.ptwNo + ' — Drag Any Detail to Arrange</span>' +
+        '<button type="button" id="hwDragLockBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Lock & Save Layout</button>' +
+        '<button type="button" id="hwDragResetBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Reset Positions</button>' +
+        '<button type="button" id="hwDragPrintBtn" class="btn btn-sky" style="background:#0284c7;color:#fff;">Print Preview / Save PDF</button>' +
+        '<button type="button" id="hwDragCloseBtn" class="btn btn-dark">Close</button>' +
+      '</div>' +
+      '<div style="position:relative;width:' + renderVp.width + 'px;height:' + renderVp.height + 'px;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.6);">' +
+        '<canvas id="hwDragCanvas" width="' + renderVp.width + '" height="' + renderVp.height + '" style="display:block;width:100%;height:100%;"></canvas>' +
+        '<div id="hwDragLayer" style="position:absolute;inset:0;"></div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    const canvas = document.getElementById("hwDragCanvas");
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport: renderVp }).promise;
+
+    const layer = document.getElementById("hwDragLayer");
+    const items = buildHwDraggableItems(rec);
+
+    items.forEach((it) => {
+      const el = document.createElement("div");
+      el.title = "Drag to move: " + it.label;
+      el.style.cssText =
+        "position:absolute;left:" + (it.x * scale) + "px;top:" + (it.y * scale) + "px;" +
+        "transform:translate(-50%,-50%);cursor:grab;user-select:none;white-space:nowrap;" +
+        "color:#1e3a8a;font-family:Helvetica,Arial,sans-serif;" +
+        "font-size:" + (it.size * scale) + "px;font-weight:" + (it.bold ? "700" : "500") + ";" +
+        "padding:1px 3px;border:1px dashed rgba(2,132,199,.45);border-radius:3px;background:rgba(255,255,255,.35);";
+      if (it.img) {
+        const im = document.createElement("img");
+        im.src = it.img;
+        im.style.cssText = "height:" + (24 * scale) + "px;width:auto;display:block;pointer-events:none;";
+        el.appendChild(im);
+      } else {
+        el.textContent = it.text;
+      }
+
+      el.onpointerdown = (ev) => {
+        ev.preventDefault();
+        el.setPointerCapture(ev.pointerId);
+        el.style.cursor = "grabbing";
+        el.style.borderColor = "#dc2626";
+        const startX = ev.clientX, startY = ev.clientY, origX = it.x, origY = it.y;
+        el.onpointermove = (mv) => {
+          it.x = Math.round((origX + (mv.clientX - startX) / scale) * 10) / 10;
+          it.y = Math.round((origY + (mv.clientY - startY) / scale) * 10) / 10;
+          el.style.left = (it.x * scale) + "px";
+          el.style.top = (it.y * scale) + "px";
+        };
+        el.onpointerup = () => {
+          el.style.cursor = "grab";
+          el.style.borderColor = "rgba(2,132,199,.45)";
+          el.onpointermove = null;
+          el.onpointerup = null;
+        };
+      };
+      layer.appendChild(el);
+    });
+
+    document.getElementById("hwDragLockBtn").onclick = () => {
+      const map = {};
+      items.forEach((it) => { map[it.id] = { x: it.x, y: it.y }; });
+      localStorage.setItem(HW_DRAG_LAYOUT_KEY, JSON.stringify(map));
+      alert("Hotwork Permit layout locked and saved!");
+    };
+
+    document.getElementById("hwDragResetBtn").onclick = () => {
+      if (!confirm("Reset all Hotwork Permit items back to default positions?")) return;
+      localStorage.removeItem(HW_DRAG_LAYOUT_KEY);
+      window.openDraggableHotworkPreview(rec);
+    };
+
+    document.getElementById("hwDragPrintBtn").onclick = () => {
+      const w = window.open("", "_blank");
+      if (!w) return alert("Please allow popups to open Print Preview.");
+      const imgData = canvas.toDataURL("image/png");
+      const clones = items.map((it) => {
+        const pxX = (it.x / baseVp.width) * 100;
+        const pxY = (it.y / baseVp.height) * 100;
+        if (it.img) {
+          return '<img src="' + it.img + '" style="position:absolute;left:' + pxX + '%;top:' + pxY + '%;transform:translate(-50%,-50%);height:34px;">';
+        }
+        return '<div style="position:absolute;left:' + pxX + '%;top:' + pxY + '%;transform:translate(-50%,-50%);color:#1e3a8a;font-family:Arial,sans-serif;font-size:' + (it.size * 1.32) + 'px;font-weight:' + (it.bold ? '700' : '500') + ';white-space:nowrap;">' + it.text.replace(/</g, "&lt;") + '</div>';
+      }).join("");
+      w.document.write(
+        '<!DOCTYPE html><html><head><title>Hot Work PTW ' + rec.ptwNo + '</title>' +
+        '<style>@page{size:A4 portrait;margin:0;}body{margin:0;}.sheet{position:relative;width:210mm;height:297mm;overflow:hidden;}.sheet img.bg{width:100%;height:100%;display:block;}</style>' +
+        '</head><body><div class="sheet"><img class="bg" src="' + imgData + '">' + clones + '</div>' +
+        '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>'
+      );
+      w.document.close();
+    };
+
+    document.getElementById("hwDragCloseBtn").onclick = () => overlay.remove();
+  };
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest("button");
+    if (!btn) return;
+    const txt = btn.textContent.trim();
+    if (txt === "Hotwork Permit") {
+      ev.stopImmediatePropagation();
+      window.openHotworkPtwForm(null, {}, null);
+      return;
+    }
+    if (btn.dataset.openPtw && btn.dataset.openPtw.startsWith("HW-")) {
+      ev.stopImmediatePropagation();
+      const target = window.MFI_PTW_ENGINE.loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.openPtw);
+      if (target) window.openHotworkPtwForm(target, {}, null);
+      return;
+    }
+    if (btn.dataset.viewPdf && btn.dataset.viewPdf.startsWith("HW-")) {
+      ev.stopImmediatePropagation();
+      const target = window.MFI_PTW_ENGINE.loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
+      if (target) window.openDraggableHotworkPreview(target);
+    }
+  }, true);
+})();
+</script>
 
 
 </body>
