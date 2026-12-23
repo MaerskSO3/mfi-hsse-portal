@@ -5868,9 +5868,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         '<input type="text" id="hw_wk_ps_' + i + '" placeholder="Position" value="' + (w.pos || "") + '" style="font-size:11px;text-align:center;color:#60a5fa;">' +
         '</div>';
     }).join("");
-
-    const sigBlockHtml = (prefix, heading, locked) => {
-      const dis = locked ? " disabled" : "";
+    const sigBlockHtml = (prefix, heading, sectionLocked) => {
       const roles = new Array(
         new Array("foreman", "Performing Authority / Foreman"),
         new Array("hse", "HSE Officer"),
@@ -5878,14 +5876,17 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         new Array("approver", "HSSE Officer / Approver")
       );
       return '<div style="background:#0f172a;padding:10px;border-radius:8px;">' +
-        '<div style="font-weight:700;font-size:12px;margin-bottom:6px;">' + heading + (locked ? ' <span style="color:#f59e0b;">(Locked)</span>' : '') + '</div>' +
+        '<div style="font-weight:700;font-size:12px;margin-bottom:6px;">' + heading + (sectionLocked ? ' <span style="color:#f59e0b;">(Locked until Monday 00:01)</span>' : '') + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">' +
         roles.map((r) => {
+          const boxLocked = sectionLocked || (prefix === "iss" && r[0] === "approver" && !canApprove);
+          const dis = boxLocked ? " disabled" : "";
+          const lockTag = boxLocked ? ' <span style="color:#f59e0b;font-size:10px;">(Locked)</span>' : "";
           const k = prefix + "_" + r[0];
           const sig = f[k + "_sig"] || "";
           const sigView = sig ? '<img src="' + sig + '" style="height:34px;max-width:120px;">' : '<span style="font-size:10px;color:#64748b;">No signature yet</span>';
           return '<div style="background:#1e293b;padding:8px;border-radius:6px;display:flex;flex-direction:column;gap:4px;">' +
-            '<div style="font-size:11px;font-weight:700;">' + r[1] + '</div>' +
+            '<div style="font-size:11px;font-weight:700;">' + r[1] + lockTag + '</div>' +
             '<input type="text" id="hw_' + k + '_name" placeholder="Name" value="' + (f[k + "_name"] || "") + '"' + dis + ' style="font-size:11px;text-align:center;color:#60a5fa;">' +
             '<div style="min-height:38px;border:1px dashed #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;">' + sigView + '</div>' +
             '<button type="button" class="btn btn-sky" data-hw-sign="' + k + '" data-hw-lbl="' + r[1] + '"' + dis + '>E-Signature</button>' +
@@ -5893,6 +5894,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
             '</div>';
         }).join("") + '</div></div>';
     };
+
     body.innerHTML =
       '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;font-family:system-ui,-apple-system,sans-serif;">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
@@ -5950,8 +5952,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       '<div><label>Electrical Work Permit No</label><input type="text" id="hw_el_no" value="' + (f.elNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Other Permit / Certificate</label><input type="text" id="hw_oth_no" value="' + (f.othNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '</div>' +
-
-      sigBlockHtml("iss", "ISSUER SIGNATORIES (Approval Stage)", !canApprove) +
+      sigBlockHtml("iss", "ISSUER SIGNATORIES (Approval Stage)", false) +
       sigBlockHtml("cmp", "COMPLETION SIGNATORIES (Work Completed Stage — No Cancellation Section)", !canComplete) +
 
       '<div style="background:#0f172a;padding:10px;border-radius:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">LIST OF WORKERS (1-30)</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">' + workerRows + '</div></div>' +
@@ -6042,6 +6043,25 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       alert("Hotwork Permit " + rec.ptwNo + " marked COMPLETED.");
       eng.openUnifiedPtwLauncher(preset);
     };
+        const stripHwEncoded = () => {
+      const host = document.getElementById("ptwOfficialFormHost");
+      if (!host) return;
+      host.querySelectorAll("table").forEach((tbl) => {
+        const ths = Array.from(tbl.querySelectorAll("thead th"));
+        const idx = ths.findIndex((th) => th.textContent.trim().toUpperCase().includes("ENCODED BY"));
+        if (idx > -1) {
+          ths[idx].remove();
+          tbl.querySelectorAll("tbody tr").forEach((tr) => { if (tr.children[idx]) tr.children[idx].remove(); });
+        }
+      });
+    };
+    stripHwEncoded();
+    const hwObs = new MutationObserver(() => {
+      if (!document.getElementById("ptwOfficialFormHost")) { hwObs.disconnect(); return; }
+      stripHwEncoded();
+    });
+    hwObs.observe(body, { childList: true, subtree: true });
+
     document.getElementById("entryModal").classList.add("open");
   };
   function buildHwDraggableItems(rec) {
