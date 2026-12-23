@@ -3858,9 +3858,9 @@ async function syncExistingSupabaseToGoogleSheet() {
 }
   function applyCompanyBrandingToHeader() {
     const logoUrl = centralState?.settings?.companyDetails?.logoUrl;
-    const emblem = document.querySelector(".brand-emblem");
+    const emblem = document.querySelector("header .logo-box, .logo-box, .brand-emblem");
     if (emblem && logoUrl) {
-      emblem.innerHTML = `<img src="${logoUrl}" alt="Company Logo" style="width:100%;height:100%;object-fit:contain;border-radius:6px" />`;
+      emblem.innerHTML = `<img src="${logoUrl}" alt="Company Logo" style="width:100%;height:100%;object-fit:contain;border-radius:6px;" />`;
       emblem.style.background = "transparent";
       emblem.style.border = "none";
     }
