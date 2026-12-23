@@ -4969,7 +4969,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           '<td style="padding:6px;">' + (r.trail || []).join(" → ") + "</td>" +
           '<td style="padding:6px;display:flex;flex-wrap:wrap;gap:4px;">' +
           '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
-          '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '"' + (canManagePtw ? "" : ' disabled title="Locked: HSSE Officer & Safety Champion only" style="opacity:.45;cursor:not-allowed;"') + ">" + (canManagePtw ? "PRINT PREVIEW / SAVE" : "🔒 PRINT PREVIEW / SAVE") + "</button>" +
+          '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">PRINT PREVIEW / SAVE</button>' +
           '<button type="button" class="btn btn-red" data-del-ptw="' + r.ptwNo + '"' + (canManagePtw ? ' style="background:#dc2626;color:#fff;"' : ' disabled title="Locked: HSSE Officer & Safety Champion only" style="background:#7f1d1d;color:#cbd5e1;opacity:.45;cursor:not-allowed;"') + ">" + (canManagePtw ? "Delete" : "🔒 Delete") + "</button>" +
           "</td>" +
           '<td style="padding:6px;">' +
@@ -5032,7 +5032,6 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     });
     body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
       btn.onclick = async () => {
-        if (!canManagePtw) return;
         try {
           const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
           if (!target) return;
