@@ -5466,11 +5466,11 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   async function openDraggablePtwPreview(rec) {
     const scale = 1.45;
     localStorage.removeItem(TEMPLATE_BYTES_KEY);
-    const tplBytes = await fetchMasterTemplateBytes();
+     const tplBytes = await getMasterTemplateBytes();
     if (!tplBytes) throw new Error("Could not load assets/ptw/master-ptw-page1.pdf");
 
     if (window.pdfjsLib) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://jsdelivr.net" + "/build/pdf.worker.min.js";
+      pdfjsLib.GlobalWorkerOptions.workerSrc = document.querySelector('script[src*="pdf.min.js"]').src.replace("pdf.min.js", "pdf.worker.min.js");
     }
     const pdfDoc = await pdfjsLib.getDocument({ data: tplBytes }).promise;
     const page = await pdfDoc.getPage(1);
