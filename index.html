@@ -6141,7 +6141,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(HW_DRAG_LAYOUT_KEY) || "{}"); } catch (_) {}
-    items.forEach((it) => { if (saved[it.id]) { it.x = saved[it.id].x; it.y = saved[it.id].y; } });
+       items.forEach((it) => { it.size = Math.max(4.5, (it.size || 7) - 1); if (saved[it.id]) { it.x = saved[it.id].x; it.y = saved[it.id].y; } });
     return items;
   }
   window.openDraggableHotworkPreview = async function (rec) {
