@@ -5165,27 +5165,55 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     }
     alert(actionKey + " permit tab will attach to the active Master PTW series once Master PTW is saved.");
   };
-  const PRECAUTION_ITEMS = [
-    "Job Hazard Analysis / HIRAC", "Safety Signage / Barricades", "Fire Extinguisher Ready",
-    "Area Cleared of Combustibles", "Atmospheric / Gas Testing", "Isolation / Lock-Out Tag-Out",
-    "Depressurized / Drained Lines", "Grounding / Bonding Checked", "Scaffold Inspected & Tagged",
-    "Fall Arrest / Lifeline Installed", "Rescue Plan & Standby Ready", "Valid Crane / Lifting Cert",
-    "Rigging Gear Inspected", "Outriggers Fully Extended", "Traffic Management Plan",
-    "Flagman / Spotter Assigned", "Underground Utilities Checked", "Shoring / Sloping Installed",
-    "Electrical Tools Inspected", "GFCI / ELCB Protection", "Illumination Adequate",
-    "Toolbox Meeting Conducted", "Adequate Ventilation", "Anchorage Point Verified"
-  ];
-  const CATEGORY_ITEMS = [
-    "Hot Work Permit", "Cold Work Permit", "Confined Space Entry Permit", "Electrical Work Permit",
-    "Lifting Permit", "Road Closure Work Permit", "Excavation Permit"
-  ];
-  const PPE_ITEMS = [
-    "Hard Hat with Chin Strap", "Safety Glasses / Goggles", "Face Shield",
-    "Ear Plugs / Muffs", "Dust / Chemical Respirator", "High-Visibility Vest",
-    "Safety Shoes / Boots", "Leather / Chemical Gloves", "Insulated Electrical Gloves",
-    "Full Body Harness", "Double Lanyard w/ Shock Absorber", "Welding Mask / Apron",
-    "Working Pants / Coverall", "Rain Coat"
-  ];
+  const PRECAUTION_ITEMS = new Array(
+    "Job Hazard Analysis / HIRAC",
+    "Signages and Barricades",
+    "Confined Space Entry Permit",
+    "Inspection and Tagging of Scaffolds",
+    "Excavation Pre-Inspection",
+    "Lock Out and Tag Out",
+    "Hot Work Permit",
+    "Fall Protection",
+    "Tools and Equipment in good condition",
+    "Fire and Emergency Equipment available",
+    "Traffic Management Plan",
+    "Required Certificates / Licenses",
+    "Toolbox Meeting and Attendance",
+    "Coordination, Consultation, Communication",
+    "Dust Control",
+    "Adequate Ventilation",
+    "Anchorage Point",
+    "Fall Arrest System",
+    "Adequate Illumination",
+    "Lifting Plan",
+    "Lifting Gears in good condition",
+    "Work Method Statement"
+  );
+  const CATEGORY_ITEMS = new Array(
+    "Hot Work",
+    "Working at Heights",
+    "Confined Space Entry",
+    "Lifting Operation",
+    "Electrical Works",
+    "Excavation Works",
+    "Cold Works"
+  );
+  const PPE_ITEMS = new Array(
+    "Hard Hat",
+    "Safety Glasses / Goggles",
+    "Face Shield",
+    "Safety Shoes",
+    "Reflective Vest",
+    "Ear Plugs",
+    "Dust Mask",
+    "Chemical Respirator",
+    "Cotton Gloves",
+    "Leather Gloves",
+    "Welding Mask",
+    "Welding Apron",
+    "Full Body Harness",
+    "Safety Raincoat"
+  );
 
   function buildCheckGridHtml(prefix, items, selectedList, otherVal) {
     const set = new Set(selectedList || []);
