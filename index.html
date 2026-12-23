@@ -4445,30 +4445,25 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
   const MASTER_PTW_STORE_KEY = "mfi_master_ptw_records_v1";
   const MASTER_PTW_SEQ_KEY = "mfi_master_ptw_seq_v1";
-  function getActiveUserContext() {
-    const headerUser = (document.getElementById("headerUserName")?.textContent || "").trim();
-    const roleBadge = (document.getElementById("roleTag")?.textContent || "").trim();
-    const rawRole =
-      (typeof isHsseOfficer === "function" && isHsseOfficer() ? "HSSE_OFFICER" : "") ||
-      roleBadge ||
-      (typeof readActiveRole === "function" && readActiveRole()) ||
-      (typeof detectHeaderRole === "function" && detectHeaderRole()) ||
-      (typeof getEffectiveRole === "function" && getEffectiveRole()) ||
-      "HSSE_OFFICER";
-    const role = String(rawRole).trim().toUpperCase().replace(/\s+/g, "_");
-    const userObj = window.currentUser || window.activeUser || {};
-    const name =
-      userObj.full_name ||
-      userObj.name ||
-      headerUser ||
-      role;
-    const contractor =
-      userObj.contractor ||
-      userObj.company ||
-      (typeof getUserAssignedContractor === "function" ? getUserAssignedContractor() : "") ||
-      "";
+   function getActiveUserContext() {
+    const email = String((typeof currentUser !== "undefined" && currentUser?.email) || "").trim().toLowerCase();
+    const badge = String(document.getElementById("userRoleBadge")?.textContent || "").trim().toUpperCase();
+    const rawRole = String(typeof currentRole !== "undefined" ? currentRole : "").trim().toUpperCase();
+    let role = rawRole || "VIEWER";
+    if (email === "maerskhsse.s03@gmail.com" || badge.includes("HSSE OFFICER") || role === "HSSE_OFFICER" || role === "OWNER") {
+      role = "HSSE_OFFICER";
+    } else if (badge.includes("SAFETY CHAMPION") || role === "SAFETY_CHAMPION") {
+      role = "SAFETY_CHAMPION";
+    } else if (badge.includes("SAFETY OFFICER") || role === "SAFETY_OFFICER") {
+      role = "SAFETY_OFFICER";
+    }
+    const name = (document.getElementById("statUser")?.textContent || "").trim() || email || role;
+    const contractor = (typeof getCurrentUserContractorScope === "function" && getCurrentUserContractorScope() !== "ALL")
+      ? getCurrentUserContractorScope()
+      : "";
     return { role, name, contractor };
   }
+
   const MASTER_PTW_YEAR_KEY = "mfi_master_ptw_year_v1";
   const CENTRAL_SYNC_KEY = "MFI_MASTER_PTW_CENTRAL_V1";
 
@@ -5009,15 +5004,26 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         }
       };
     });
-    body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
-      btn.onclick = () => {
+       body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
+      btn.onclick = async () => {
         const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
-        if (!target || !target.pdfBase64) return;
-        const bin = Uint8Array.from(atob(target.pdfBase64), (c) => c.charCodeAt(0));
-        const url = URL.createObjectURL(new Blob([bin], { type: "application/pdf" }));
-        window.open(url, "_blank");
+        if (!target) return;
+        btn.disabled = true;
+        btn.textContent = "Loading...";
+        try {
+          localStorage.removeItem(TEMPLATE_BYTES_KEY);
+          const freshBytes = await generateSingleMasterPdfBytes(target);
+          const url = URL.createObjectURL(new Blob([freshBytes], { type: "application/pdf" }));
+          window.open(url, "_blank");
+        } catch (err) {
+          alert("Could not load assets/ptw/master-ptw-page1.pdf: " + err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "View PDF";
+        }
       };
     });
+
     body.querySelectorAll("[data-del-ptw]").forEach((btn) => {
       btn.onclick = async () => {
         const ptwNo = btn.dataset.delPtw;
@@ -5042,7 +5048,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           r.status !== "COMPLETED" &&
           r.status !== "CANCELLED"
       );
-      if (blocked && ctx.role !== "HSSE_OFFICER") {
+            if (blocked && !isApproverOrChampion(ctx.role)) {
         alert(
           "You have an open Master PTW (" +
             blocked.ptwNo +
@@ -5076,11 +5082,10 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
     const f = rec.fields;
     const mondayInfo = nowManilaInfo();
-    const canApproveBlock = ctx.role === "HSSE_OFFICER" || isApproverOrChampion(ctx.role);
+        const canApproveBlock = isApproverOrChampion(ctx.role);
     const canCompleteBlock =
-      ctx.role === "HSSE_OFFICER" ||
+      isApproverOrChampion(ctx.role) ||
       (rec.creatorName === ctx.name && rec.creatorRole === ctx.role && mondayInfo.isMondayUnlocked);
-
     const body = document.getElementById("modalBody");
     const titleEl = document.getElementById("modalTitle");
     if (titleEl) titleEl.textContent = "Master PTW — " + rec.ptwNo + " (" + (mode || rec.status) + ")";
@@ -5208,7 +5213,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   }
   window.renderMasterPtwPage1Sections = function (mount, rec, ctx, canApproveBlock, canCompleteBlock) {
     const f = rec.fields;
-    const isHsse = ctx.role === "HSSE_OFFICER";
+    const isHsse = isApproverOrChampion(ctx.role);
     const equipRows = [0, 1, 2, 3].map((i) => {
       const item = (f.equipment && f.equipment[i]) || { desc: "", rigger: "" };
       const desc = typeof item === "string" ? item : item.desc || "";
