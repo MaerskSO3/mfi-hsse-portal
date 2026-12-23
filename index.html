@@ -4855,8 +4855,10 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
            if (precCols[col]) putCenter("X", precCols[col], 188 + row * 10.1, 7.5, true);
     });
     if (f.precOther && f.precOther !== "N/A") {
-      putCenter("X", 436, 188 + 6 * 10.1, 7.5, true);
-      putCenter(f.precOther, 505, 188 + 7 * 10.1, 6.5, false);
+      if (!precSet.has("Others: Please specify")) {
+        putCenter("X", 436, 188 + 6 * 10.1, 7.5, true);
+      }
+      putCenter(f.precOther, 515, 188 + 6 * 10.1, 6.5, false);
     }
 
     // Permit Category Checkboxes (2 cols x 4 rows)
@@ -4968,7 +4970,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           '<td style="padding:6px;">' + (r.trail || []).join(" → ") + "</td>" +
           '<td style="padding:6px;display:flex;gap:4px;">' +
           '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
-          '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">View PDF</button>' +
+          '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">PRINT PREVIEW / SAVE</button>' +
           (isHsseOwner
             ? '<button type="button" class="btn btn-red" style="background:#dc2626;color:#fff;" data-del-ptw="' + r.ptwNo + '">Delete</button>'
             : "") +
@@ -5007,17 +5009,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
         if (!target) return;
         btn.disabled = true;
-        btn.textContent = "Loading...";
-        try {
-          localStorage.removeItem(TEMPLATE_BYTES_KEY);
-          const freshBytes = await generateSingleMasterPdfBytes(target);
-          const url = URL.createObjectURL(new Blob([freshBytes], { type: "application/pdf" }));
-          window.open(url, "_blank");
+               btn.textContent = "Loading...";
+                await openDraggablePtwPreview(target);
         } catch (err) {
-          alert("Could not load assets/ptw/master-ptw-page1.pdf: " + err.message);
+          alert("Could not open Print Preview: " + (err && err.message ? err.message : err));
         } finally {
           btn.disabled = false;
-          btn.textContent = "View PDF";
+          btn.textContent = "PRINT PREVIEW / SAVE";
         }
       };
     });
@@ -5365,6 +5363,222 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     f.wsoDate = val("f_wsoDate");
     f.wsoTime = val("f_wsoTime");
   };
+    const DRAG_LAYOUT_KEY = "mfi_ptw_drag_layout_v1";
+
+  function loadSavedDragLayout() {
+    try { return JSON.parse(localStorage.getItem(DRAG_LAYOUT_KEY) || "{}"); } catch (_) { return {}; }
+  }
+  function buildDraggableItems(rec) {
+    const f = rec.fields || {};
+    const items = [];
+    const add = (id, label, text, x, y, size = 8, bold = false, img = "") => {
+      if (!text && !img) return;
+      items.push({ id, label, text: String(text || ""), x, y, size, bold, img });
+    };
+
+    add("docNo", "Doc No", "MFI-DVO-HSSE-PTW-04", 516, 54, 7, true);
+    add("ptwNo", "PTW No", rec.ptwNo, 516, 84, 7.5, true);
+    add("wmsNo", "WMS No", f.wmsNo, 516, 92, 7, false);
+    add("hiracNo", "HIRAC No", f.hiracNo, 516, 100, 7, false);
+    add("companyName", "Company", f.companyName || rec.contractor, 215, 128, 8, true);
+    add("dateIssued", "Date Issued", f.dateIssued, 456, 128, 7.5, false);
+    add("jobScope", "Job Scope", f.jobScope, 198, 148, 7.5, false);
+    add("location", "Location", f.location, 435, 148, 7.5, false);
+    add("durationFrom", "From", f.durationFrom, 135, 169, 7, false);
+    add("durationTo", "To", f.durationTo, 265, 169, 7, false);
+    add("manpower", "Manpower", f.manpower, 435, 168, 7.5, false);
+    const precAll = typeof PRECAUTION_ITEMS !== "undefined" ? PRECAUTION_ITEMS : [];
+    const precSet = new Set(f.precautions || []);
+    const precCols = new Array(78, 257, 436);
+    precAll.forEach((lbl, idx) => {
+      if (!precSet.has(lbl)) return;
+      const col = Math.floor(idx / 8), row = idx % 8;
+      if (precCols[col]) add("prec_" + idx, lbl, "X", precCols[col], 188 + row * 10.1, 8, true);
+    });
+    if (f.precOther && f.precOther !== "N/A") {
+      if (!precSet.has("Others: Please specify")) add("prec_other_x", "Prec Other X", "X", 436, 188 + 6 * 10.1, 8, true);
+      add("prec_other_txt", "Prec Other Text", f.precOther, 515, 188 + 6 * 10.1, 6.8, false);
+    }
+
+    const catAll = typeof CATEGORY_ITEMS !== "undefined" ? CATEGORY_ITEMS : [];
+    const catSet = new Set(f.categories || []);
+     const catCols = new Array(78, 316);
+    catAll.forEach((lbl, idx) => {
+      if (!catSet.has(lbl)) return;
+      const col = Math.floor(idx / 4), row = idx % 4;
+      if (catCols[col]) add("cat_" + idx, lbl, "X", catCols[col], 266 + row * 10, 8, true);
+    });
+    if (f.catOther && f.catOther !== "N/A") {
+      add("cat_other_x", "Cat Other X", "X", 316, 266 + 3 * 10, 8, true);
+      add("cat_other_txt", "Cat Other Text", f.catOther, 465, 266 + 3 * 10, 6.8, false);
+    }
+
+    const ppeAll = typeof PPE_ITEMS !== "undefined" ? PPE_ITEMS : [];
+    const ppeSet = new Set(f.ppe || []);
+     const ppeCols = new Array(78, 178, 272);
+    ppeAll.forEach((lbl, idx) => {
+      if (!ppeSet.has(lbl)) return;
+      const col = Math.floor(idx / 5), row = idx % 5;
+      if (ppeCols[col]) add("ppe_" + idx, lbl, "X", ppeCols[col], 331 + row * 13.4, 8, true);
+    });
+    if (f.ppeOther && f.ppeOther !== "N/A") {
+      add("ppe_other_x", "PPE Other X", "X", 272, 331 + 3 * 13.4, 8, true);
+      add("ppe_other_txt", "PPE Other Text", f.ppeOther, 326, 331 + 4 * 13.4, 6.5, false);
+    }
+
+    (f.equipment || []).slice(0, 4).forEach((eq, i) => {
+      const desc = typeof eq === "string" ? eq : (eq && eq.desc) || "";
+      const rig = typeof eq === "string" ? "" : (eq && eq.rigger) || "";
+      add("eq_desc_" + i, "Equip " + (i + 1), desc, 412, 333 + i * 13.5, 7.2, false);
+      add("eq_rig_" + i, "Rigger " + (i + 1), rig, 498, 333 + i * 13.5, 7.2, false);
+    });
+    const sigRows = new Array(
+      new Array("app", f.applicantSig, 300, 412, f.applicantName, 300, 427, f.applicantDateTime, 455, 408, f.applicantContact, 455, 428),
+      new Array("hse", f.hseOfficerSig, 118, 450, f.hseOfficerName, 118, 464, f.hseOfficerDateTime, 198, 455, f.hseOfficerContact, 198, 468),
+      new Array("sup", f.supervisorSig, 282, 450, f.supervisorName, 282, 464, f.supervisorDateTime, 360, 455, f.supervisorContact, 360, 468),
+      new Array("mae", f.maerskHsseSig, 435, 450, f.maerskHsseName, 435, 464, f.maerskDateTime, 505, 455, f.maerskContact, 505, 468),
+      new Array("cmp", f.completedSig, 148, 492, f.completedName, 148, 506, f.completedDateTime, 298, 502, f.completedContact, 455, 502),
+      new Array("wso", f.wsoSig, 148, 556, f.wsoAuthority, 148, 568, f.wsoDate, 298, 568, f.wsoTime, 455, 568)
+    );
+    sigRows.forEach((r) => {
+      const k = r[0], sig = r[1], sx = r[2], sy = r[3], nm = r[4], nx = r[5], ny = r[6], dt = r[7], dx = r[8], dy = r[9], ct = r[10], cx = r[11], cy = r[12];
+      if (sig) add(k + "_sig", k.toUpperCase() + " Sig", "", sx, sy, 8, false, sig);
+      add(k + "_nm", k.toUpperCase() + " Name", nm, nx, ny, 7, true);
+      add(k + "_dt", k.toUpperCase() + " Date", dt, dx, dy, 6.8, false);
+      add(k + "_ct", k.toUpperCase() + " Contact", ct, cx, cy, 6.8, false);
+    });
+
+    (f.workers || []).slice(0, 30).forEach((w, idx) => {
+      const wName = typeof w === "string" ? w : (w && w.name) || "";
+      const wPos = typeof w === "string" ? "" : (w && w.pos) || "";
+      const isRight = idx >= 15, row = idx % 15, yRow = 627 + row * 10.2;
+      add("wk_nm_" + idx, "Worker " + (idx + 1), wName, isRight ? 365 : 142, yRow, 6.8, false);
+      add("wk_ps_" + idx, "Pos " + (idx + 1), wPos, isRight ? 495 : 228, yRow, 6.8, false);
+    });
+
+    const saved = loadSavedDragLayout();
+    items.forEach((it) => {
+      if (saved[it.id]) { it.x = saved[it.id].x; it.y = saved[it.id].y; }
+    });
+    return items;
+  }
+  async function openDraggablePtwPreview(rec) {
+    const scale = 1.45;
+    localStorage.removeItem(TEMPLATE_BYTES_KEY);
+    const tplBytes = await fetchMasterTemplateBytes();
+    if (!tplBytes) throw new Error("Could not load assets/ptw/master-ptw-page1.pdf");
+
+    if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://jsdelivr.net" + "/build/pdf.worker.min.js";
+    }
+    const pdfDoc = await pdfjsLib.getDocument({ data: tplBytes }).promise;
+    const page = await pdfDoc.getPage(1);
+    const baseVp = page.getViewport({ scale: 1 });
+    const renderVp = page.getViewport({ scale });
+
+    const old = document.getElementById("mfiDragPreviewOverlay");
+    if (old) old.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "mfiDragPreviewOverlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.92);display:flex;flex-direction:column;align-items:center;overflow:auto;padding:12px;";
+    overlay.innerHTML =
+      '<div id="mfiDragToolbar" style="position:sticky;top:0;z-index:10;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">' +
+        '<span style="color:#f8fafc;font-weight:700;font-size:13px;">PTW ' + rec.ptwNo + ' — Drag Any Detail to Arrange</span>' +
+        '<button type="button" id="mfiDragLockBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Lock & Save Layout</button>' +
+        '<button type="button" id="mfiDragResetBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Reset Positions</button>' +
+        '<button type="button" id="mfiDragPrintBtn" class="btn btn-sky" style="background:#0284c7;color:#fff;">Print Preview / Save PDF</button>' +
+        '<button type="button" id="mfiDragCloseBtn" class="btn btn-dark">Close</button>' +
+      '</div>' +
+      '<div id="mfiDragSheet" style="position:relative;width:' + renderVp.width + 'px;height:' + renderVp.height + 'px;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.6);">' +
+        '<canvas id="mfiDragCanvas" width="' + renderVp.width + '" height="' + renderVp.height + '" style="display:block;width:100%;height:100%;"></canvas>' +
+        '<div id="mfiDragLayer" style="position:absolute;inset:0;"></div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    const canvas = document.getElementById("mfiDragCanvas");
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport: renderVp }).promise;
+
+    const layer = document.getElementById("mfiDragLayer");
+    const items = buildDraggableItems(rec);
+
+    items.forEach((it) => {
+      const el = document.createElement("div");
+      el.dataset.itemId = it.id;
+      el.title = "Drag to move: " + it.label;
+      el.style.cssText =
+        "position:absolute;left:" + (it.x * scale) + "px;top:" + (it.y * scale) + "px;" +
+        "transform:translate(-50%,-50%);cursor:grab;user-select:none;white-space:nowrap;" +
+        "color:#1e3a8a;font-family:Helvetica,Arial,sans-serif;" +
+        "font-size:" + (it.size * scale) + "px;font-weight:" + (it.bold ? "700" : "500") + ";" +
+        "padding:1px 3px;border:1px dashed rgba(2,132,199,.45);border-radius:3px;background:rgba(255,255,255,.35);";
+      if (it.img) {
+        const im = document.createElement("img");
+        im.src = it.img;
+        im.style.cssText = "height:" + (24 * scale) + "px;width:auto;display:block;pointer-events:none;";
+        el.appendChild(im);
+      } else {
+        el.textContent = it.text;
+      }
+
+      el.onpointerdown = (ev) => {
+        ev.preventDefault();
+        el.setPointerCapture(ev.pointerId);
+        el.style.cursor = "grabbing";
+        el.style.borderColor = "#dc2626";
+        const startX = ev.clientX, startY = ev.clientY;
+        const origX = it.x, origY = it.y;
+        el.onpointermove = (mv) => {
+          it.x = Math.round((origX + (mv.clientX - startX) / scale) * 10) / 10;
+          it.y = Math.round((origY + (mv.clientY - startY) / scale) * 10) / 10;
+          el.style.left = (it.x * scale) + "px";
+          el.style.top = (it.y * scale) + "px";
+        };
+        el.onpointerup = () => {
+          el.style.cursor = "grab";
+          el.style.borderColor = "rgba(2,132,199,.45)";
+          el.onpointermove = null;
+          el.onpointerup = null;
+        };
+      };
+      layer.appendChild(el);
+    });
+
+    document.getElementById("mfiDragLockBtn").onclick = () => {
+      const map = {};
+      items.forEach((it) => { map[it.id] = { x: it.x, y: it.y }; });
+      localStorage.setItem(DRAG_LAYOUT_KEY, JSON.stringify(map));
+      alert("Layout locked and saved for all PTW previews!");
+    };
+
+    document.getElementById("mfiDragResetBtn").onclick = () => {
+      if (!confirm("Reset all dragged items back to default positions?")) return;
+      localStorage.removeItem(DRAG_LAYOUT_KEY);
+      openDraggablePtwPreview(rec);
+    };
+
+    document.getElementById("mfiDragPrintBtn").onclick = () => {
+      const w = window.open("", "_blank");
+      if (!w) return alert("Please allow popups to open Print Preview.");
+      const imgData = canvas.toDataURL("image/png");
+      const clones = items.map((it) => {
+        const pxX = (it.x / baseVp.width) * 100;
+        const pxY = (it.y / baseVp.height) * 100;
+        if (it.img) {
+          return '<img src="' + it.img + '" style="position:absolute;left:' + pxX + '%;top:' + pxY + '%;transform:translate(-50%,-50%);height:34px;">';
+        }
+        return '<div style="position:absolute;left:' + pxX + '%;top:' + pxY + '%;transform:translate(-50%,-50%);color:#1e3a8a;font-family:Arial,sans-serif;font-size:' + (it.size * 1.32) + 'px;font-weight:' + (it.bold ? '700' : '500') + ';white-space:nowrap;">' + it.text.replace(/</g, "&lt;") + '</div>';
+      }).join("");
+      w.document.write(
+        '<!DOCTYPE html><html><head><title>PTW ' + rec.ptwNo + '</title>' +
+        '<style>@page{size:A4 portrait;margin:0;}body{margin:0;}.sheet{position:relative;width:210mm;height:297mm;overflow:hidden;}.sheet img.bg{width:100%;height:100%;display:block;}</style>' +
+        '</head><body><div class="sheet"><img class="bg" src="' + imgData + '">' + clones + '</div>' +
+        '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>'
+      );
+      w.document.close();
+    };
+
+    document.getElementById("mfiDragCloseBtn").onclick = () => overlay.remove();
+  }
 
   window.MFI_PTW_ENGINE = {
     getActiveUserContext,
