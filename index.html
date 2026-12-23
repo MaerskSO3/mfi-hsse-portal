@@ -4830,84 +4830,82 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         color: blue
       });
     };
-
     // Header right block (Control No fixed, Rev/Eff blank, PTW No auto-series, WMS & HIRAC editable)
-    putCenter("MFI-DVO-HSSE-PTW-04", 516, 61, 6.8, true);
-    putCenter(rec.ptwNo, 516, 83, 7.2, true);
-    putCenter(f.wmsNo, 516, 91, 7.0, false);
-    putCenter(f.hiracNo, 516, 99, 7.0, false);
+    putCenter("MFI-DVO-HSSE-PTW-04", 516, 54, 6.8, true);
+    putCenter(rec.ptwNo, 516, 84, 7.2, true);
+    putCenter(f.wmsNo, 516, 92, 7.0, false);
+    putCenter(f.hiracNo, 516, 100, 7.0, false);
 
     // Work Application
-    putCenter(f.companyName || rec.contractor, 215, 124, 7.5, true);
-    putCenter(f.dateIssued, 456, 124, 7.5, false);
-    putCenter(f.jobScope, 198, 144, 7.2, false);
-    putCenter(f.location, 435, 144, 7.2, false);
-    putCenter(f.durationFrom, 135, 164, 7.0, false);
-    putCenter(f.durationTo, 265, 164, 7.0, false);
-    putCenter(f.manpower, 435, 164, 7.2, false);
-
+    putCenter(f.companyName || rec.contractor, 215, 128, 7.5, true);
+    putCenter(f.dateIssued, 456, 128, 7.5, false);
+    putCenter(f.jobScope, 198, 148, 7.2, false);
+    putCenter(f.location, 435, 148, 7.2, false);
+    putCenter(f.durationFrom, 135, 169, 7.0, false);
+    putCenter(f.durationTo, 265, 169, 7.0, false);
+    putCenter(f.manpower, 435, 168, 7.2, false);
     // Precautions Checkboxes (3 cols x 8 rows)
     const precAll = typeof PRECAUTION_ITEMS !== "undefined" ? PRECAUTION_ITEMS : [];
     const precSet = new Set(f.precautions || []);
-        const precCols = new Array(78, 257, 436);
+    const precCols = new Array(78, 257, 436);
     precAll.forEach((lbl, idx) => {
       if (!precSet.has(lbl)) return;
       const col = Math.floor(idx / 8);
       const row = idx % 8;
-      if (precCols[col]) putCenter("X", precCols[col], 188 + row * 9.5, 7.5, true);
+      if (precCols[col]) putCenter("X", precCols[col], 181 + row * 9.5, 7.5, true);
     });
     if (f.precOther && f.precOther !== "N/A") {
-      putCenter("X", 436, 188 + 6 * 9.5, 7.5, true);
-      putCenter(f.precOther, 505, 188 + 7 * 9.5, 6.5, false);
+      putCenter("X", 436, 181 + 6 * 9.5, 7.5, true);
+      putCenter(f.precOther, 505, 181 + 7 * 9.5, 6.5, false);
     }
 
     // Permit Category Checkboxes (2 cols x 4 rows)
     const catAll = typeof CATEGORY_ITEMS !== "undefined" ? CATEGORY_ITEMS : [];
     const catSet = new Set(f.categories || []);
-        const catCols = new Array(78, 316);
+    const catCols = new Array(78, 316);
     catAll.forEach((lbl, idx) => {
       if (!catSet.has(lbl)) return;
       const col = Math.floor(idx / 4);
       const row = idx % 4;
-      if (catCols[col]) putCenter("X", catCols[col], 274 + row * 10, 7.5, true);
+      if (catCols[col]) putCenter("X", catCols[col], 266 + row * 10, 7.5, true);
     });
     if (f.catOther && f.catOther !== "N/A") {
-      putCenter("X", 316, 274 + 3 * 10, 7.5, true);
-      putCenter(f.catOther, 465, 274 + 3 * 10, 6.5, false);
+      putCenter("X", 316, 266 + 3 * 10, 7.5, true);
+      putCenter(f.catOther, 465, 266 + 3 * 10, 6.5, false);
     }
 
     // PPE Checkboxes (3 cols x 5 rows)
     const ppeAll = typeof PPE_ITEMS !== "undefined" ? PPE_ITEMS : [];
     const ppeSet = new Set(f.ppe || []);
-       const ppeCols = new Array(78, 178, 272);
+    const ppeCols = new Array(78, 178, 272);
     ppeAll.forEach((lbl, idx) => {
       if (!ppeSet.has(lbl)) return;
       const col = Math.floor(idx / 5);
       const row = idx % 5;
-      if (ppeCols[col]) putCenter("X", ppeCols[col], 335 + row * 12.5, 7.5, true);
+      if (ppeCols[col]) putCenter("X", ppeCols[col], 325 + row * 12.5, 7.5, true);
     });
     if (f.ppeOther && f.ppeOther !== "N/A") {
-      putCenter("X", 272, 335 + 3 * 12.5, 7.5, true);
-      putCenter(f.ppeOther, 326, 335 + 4 * 12.5, 6.2, false);
+      putCenter("X", 272, 325 + 3 * 12.5, 7.5, true);
+      putCenter(f.ppeOther, 326, 325 + 4 * 12.5, 6.2, false);
     }
 
     // Equipment 1-4
     (f.equipment || []).slice(0, 4).forEach((eq, i) => {
       const desc = typeof eq === "string" ? eq : (eq && eq.desc) || "";
       const rig = typeof eq === "string" ? "" : (eq && eq.rigger) || "";
-      putCenter(desc, 412, 344 + i * 13.5, 7.0, false);
-      putCenter(rig, 498, 344 + i * 13.5, 7.0, false);
+      putCenter(desc, 412, 333 + i * 13.5, 7.0, false);
+      putCenter(rig, 498, 333 + i * 13.5, 7.0, false);
     });
 
     // Permit Conditions, Approvals, Work Completed, Cancellation / WSO text + draggable E-Signatures
     const pos = f.sigPos || {};
     const sigBoxes = [
-      [f.applicantSig, "applicant", 300, 424, f.applicantName, 300, 439, f.applicantDateTime, 455, 422, f.applicantContact, 455, 439],
-      [f.hseOfficerSig, "hse", 118, 462, f.hseOfficerName, 118, 476, f.hseOfficerDateTime, 198, 462, f.hseOfficerContact, 198, 476],
-      [f.supervisorSig, "sup", 282, 462, f.supervisorName, 282, 476, f.supervisorDateTime, 360, 462, f.supervisorContact, 360, 476],
-      [f.maerskHsseSig, "maersk", 468, 462, f.maerskHsseName, 468, 476, f.maerskDateTime, 468, 452, f.maerskContact, 468, 484],
-      [f.completedSig, "comp", 148, 502, f.completedName, 148, 516, f.completedDateTime, 298, 512, f.completedContact, 455, 512],
-      [f.wsoSig, "wso", 148, 566, f.wsoAuthority, 148, 578, f.wsoDate, 298, 578, f.wsoTime, 455, 578]
+      [f.applicantSig, "applicant", 300, 412, f.applicantName, 300, 427, f.applicantDateTime, 455, 408, f.applicantContact, 455, 428],
+      [f.hseOfficerSig, "hse", 118, 452, f.hseOfficerName, 118, 467, f.hseOfficerDateTime, 198, 451, f.hseOfficerContact, 198, 467],
+      [f.supervisorSig, "sup", 282, 452, f.supervisorName, 282, 467, f.supervisorDateTime, 360, 451, f.supervisorContact, 360, 467],
+      [f.maerskHsseSig, "maersk", 468, 452, f.maerskHsseName, 468, 467, f.maerskDateTime, 468, 444, f.maerskContact, 468, 474],
+      [f.completedSig, "comp", 148, 492, f.completedName, 148, 506, f.completedDateTime, 298, 502, f.completedContact, 455, 502],
+      [f.wsoSig, "wso", 148, 556, f.wsoAuthority, 148, 568, f.wsoDate, 298, 568, f.wsoTime, 455, 568]
     ];
 
     for (const [sigUrl, key, sx0, sy0, nm, nx, ny, dt, dtx, dty, ct, ctx0, cty0] of sigBoxes) {
@@ -4933,7 +4931,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       const wPos = typeof w === "string" ? "" : (w && w.pos) || "";
       const isRight = idx >= 15;
       const row = idx % 15;
-      const yRow = 626 + row * 9.5;
+           const yRow = 617 + row * 9.5;
       putCenter(wName, isRight ? 365 : 142, yRow, 6.5, false);
       putCenter(wPos, isRight ? 495 : 228, yRow, 6.5, false);
     });
