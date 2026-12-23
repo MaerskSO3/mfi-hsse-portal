@@ -5466,7 +5466,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   async function openDraggablePtwPreview(rec) {
     const scale = 1.45;
     localStorage.removeItem(TEMPLATE_BYTES_KEY);
-     const tplBytes = await getMasterTemplateBytes();
+      const tplBytes = await fetch("./assets/ptw/master-ptw-page1.pdf?v=" + Date.now()).then((r) => r.ok ? r.arrayBuffer() : null);  
     if (!tplBytes) throw new Error("Could not load assets/ptw/master-ptw-page1.pdf");
 
     if (window.pdfjsLib) {
