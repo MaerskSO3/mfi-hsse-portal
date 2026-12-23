@@ -4852,11 +4852,11 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       if (!precSet.has(lbl)) return;
       const col = Math.floor(idx / 8);
       const row = idx % 8;
-      if (precCols[col]) putCenter("X", precCols[col], 181 + row * 9.5, 7.5, true);
+           if (precCols[col]) putCenter("X", precCols[col], 188 + row * 10.1, 7.5, true);
     });
     if (f.precOther && f.precOther !== "N/A") {
-      putCenter("X", 436, 181 + 6 * 9.5, 7.5, true);
-      putCenter(f.precOther, 505, 181 + 7 * 9.5, 6.5, false);
+      putCenter("X", 436, 188 + 6 * 10.1, 7.5, true);
+      putCenter(f.precOther, 505, 188 + 7 * 10.1, 6.5, false);
     }
 
     // Permit Category Checkboxes (2 cols x 4 rows)
@@ -4882,11 +4882,11 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       if (!ppeSet.has(lbl)) return;
       const col = Math.floor(idx / 5);
       const row = idx % 5;
-      if (ppeCols[col]) putCenter("X", ppeCols[col], 325 + row * 12.5, 7.5, true);
+          if (ppeCols[col]) putCenter("X", ppeCols[col], 331 + row * 13.4, 7.5, true);
     });
     if (f.ppeOther && f.ppeOther !== "N/A") {
-      putCenter("X", 272, 325 + 3 * 12.5, 7.5, true);
-      putCenter(f.ppeOther, 326, 325 + 4 * 12.5, 6.2, false);
+      putCenter("X", 272, 331 + 3 * 13.4, 7.5, true);
+      putCenter(f.ppeOther, 326, 331 + 4 * 13.4, 6.2, false);
     }
 
     // Equipment 1-4
@@ -4900,10 +4900,10 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     // Permit Conditions, Approvals, Work Completed, Cancellation / WSO text + draggable E-Signatures
     const pos = f.sigPos || {};
     const sigBoxes = [
-      [f.applicantSig, "applicant", 300, 412, f.applicantName, 300, 427, f.applicantDateTime, 455, 408, f.applicantContact, 455, 428],
-      [f.hseOfficerSig, "hse", 118, 452, f.hseOfficerName, 118, 467, f.hseOfficerDateTime, 198, 451, f.hseOfficerContact, 198, 467],
-      [f.supervisorSig, "sup", 282, 452, f.supervisorName, 282, 467, f.supervisorDateTime, 360, 451, f.supervisorContact, 360, 467],
-      [f.maerskHsseSig, "maersk", 468, 452, f.maerskHsseName, 468, 467, f.maerskDateTime, 468, 444, f.maerskContact, 468, 474],
+           [f.applicantSig, "applicant", 300, 412, f.applicantName, 300, 427, f.applicantDateTime, 455, 408, f.applicantContact, 455, 428],
+      [f.hseOfficerSig, "hse", 118, 450, f.hseOfficerName, 118, 464, f.hseOfficerDateTime, 198, 455, f.hseOfficerContact, 198, 468],
+      [f.supervisorSig, "sup", 282, 450, f.supervisorName, 282, 464, f.supervisorDateTime, 360, 455, f.supervisorContact, 360, 468],
+      [f.maerskHsseSig, "maersk", 435, 450, f.maerskHsseName, 435, 464, f.maerskDateTime, 505, 455, f.maerskContact, 505, 468],
       [f.completedSig, "comp", 148, 492, f.completedName, 148, 506, f.completedDateTime, 298, 502, f.completedContact, 455, 502],
       [f.wsoSig, "wso", 148, 556, f.wsoAuthority, 148, 568, f.wsoDate, 298, 568, f.wsoTime, 455, 568]
     ];
@@ -4931,7 +4931,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       const wPos = typeof w === "string" ? "" : (w && w.pos) || "";
       const isRight = idx >= 15;
       const row = idx % 15;
-           const yRow = 617 + row * 9.5;
+      const yRow = 627 + row * 10.2;
       putCenter(wName, isRight ? 365 : 142, yRow, 6.5, false);
       putCenter(wPos, isRight ? 495 : 228, yRow, 6.5, false);
     });
