@@ -5004,13 +5004,14 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         }
       };
     });
-       body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
+    body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
       btn.onclick = async () => {
-        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
-        if (!target) return;
-        btn.disabled = true;
-               btn.textContent = "Loading...";
-                await openDraggablePtwPreview(target);
+        try {
+          const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
+          if (!target) return;
+          btn.disabled = true;
+          btn.textContent = "Loading...";
+          await openDraggablePtwPreview(target);
         } catch (err) {
           alert("Could not open Print Preview: " + (err && err.message ? err.message : err));
         } finally {
