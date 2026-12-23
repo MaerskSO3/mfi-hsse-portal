@@ -4940,11 +4940,10 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
     return doc.save();
   }
-
   async function openQueueOrSummaryView(viewKey, preset) {
     const records = await pullCentralMasterPtwRecords();
     const ctx = getActiveUserContext();
-    const isHsseOwner = ctx.role === "HSSE_OFFICER";
+    const canManagePtw = ctx.role === "HSSE_OFFICER" || ctx.role === "SAFETY_CHAMPION";
 
     const body = document.getElementById("modalBody");
     const titleEl = document.getElementById("modalTitle");
@@ -4968,13 +4967,20 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           '<td style="padding:6px;">' + r.contractor + "</td>" +
           '<td style="padding:6px;">' + (r.permitTypes || []).join(", ") + " [" + r.status + "]</td>" +
           '<td style="padding:6px;">' + (r.trail || []).join(" → ") + "</td>" +
-          '<td style="padding:6px;display:flex;gap:4px;">' +
+          '<td style="padding:6px;display:flex;flex-wrap:wrap;gap:4px;">' +
           '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
-          '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">PRINT PREVIEW / SAVE</button>' +
-          (isHsseOwner
-            ? '<button type="button" class="btn btn-red" style="background:#dc2626;color:#fff;" data-del-ptw="' + r.ptwNo + '">Delete</button>'
+          '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '"' + (canManagePtw ? "" : ' disabled title="Locked: HSSE Officer & Safety Champion only" style="opacity:.45;cursor:not-allowed;"') + ">" + (canManagePtw ? "PRINT PREVIEW / SAVE" : "🔒 PRINT PREVIEW / SAVE") + "</button>" +
+          '<button type="button" class="btn btn-red" data-del-ptw="' + r.ptwNo + '"' + (canManagePtw ? ' style="background:#dc2626;color:#fff;"' : ' disabled title="Locked: HSSE Officer & Safety Champion only" style="background:#7f1d1d;color:#cbd5e1;opacity:.45;cursor:not-allowed;"') + ">" + (canManagePtw ? "Delete" : "🔒 Delete") + "</button>" +
+          "</td>" +
+          '<td style="padding:6px;">' +
+          '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">' +
+          (r.uploadedPdfData
+            ? '<button type="button" class="btn btn-green" style="background:#16a34a;color:#fff;" data-view-uploaded="' + r.ptwNo + '">View Uploaded PTW</button>'
+            : '<span style="color:#94a3b8;font-size:11px;">No PDF uploaded</span>') +
+          (canManagePtw
+            ? '<label class="btn btn-amber" style="background:#d97706;color:#fff;cursor:pointer;margin:0;">' + (r.uploadedPdfData ? "Replace PDF" : "+ Upload PDF") + '<input type="file" accept="application/pdf" data-upload-ptw="' + r.ptwNo + '" style="display:none;"></label>'
             : "") +
-          "</td></tr>"
+          "</div></td></tr>"
       )
       .join("");
 
@@ -4982,18 +4988,38 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;">' +
       '<div><button type="button" id="ptwBackBtn2" class="btn btn-dark">← Back to PTW Launcher</button></div>' +
       '<div style="overflow-x:auto;">' +
-      '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+      '<table id="mfiUnifiedPtwSummaryTable" style="width:100%;border-collapse:collapse;font-size:12px;">' +
       '<thead><tr style="background:#0f172a;text-align:left;">' +
       '<th style="padding:6px;">Date</th>' +
       '<th style="padding:6px;">PTW No.</th>' +
-      '<th style="padding:6px;">contractor</th>' +
-      '<th style="padding:6px;">PTW ( master pte, Hotwork, Work at heights, etc)</th>' +
-      '<th style="padding:6px;">user /roles transacted</th>' +
-      '<th style="padding:6px;">view file</th>' +
+      '<th style="padding:6px;">Contractor</th>' +
+      '<th style="padding:6px;">PTW (Master PTW, Hotwork, Work at Heights, etc)</th>' +
+      '<th style="padding:6px;">User / Roles Transacted</th>' +
+      '<th style="padding:6px;">Actions</th>' +
+      '<th style="padding:6px;">PTW File Viewer / Uploaded File</th>' +
       "</tr></thead>" +
       "<tbody>" +
-      (rowsHtml || '<tr><td colspan="6" style="padding:10px;text-align:center;">No PTW records in this stage yet.</td></tr>') +
+      (rowsHtml || '<tr><td colspan="7" style="padding:10px;text-align:center;">No PTW records in this stage yet.</td></tr>') +
       "</tbody></table></div></div>";
+    const stripPwdCol = () => {
+      if (!document.getElementById("ptwOfficialFormHost")) return;
+      document.querySelectorAll("#ptwOfficialFormHost table").forEach((tbl) => {
+        const ths = Array.from(tbl.querySelectorAll("thead th"));
+        const pwdIdx = ths.findIndex((th) => th.textContent.trim().toUpperCase().includes("PASSWORD"));
+        if (pwdIdx > -1) {
+          ths[pwdIdx].remove();
+          tbl.querySelectorAll("tbody tr").forEach((tr) => {
+            if (tr.children[pwdIdx]) tr.children[pwdIdx].remove();
+          });
+        }
+      });
+    };
+    stripPwdCol();
+    const pwdObs = new MutationObserver(() => {
+      if (!document.getElementById("ptwOfficialFormHost")) { pwdObs.disconnect(); return; }
+      stripPwdCol();
+    });
+    pwdObs.observe(body, { childList: true, subtree: true });
 
     document.getElementById("ptwBackBtn2").onclick = () => openUnifiedPtwLauncher(preset);
     body.querySelectorAll("[data-open-ptw]").forEach((btn) => {
@@ -5006,6 +5032,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     });
     body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
       btn.onclick = async () => {
+        if (!canManagePtw) return;
         try {
           const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
           if (!target) return;
@@ -5020,15 +5047,44 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         }
       };
     });
-
     body.querySelectorAll("[data-del-ptw]").forEach((btn) => {
       btn.onclick = async () => {
+        if (!canManagePtw) return;
         const ptwNo = btn.dataset.delPtw;
         if (!confirm("Delete PTW " + ptwNo + " from centralized records?")) return;
         const current = await pullCentralMasterPtwRecords();
         const next = current.filter((r) => r.ptwNo !== ptwNo);
         await saveMasterPtwRecords(next);
         await openQueueOrSummaryView(viewKey, preset);
+      };
+    });
+    body.querySelectorAll("[data-view-uploaded]").forEach((btn) => {
+      btn.onclick = () => {
+        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewUploaded);
+        if (!target || !target.uploadedPdfData) return;
+        const b64 = target.uploadedPdfData.split(",")[1] || target.uploadedPdfData;
+        const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bin], { type: "application/pdf" }));
+        window.open(url, "_blank");
+      };
+    });
+    body.querySelectorAll("[data-upload-ptw]").forEach((inp) => {
+      inp.onchange = async (ev) => {
+        if (!canManagePtw) return;
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const current = await pullCentralMasterPtwRecords();
+          const idx = current.findIndex((r) => r.ptwNo === inp.dataset.uploadPtw);
+          if (idx > -1) {
+            current[idx].uploadedPdfData = reader.result;
+            current[idx].uploadedPdfName = file.name;
+            await saveMasterPtwRecords(current);
+            await openQueueOrSummaryView(viewKey, preset);
+          }
+        };
+        reader.readAsDataURL(file);
       };
     });
   }
