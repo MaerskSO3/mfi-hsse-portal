@@ -5117,46 +5117,71 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         }
       };
     });
-    body.querySelectorAll("[data-del-ptw]").forEach((btn) => {
-      btn.onclick = async () => {
-        if (!canManagePtw) return;
-        const ptwNo = btn.dataset.delPtw;
-        if (!confirm("Delete PTW " + ptwNo + " from centralized records?")) return;
-        const current = await pullCentralMasterPtwRecords();
-        const next = current.filter((r) => r.ptwNo !== ptwNo);
-        await saveMasterPtwRecords(next);
-        await openQueueOrSummaryView(viewKey, preset);
-      };
-    });
-    body.querySelectorAll("[data-view-uploaded]").forEach((btn) => {
-      btn.onclick = () => {
-        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewUploaded);
-        if (!target || !target.uploadedPdfData) return;
-        const b64 = target.uploadedPdfData.split(",")[1] || target.uploadedPdfData;
-        const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        const url = URL.createObjectURL(new Blob([bin], { type: "application/pdf" }));
-        window.open(url, "_blank");
-      };
-    });
-    body.querySelectorAll("[data-upload-ptw]").forEach((inp) => {
-      inp.onchange = async (ev) => {
-        if (!canManagePtw) return;
-        const file = ev.target.files && ev.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = async () => {
+      body.querySelectorAll("[data-del-ptw]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!canManagePtw) return;
+          const ptwNo = btn.dataset.delPtw;
+          if (!confirm("Delete PTW " + ptwNo + " from centralized records?")) return;
           const current = await pullCentralMasterPtwRecords();
-          const idx = current.findIndex((r) => r.ptwNo === inp.dataset.uploadPtw);
-          if (idx > -1) {
-            current[idx].uploadedPdfData = reader.result;
-            current[idx].uploadedPdfName = file.name;
-            await saveMasterPtwRecords(current);
-            await openQueueOrSummaryView(viewKey, preset);
+          const targetDel = current.find((r) => r.ptwNo === ptwNo);
+          const next = current.filter((r) => r.ptwNo !== ptwNo);
+          await saveMasterPtwRecords(next);
+          if (typeof window.syncUnifiedPtwToPortal === "function") {
+            await window.syncUnifiedPtwToPortal({
+              action: "DELETE_PTW",
+              permitType: targetDel?.permitType || (ptwNo.startsWith("HW-") ? "Hotwork PTW" : "Master PTW"),
+              ptwNo: ptwNo,
+              contractor: targetDel?.contractor || "N/A",
+              location: targetDel?.location || targetDel?.form?.location || "Depot 1",
+              status: "DELETED"
+            });
           }
+          await openQueueOrSummaryView(viewKey, preset);
         };
-        reader.readAsDataURL(file);
-      };
-    });
+      });
+      body.querySelectorAll("[data-view-uploaded]").forEach((btn) => {
+        btn.onclick = () => {
+          const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewUploaded);
+          if (!target || !target.uploadedPdfData) return;
+          const b64 = target.uploadedPdfData.split(",")[1] || target.uploadedPdfData;
+          const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const url = URL.createObjectURL(new Blob([bin], { type: "application/pdf" }));
+          window.open(url, "_blank");
+        };
+      });
+      body.querySelectorAll("[data-upload-ptw]").forEach((inp) => {
+        inp.onchange = async (ev) => {
+          if (!canManagePtw) return;
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const current = await pullCentralMasterPtwRecords();
+            const idx = current.findIndex((r) => r.ptwNo === inp.dataset.uploadPtw);
+            if (idx > -1) {
+              current[idx].uploadedPdfData = reader.result;
+              current[idx].uploadedPdfName = file.name;
+              await saveMasterPtwRecords(current);
+              const rawB64 = String(reader.result || "").split(",")[1] || "";
+              if (typeof window.syncUnifiedPtwToPortal === "function") {
+                await window.syncUnifiedPtwToPortal({
+                  action: "UPLOAD_PTW_FILE",
+                  permitType: current[idx].permitType || (current[idx].ptwNo.startsWith("HW-") ? "Hotwork PTW" : "Master PTW"),
+                  ptwNo: current[idx].ptwNo,
+                  contractor: current[idx].contractor || "N/A",
+                  location: current[idx].location || current[idx].form?.location || "Depot 1",
+                  status: current[idx].status || "COMPLETED",
+                  scope: "Uploaded Signed PDF: " + file.name,
+                  pdfBase64: rawB64
+                });
+              }
+              await openQueueOrSummaryView(viewKey, preset);
+            }
+          };
+          reader.readAsDataURL(file);
+        };
+      });
+
   }
 
   async function openMasterPtwForm(existingRec, preset, mode) {
