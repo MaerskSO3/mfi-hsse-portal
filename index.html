@@ -951,21 +951,33 @@ window.centralState = centralState;
         document.getElementById("hdrCompanyName").textContent = comp.name;
         document.getElementById("hdrSeriesBadge").textContent = comp.series;
         document.getElementById("hdrAddress").textContent = comp.address;
-           const logoBox = document.querySelector("header .logo-box");
-      const savedLogo = comp.logoUrl || localStorage.getItem("mfi_company_logo_backup") || "";
-      if (savedLogo) {
-        comp.logoUrl = savedLogo;
-        try { localStorage.setItem("mfi_company_logo_backup", savedLogo); } catch (_) {}
-      }
-      if (logoBox) {
-        if (savedLogo) {
-          logoBox.innerHTML = `<img src="${savedLogo}" alt="Logo" style="width:100%;height:100%;object-fit:contain;border-radius:6px" />`;
-          logoBox.style.background = "transparent";
-        } else {
-          logoBox.innerHTML = "★";
-          logoBox.style.background = "#38bdf8";
+        const savedLogo =
+        localStorage.getItem("mfi_company_logo_url_v1") ||
+        window.centralState?.companyLogoUrl ||
+        comp.logoUrl ||
+        localStorage.getItem("mfi_company_logo_backup") ||
+        "";
+      ["hdrCompanyLogoImg", "authCompanyLogoImg"].forEach((imgId) => {
+        const imgEl = document.getElementById(imgId);
+        if (!imgEl) return;
+        const box = imgEl.parentElement;
+        if (box) {
+          box.style.width = "auto";
+          box.style.maxWidth = "160px";
+          box.style.height = "42px";
+          box.style.background = "transparent";
         }
-      }
+        if (savedLogo) {
+          imgEl.src = savedLogo;
+          imgEl.style.width = "auto";
+          imgEl.style.maxWidth = "160px";
+          imgEl.style.height = "40px";
+          imgEl.style.objectFit = "contain";
+          imgEl.style.display = "block";
+        } else {
+          imgEl.style.display = "none";
+        }
+      });
       }
       if (centralState.settings.customModules) {
         Object.keys(centralState.settings.customModules).forEach(c => {
