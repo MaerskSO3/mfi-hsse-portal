@@ -6108,17 +6108,29 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       });
       f.workers = Array.from({ length: 30 }, (_, i) => ({ name: val("hw_wk_nm_" + i), pos: val("hw_wk_ps_" + i) }));
     };
-
-    const persistHw = async (nextStatus, trailLabel) => {
-      collectHwFields();
-      rec.status = nextStatus;
-      rec.trail = rec.trail || [];
-      if (trailLabel) rec.trail.push(trailLabel + ": " + ctx.name + " (" + ctx.role + ") @ " + mon.stamp);
-      const list = eng.loadMasterPtwRecords();
-      const idx = list.findIndex((x) => x.ptwNo === rec.ptwNo);
-      if (idx > -1) list[idx] = rec; else list.push(rec);
-      await eng.saveMasterPtwRecords(list);
-    };
+      const persistHw = async (nextStatus, trailLabel) => {
+        collectHwFields();
+        rec.status = nextStatus;
+        rec.trail = rec.trail || [];
+        if (trailLabel) rec.trail.push(trailLabel + ": " + ctx.name + " (" + ctx.role + ") @ " + mon.stamp);
+        const list = eng.loadMasterPtwRecords();
+        const idx = list.findIndex((x) => x.ptwNo === rec.ptwNo);
+        const isNewHw = idx === -1;
+        if (idx > -1) list[idx] = rec; else list.push(rec);
+        await eng.saveMasterPtwRecords(list);
+        if (typeof window.syncUnifiedPtwToPortal === "function") {
+          await window.syncUnifiedPtwToPortal({
+            action: isNewHw ? "CREATE_PTW" : "UPDATE_PTW",
+            permitType: "Hotwork PTW",
+            ptwNo: rec.ptwNo,
+            contractor: rec.contractor || f.contractor || "N/A",
+            location: f.location || rec.location || "Depot 1",
+            status: rec.status || "FOR_APPROVED",
+            scope: f.description || rec.scope || "",
+            fileUrl: rec.uploadedFileUrl || ""
+          });
+        }
+      };
 
     document.getElementById("hwBackBtn").onclick = () => eng.openUnifiedPtwLauncher(preset);
     body.querySelectorAll("[data-hw-sign]").forEach((btn) => {
