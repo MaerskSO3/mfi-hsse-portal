@@ -5179,14 +5179,26 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         rec.status = "CANCELLED";
       } else if (f.completedName && canCompleteBlock) {
         rec.status = "COMPLETED";
-      } else if (f.hseOfficerName && f.supervisorName) {
-        rec.status = "APPROVED";
-      }
+       } else if (f.hseOfficerName && f.supervisorName && canApproveBlock) {
+      rec.status = "APPROVED";
+    }
 
-      const actor = ctx.name + " (" + ctx.role + ")";
-      if (!rec.trail.includes(actor)) rec.trail.push(actor);
-      rec.date = nowManilaInfo().stamp;
-      rec.contractor = f.companyName || rec.contractor;
+    const actor = ctx.name + " (" + ctx.role + ")";
+    if (!rec.trail.includes(actor)) rec.trail.push(actor);
+    rec.date = nowManilaInfo().stamp;
+    rec.contractor = f.companyName || rec.contractor;
+
+    if (rec.status === "APPROVED" && typeof centralState !== "undefined" && centralState && centralState.dualDepotPtw) {
+      const vendRaw = String(rec.contractor || "").trim().toUpperCase();
+      const vendKey = Object.keys(centralState.dualDepotPtw).find((k) => vendRaw.includes(k.toUpperCase()) || k.toUpperCase().includes(vendRaw));
+      const locStr = String(f.location || "").trim().toLowerCase();
+      const depotKey = locStr === "depot 1" ? "d1" : (locStr === "depot 2" ? "d2" : "");
+      if (vendKey && depotKey && centralState.dualDepotPtw[vendKey]) {
+        centralState.dualDepotPtw[vendKey][depotKey] = "Complied";
+        if (typeof saveCentralStateToCloud === "function") await saveCentralStateToCloud();
+        if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+      }
+    }
 
       const pdfBytes = await generateSingleMasterPdfBytes(rec);
       let b64 = "";
@@ -5327,7 +5339,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       '<div><label>Company Name (Assigned Contractor)</label><input type="text" id="f_companyName" value="' + (f.companyName || rec.contractor) + '" ' + (isHsse || !(f.companyName || rec.contractor) ? "" : "readonly") + ' style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Date Issued</label><input type="text" id="f_dateIssued" value="' + (f.dateIssued || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Job Description / Scope of Work</label><input type="text" id="f_jobScope" value="' + (f.jobScope || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
-      '<div><label>Specific Location</label><input type="text" id="f_location" value="' + (f.location || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
+      '<div><label>Specific Location</label><select id="f_location" style="text-align:center;color:#60a5fa;"><option value="">-- Select Depot --</option><option value="Depot 1"' + (f.location === "Depot 1" ? " selected" : "") + '>Depot 1</option><option value="Depot 2"' + (f.location === "Depot 2" ? " selected" : "") + '>Depot 2</option></select></div>' +
       '<div><label>Duration From</label><input type="text" id="f_durationFrom" value="' + (f.durationFrom || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Duration To</label><input type="text" id="f_durationTo" value="' + (f.durationTo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div style="grid-column:1/-1;"><label>Manpower Deployment</label><input type="text" id="f_manpower" value="' + (f.manpower || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
@@ -6168,11 +6180,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     const overlay = document.createElement("div");
     overlay.id = "mfiDragPreviewOverlay";
     overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.92);display:flex;flex-direction:column;align-items:center;overflow:auto;padding:12px;";
+        const roleStr = String((typeof userProfile !== "undefined" && userProfile && userProfile.role) || (typeof currentRole !== "undefined" ? currentRole : "")).toUpperCase();
+    const canEditLayout = roleStr === "HSSE_OFFICER" || roleStr === "SAFETY_CHAMPION" || roleStr === "OWNER";
     overlay.innerHTML =
       '<div style="position:sticky;top:0;z-index:10;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">' +
-        '<span style="color:#f8fafc;font-weight:700;font-size:13px;">Hot Work PTW ' + rec.ptwNo + ' — Drag Any Detail to Arrange</span>' +
-        '<button type="button" id="hwDragLockBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Lock & Save Layout</button>' +
-        '<button type="button" id="hwDragResetBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Reset Positions</button>' +
+        '<span style="color:#f8fafc;font-weight:700;font-size:13px;">Hot Work PTW ' + rec.ptwNo + (canEditLayout ? ' — Drag Any Detail to Arrange' : ' — Print Preview') + '</span>' +
+        (canEditLayout ? '<button type="button" id="hwDragLockBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Lock & Save Layout</button>' : '') +
+        (canEditLayout ? '<button type="button" id="hwDragResetBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Reset Positions</button>' : '') +
         '<button type="button" id="hwDragPrintBtn" class="btn btn-sky" style="background:#0284c7;color:#fff;">Print Preview / Save PDF</button>' +
         '<button type="button" id="hwDragCloseBtn" class="btn btn-dark">Close</button>' +
       '</div>' +
@@ -6190,13 +6204,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
     items.forEach((it) => {
       const el = document.createElement("div");
-      el.title = "Drag to move: " + it.label;
+      if (canEditLayout) el.title = "Drag to move: " + it.label;
       el.style.cssText =
         "position:absolute;left:" + (it.x * scale) + "px;top:" + (it.y * scale) + "px;" +
-        "transform:translate(-50%,-50%);cursor:grab;user-select:none;white-space:nowrap;" +
+        "transform:translate(-50%,-50%);" + (canEditLayout ? "cursor:grab;" : "cursor:default;") + "user-select:none;white-space:nowrap;" +
         "color:#1e3a8a;font-family:Helvetica,Arial,sans-serif;" +
         "font-size:" + (it.size * scale) + "px;font-weight:" + (it.bold ? "700" : "500") + ";" +
-        "padding:1px 3px;border:1px dashed rgba(2,132,199,.45);border-radius:3px;background:rgba(255,255,255,.35);";
+        (canEditLayout ? "padding:1px 3px;border:1px dashed rgba(2,132,199,.45);border-radius:3px;background:rgba(255,255,255,.35);" : "padding:1px 3px;border:none;background:transparent;");
       if (it.img) {
         const im = document.createElement("img");
         im.src = it.img;
@@ -6206,40 +6220,50 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         el.textContent = it.text;
       }
 
-      el.onpointerdown = (ev) => {
-        ev.preventDefault();
-        el.setPointerCapture(ev.pointerId);
-        el.style.cursor = "grabbing";
-        el.style.borderColor = "#dc2626";
-        const startX = ev.clientX, startY = ev.clientY, origX = it.x, origY = it.y;
-        el.onpointermove = (mv) => {
-          it.x = Math.round((origX + (mv.clientX - startX) / scale) * 10) / 10;
-          it.y = Math.round((origY + (mv.clientY - startY) / scale) * 10) / 10;
-          el.style.left = (it.x * scale) + "px";
-          el.style.top = (it.y * scale) + "px";
+      if (canEditLayout) {
+        el.onpointerdown = (ev) => {
+          ev.preventDefault();
+          el.setPointerCapture(ev.pointerId);
+          el.style.cursor = "grabbing";
+          el.style.borderColor = "#dc2626";
+          const startX = ev.clientX, startY = ev.clientY, origX = it.x, origY = it.y;
+          el.onpointermove = (mv) => {
+            it.x = Math.round((origX + (mv.clientX - startX) / scale) * 10) / 10;
+            it.y = Math.round((origY + (mv.clientY - startY) / scale) * 10) / 10;
+            el.style.left = (it.x * scale) + "px";
+            el.style.top = (it.y * scale) + "px";
+          };
+          el.onpointerup = () => {
+            el.style.cursor = "grab";
+            el.style.borderColor = "rgba(2,132,199,.45)";
+            el.onpointermove = null;
+            el.onpointerup = null;
+          };
         };
-        el.onpointerup = () => {
-          el.style.cursor = "grab";
-          el.style.borderColor = "rgba(2,132,199,.45)";
-          el.onpointermove = null;
-          el.onpointerup = null;
-        };
-      };
+      }
       layer.appendChild(el);
     });
 
-    document.getElementById("hwDragLockBtn").onclick = () => {
-      const map = {};
-      items.forEach((it) => { map[it.id] = { x: it.x, y: it.y }; });
-      localStorage.setItem(HW_DRAG_LAYOUT_KEY, JSON.stringify(map));
-      alert("Hotwork Permit layout locked and saved!");
-    };
+    const hwLockBtn = document.getElementById("hwDragLockBtn");
+    if (hwLockBtn) {
+      hwLockBtn.onclick = () => {
+        if (!canEditLayout) return;
+        const map = {};
+        items.forEach((it) => { map[it.id] = { x: it.x, y: it.y }; });
+        localStorage.setItem(HW_DRAG_LAYOUT_KEY, JSON.stringify(map));
+        alert("Hotwork Permit layout locked and saved!");
+      };
+    }
 
-    document.getElementById("hwDragResetBtn").onclick = () => {
-      if (!confirm("Reset all Hotwork Permit items back to default positions?")) return;
-      localStorage.removeItem(HW_DRAG_LAYOUT_KEY);
-      window.openDraggableHotworkPreview(rec);
-    };
+    const hwResetBtn = document.getElementById("hwDragResetBtn");
+    if (hwResetBtn) {
+      hwResetBtn.onclick = () => {
+        if (!canEditLayout) return;
+        if (!confirm("Reset all Hotwork Permit items back to default positions?")) return;
+        localStorage.removeItem(HW_DRAG_LAYOUT_KEY);
+        window.openDraggableHotworkPreview(rec);
+      };
+    }
 
     document.getElementById("hwDragPrintBtn").onclick = () => {
       const w = window.open("", "_blank");
