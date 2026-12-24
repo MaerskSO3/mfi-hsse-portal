@@ -81,7 +81,7 @@
     a.scan-link { color: #38bdf8; text-decoration: none; font-weight: 600; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
     .modal-backdrop.open { display: flex; }
-    .modal-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; width: 100%; max-width: 760px; overflow: hidden; }
+    .modal-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; width: 96vw; max-width: 1380px; overflow: hidden; }
     .modal-head { background: #00243d; padding: 12px 16px; border-bottom: 1px solid #0369a1; display: flex; justify-content: space-between; align-items: center; }
     .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-height: 78vh; overflow-y: auto; font-size: 12px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -2744,7 +2744,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
 
     function closeModal(id) {
       const modalBox = document.querySelector("#entryModal .modal-box");
-      if (modalBox) modalBox.style.maxWidth = "760px";
+   if (modalBox) modalBox.style.maxWidth = "1380px";
       document.getElementById(id).classList.remove("open");
     }
 
