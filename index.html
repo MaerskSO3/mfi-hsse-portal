@@ -835,6 +835,83 @@ window.centralState = centralState;
       if (centralState.auditLogs.length > 500) centralState.auditLogs.length = 500;
       return entry;
     }
+  window.syncUnifiedPtwToPortal = async function (opts) {
+    try {
+      const o = opts || {};
+      const action = o.action || "UPSERT_PTW";
+      const permitType = o.permitType || "Master PTW";
+      const ptwNo = o.ptwNo || "PTW-N/A";
+      const contractor = o.contractor || "N/A";
+      const location = o.location || "Depot 1";
+      const status = o.status || "FOR_APPROVED";
+      const scope = o.scope || "";
+      const summaryText = `${permitType} [${ptwNo}] — ${contractor} (${location}) | Status: ${status}${scope ? " | " + scope : ""}`;
+
+      const audit = recordAuditLog(action, `PTW (${permitType})`, ptwNo, summaryText);
+      if (typeof saveCentralStateToCloud === "function") await saveCentralStateToCloud();
+
+      let publicFileUrl = o.fileUrl || "";
+      if (o.pdfBase64 && typeof sb !== "undefined" && sb?.storage) {
+        try {
+          const bin = atob(o.pdfBase64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          const blob = new Blob([arr], { type: "application/pdf" });
+          const fPath = `03/PTW_${ptwNo.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+          const up = await sb.storage.from("hsse-evidence").upload(fPath, blob, { upsert: true, contentType: "application/pdf" });
+          if (!up.error) {
+            publicFileUrl = sb.storage.from("hsse-evidence").getPublicUrl(fPath).data.publicUrl || publicFileUrl;
+          }
+        } catch (_) {}
+      }
+
+      if (typeof sb !== "undefined" && sb?.from && typeof currentUser !== "undefined" && currentUser?.id) {
+        if (action === "DELETE_PTW") {
+          await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${ptwNo}%`);
+        } else {
+          const mappedStatus = status === "COMPLETED" ? "Complied" : (status === "CANCELLED" ? "URGENT" : "Due Soon");
+          const rowPayload = {
+            control_no: "MFI-DVO-HSSE-PTW-04",
+            module_code: "03",
+            report_name: `${ptwNo} — ${permitType} (${contractor})`,
+            depot_location: location,
+            status: mappedStatus,
+            file_url: publicFileUrl || MASTER_GSCRIPT_URL,
+            remarks: `SERIES_NO=${ptwNo} | ${summaryText}`,
+            submitted_by: currentUser.id
+          };
+          const existing = await sb.from("hsse_logs").select("id").ilike("remarks", `%SERIES_NO=${ptwNo}%`).limit(1);
+          if (existing?.data && existing.data.length > 0) {
+            await sb.from("hsse_logs").update(rowPayload).eq("id", existing.data[0].id);
+          } else {
+            await sb.from("hsse_logs").insert([rowPayload]);
+          }
+        }
+      }
+
+      pushToGoogleSheet({
+        action: action === "DELETE_PTW" ? "DELETE_ENTRY" : "UPSERT_ENTRY",
+        seriesNo: ptwNo,
+        timestamp: getManilaTimestamp(),
+        moduleCode: "03",
+        moduleName: "MOD 03 — Permit to Work",
+        workbookCode: "MFI-DVO-HSSE-PTW-04",
+        tabTitle: permitType,
+        docTitle: `${permitType} — ${ptwNo}`,
+        details: summaryText,
+        contractor: contractor,
+        location: location,
+        status: status,
+        submittedBy: (typeof currentUser !== "undefined" && currentUser?.email) || "Portal User",
+        fileUrl: publicFileUrl || MASTER_GSCRIPT_URL,
+        audit: audit
+      });
+
+      if (typeof syncAllDataFromCloud === "function") await syncAllDataFromCloud();
+    } catch (err) {
+      console.warn("syncUnifiedPtwToPortal warning:", err);
+    }
+  };
 
     function peekNextSeriesNo(baseCode) {
       const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
@@ -5209,6 +5286,18 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       if (idx >= 0) list[idx] = rec;
       else list.unshift(rec);
       await saveMasterPtwRecords(list);
+      if (typeof window.syncUnifiedPtwToPortal === "function") {
+        await window.syncUnifiedPtwToPortal({
+          action: isNew ? "CREATE_PTW" : "UPDATE_PTW",
+          permitType: "Master PTW",
+          ptwNo: rec.ptwNo,
+          contractor: rec.contractor || f.companyName || "N/A",
+          location: f.location || rec.location || "Depot 1",
+          status: rec.status || "FOR_APPROVED",
+          scope: f.workDescription || rec.scope || "",
+          pdfBase64: rec.pdfBase64 || ""
+        });
+      }
 
       await openUnifiedPtwLauncher(preset);
 
