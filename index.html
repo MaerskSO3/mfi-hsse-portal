@@ -137,9 +137,12 @@
       .exec-panel { max-height: none !important; overflow: visible !important; }
       .kpi-strip { grid-template-columns: repeat(2, 1fr) !important; }
       .dash-grid, .grid-2, .grid-3 { grid-template-columns: 1fr !important; }
-      .modal-backdrop { padding: 8px; align-items: flex-start; overflow-y: auto; }
-      .modal-box { max-height: none !important; margin: auto 0; }
-      .modal-body { max-height: 75vh !important; }
+       .modal-backdrop { padding: 6px; align-items: flex-start; overflow-y: auto; }
+      .modal-box { width: 98vw !important; max-width: 100% !important; max-height: none !important; margin: auto 0; }
+      .modal-body { padding: 10px !important; max-height: 82vh !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+      #ptwOfficialFormHost div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+      #ptwOfficialFormHost table, .modal-body table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
       .btn, select, input { min-height: 38px; font-size: 13px; }
       input[type="checkbox"], input[type="radio"] { min-height: 18px; width: 18px !important; height: 18px !important; }
     }
@@ -5557,11 +5560,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     const overlay = document.createElement("div");
     overlay.id = "mfiDragPreviewOverlay";
     overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.92);display:flex;flex-direction:column;align-items:center;overflow:auto;padding:12px;";
+        const roleStr = String((typeof userProfile !== "undefined" && userProfile && userProfile.role) || (typeof currentRole !== "undefined" ? currentRole : "")).toUpperCase();
+    const canEditLayout = roleStr === "HSSE_OFFICER" || roleStr === "SAFETY_CHAMPION" || roleStr === "OWNER";
     overlay.innerHTML =
       '<div id="mfiDragToolbar" style="position:sticky;top:0;z-index:10;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">' +
-        '<span style="color:#f8fafc;font-weight:700;font-size:13px;">PTW ' + rec.ptwNo + ' — Drag Any Detail to Arrange</span>' +
-        '<button type="button" id="mfiDragLockBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Lock & Save Layout</button>' +
-        '<button type="button" id="mfiDragResetBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Reset Positions</button>' +
+        '<span style="color:#f8fafc;font-weight:700;font-size:13px;">PTW ' + rec.ptwNo + (canEditLayout ? ' — Drag Any Detail to Arrange' : ' — Print Preview') + '</span>' +
+        (canEditLayout ? '<button type="button" id="mfiDragLockBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Lock & Save Layout</button>' : '') +
+        (canEditLayout ? '<button type="button" id="mfiDragResetBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Reset Positions</button>' : '') +
         '<button type="button" id="mfiDragPrintBtn" class="btn btn-sky" style="background:#0284c7;color:#fff;">Print Preview / Save PDF</button>' +
         '<button type="button" id="mfiDragCloseBtn" class="btn btn-dark">Close</button>' +
       '</div>' +
@@ -5579,13 +5584,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     items.forEach((it) => {
       const el = document.createElement("div");
       el.dataset.itemId = it.id;
-      el.title = "Drag to move: " + it.label;
+      if (canEditLayout) el.title = "Drag to move: " + it.label;
       el.style.cssText =
         "position:absolute;left:" + (it.x * scale) + "px;top:" + (it.y * scale) + "px;" +
-        "transform:translate(-50%,-50%);cursor:grab;user-select:none;white-space:nowrap;" +
+        "transform:translate(-50%,-50%);" + (canEditLayout ? "cursor:grab;" : "cursor:default;") + "user-select:none;white-space:nowrap;" +
         "color:#1e3a8a;font-family:Helvetica,Arial,sans-serif;" +
         "font-size:" + (it.size * scale) + "px;font-weight:" + (it.bold ? "700" : "500") + ";" +
-        "padding:1px 3px;border:1px dashed rgba(2,132,199,.45);border-radius:3px;background:rgba(255,255,255,.35);";
+        (canEditLayout ? "padding:1px 3px;border:1px dashed rgba(2,132,199,.45);border-radius:3px;background:rgba(255,255,255,.35);" : "padding:1px 3px;border:none;background:transparent;");
       if (it.img) {
         const im = document.createElement("img");
         im.src = it.img;
@@ -5595,41 +5600,51 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         el.textContent = it.text;
       }
 
-      el.onpointerdown = (ev) => {
-        ev.preventDefault();
-        el.setPointerCapture(ev.pointerId);
-        el.style.cursor = "grabbing";
-        el.style.borderColor = "#dc2626";
-        const startX = ev.clientX, startY = ev.clientY;
-        const origX = it.x, origY = it.y;
-        el.onpointermove = (mv) => {
-          it.x = Math.round((origX + (mv.clientX - startX) / scale) * 10) / 10;
-          it.y = Math.round((origY + (mv.clientY - startY) / scale) * 10) / 10;
-          el.style.left = (it.x * scale) + "px";
-          el.style.top = (it.y * scale) + "px";
+      if (canEditLayout) {
+        el.onpointerdown = (ev) => {
+          ev.preventDefault();
+          el.setPointerCapture(ev.pointerId);
+          el.style.cursor = "grabbing";
+          el.style.borderColor = "#dc2626";
+          const startX = ev.clientX, startY = ev.clientY;
+          const origX = it.x, origY = it.y;
+          el.onpointermove = (mv) => {
+            it.x = Math.round((origX + (mv.clientX - startX) / scale) * 10) / 10;
+            it.y = Math.round((origY + (mv.clientY - startY) / scale) * 10) / 10;
+            el.style.left = (it.x * scale) + "px";
+            el.style.top = (it.y * scale) + "px";
+          };
+          el.onpointerup = () => {
+            el.style.cursor = "grab";
+            el.style.borderColor = "rgba(2,132,199,.45)";
+            el.onpointermove = null;
+            el.onpointerup = null;
+          };
         };
-        el.onpointerup = () => {
-          el.style.cursor = "grab";
-          el.style.borderColor = "rgba(2,132,199,.45)";
-          el.onpointermove = null;
-          el.onpointerup = null;
-        };
-      };
+      }
       layer.appendChild(el);
     });
 
-    document.getElementById("mfiDragLockBtn").onclick = () => {
-      const map = {};
-      items.forEach((it) => { map[it.id] = { x: it.x, y: it.y }; });
-      localStorage.setItem(DRAG_LAYOUT_KEY, JSON.stringify(map));
-      alert("Layout locked and saved for all PTW previews!");
-    };
+    const lockBtn = document.getElementById("mfiDragLockBtn");
+    if (lockBtn) {
+      lockBtn.onclick = () => {
+        if (!canEditLayout) return;
+        const map = {};
+        items.forEach((it) => { map[it.id] = { x: it.x, y: it.y }; });
+        localStorage.setItem(DRAG_LAYOUT_KEY, JSON.stringify(map));
+        alert("Layout locked and saved for all PTW previews!");
+      };
+    }
 
-    document.getElementById("mfiDragResetBtn").onclick = () => {
-      if (!confirm("Reset all dragged items back to default positions?")) return;
-      localStorage.removeItem(DRAG_LAYOUT_KEY);
-      openDraggablePtwPreview(rec);
-    };
+    const resetBtn = document.getElementById("mfiDragResetBtn");
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        if (!canEditLayout) return;
+        if (!confirm("Reset all dragged items back to default positions?")) return;
+        localStorage.removeItem(DRAG_LAYOUT_KEY);
+        openDraggablePtwPreview(rec);
+      };
+    }
 
     document.getElementById("mfiDragPrintBtn").onclick = () => {
       const w = window.open("", "_blank");
