@@ -6556,7 +6556,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div style="border:1px solid #334155;border-radius:8px;padding:8px;background:#0f172a;"><div style="font-weight:700;color:#38bdf8;font-size:12px;margin-bottom:6px;">Part 4. OTHER PERMITS REQUIRED</div>${inp("wah_other_perm","Permit required",f.otherPermitReq,lockApp)}${inp("wah_other_by","Issued by",f.otherPermitIssuedBy,lockApp)}</div><div style="border:1px solid #334155;border-radius:8px;padding:8px;background:#0f172a;"><div style="font-weight:700;color:#38bdf8;font-size:12px;margin-bottom:6px;">Part 5. ATMOSPHERIC TESTING</div>${inp("wah_atm_cont","Contaminants tested",f.atmContaminant,lockApp)}${inp("wah_atm_res","Results",f.atmResult,lockApp)}${inp("wah_atm_safe","Safe / Not Safe",f.atmSafeStatus,lockApp)}</div></div>`,
       `<div id="wahBottomSections"></div>`
     ].join("");
-    document.getElementById("modalBackdrop").classList.add("open");
+     const bd = body.closest(".modal-backdrop") || document.querySelector(".modal-backdrop"); if (bd) bd.classList.add("open");
     if (typeof window.mountWahBottomSections === "function") window.mountWahBottomSections({ eng, ctx, mon, isHsse, isNew, rec, f, canApprove, canComplete, lockApp, inp, sig, preset });
   };
   window.mountWahBottomSections = function ({ eng, ctx, mon, isHsse, isNew, rec, f, canApprove, canComplete, lockApp, inp, sig, preset }) {
