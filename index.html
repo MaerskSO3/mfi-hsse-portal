@@ -6529,7 +6529,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   window.openWahPtwForm = function (existingRec, preset) {
     const eng = window.MFI_PTW_ENGINE;
     if (!eng) return alert("PTW Engine still loading.");
-    const ctx = eng.getCurrentUserContext();
+      const ctx = typeof getCurrentUserContext === "function" ? getCurrentUserContext() : { name: (typeof userProfile !== "undefined" && userProfile?.full_name) || "Portal User", role: (typeof userProfile !== "undefined" && userProfile?.role) || "APPLICANT" };
     const mon = eng.nowManilaInfo();
     const roleU = String(ctx.role || "").toUpperCase();
     const isHsse = ["OFFICER", "HSSE_OFFICER", "CHAMPION", "SAFETY_CHAMPION", "OWNER"].includes(roleU) || (typeof window.canEditPortalReports === "function" && window.canEditPortalReports());
