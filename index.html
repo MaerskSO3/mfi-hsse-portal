@@ -3803,20 +3803,51 @@ if (typeof sb !== "undefined" && sb && sb.from && !sb._allModFieldsHooked) {
 }
 new MutationObserver(() => {
   const enc = getActiveEncoderIdentity();
-  document.querySelectorAll("#modalBody table").forEach(tbl => {
-    const hdr = tbl.querySelector("thead tr");
-    if (!hdr || hdr.dataset.encInjected || hdr.textContent.includes("Encoded By")) return;
-    hdr.dataset.encInjected = "1";
-    const ths = Array.from(hdr.children), actIdx = ths.findIndex(th => /action/i.test(th.textContent));
-    const newTh = document.createElement("th"); newTh.textContent = "Encoded By";
-    if (actIdx > -1) hdr.insertBefore(newTh, ths[actIdx]); else hdr.appendChild(newTh);
-    tbl.querySelectorAll("tbody tr").forEach(tr => {
-      if (tr.children.length < 2) return;
-      const td = document.createElement("td"); td.style.cssText = "color:#38bdf8;font-size:11px;font-weight:600";
-      const m = tr.textContent.match(/Encoded By:\s*([^|]+)/); td.textContent = m ? m[1].trim() : enc;
-      if (actIdx > -1 && tr.children[actIdx]) tr.insertBefore(td, tr.children[actIdx]); else tr.appendChild(td);
+    const logsList = (typeof allLogsCache !== "undefined" && Array.isArray(allLogsCache)) ? allLogsCache : [];
+    const isVault = !!document.getElementById("modalTitle")?.textContent?.includes("Consolidated HSSE File Vault");
+    document.querySelectorAll("#modalBody table").forEach(tbl => {
+      const hdr = tbl.querySelector("thead tr");
+      if (!hdr || hdr.dataset.encInjected) return;
+      hdr.dataset.encInjected = "1";
+      const ths = Array.from(hdr.children);
+      const existingEncIdx = ths.findIndex(th => /encoded by/i.test(th.textContent || ""));
+      const actIdx = ths.findIndex(th => /action/i.test(th.textContent || ""));
+      if (existingEncIdx === -1) {
+        const newTh = document.createElement("th");
+        newTh.textContent = "Encoded By";
+        if (actIdx > -1) hdr.insertBefore(newTh, ths[actIdx]); else hdr.appendChild(newTh);
+      }
+      tbl.querySelectorAll("tbody tr").forEach((tr, rowIdx) => {
+        if (tr.children.length < 2) return;
+        const rowTxt = tr.textContent || "";
+        let srcRemarks = rowTxt;
+        const sMatch = rowTxt.match(/MFI-DVO-HSSE-[A-Z0-9-]+/i);
+        let matchedLog = null;
+        if (isVault) {
+          const ctrlTxt = (tr.children[1]?.textContent || "").trim();
+          const repTxt = (tr.children[2]?.textContent || "").trim();
+          matchedLog = logsList.find(l => String(l.control_no || "").trim() === ctrlTxt && String(l.report_name || "").trim() === repTxt) || logsList[rowIdx];
+        } else if (sMatch) {
+          matchedLog = logsList.find(l => String(l.remarks || "").includes(sMatch[0]) || String(l.report_name || "").includes(sMatch[0]));
+        } else {
+          const firstCell = (tr.children[0]?.textContent || "").trim();
+          const secondCell = (tr.children[1]?.textContent || "").trim();
+          matchedLog = logsList.find(l => (firstCell && String(l.report_name || "").includes(firstCell)) || (secondCell && String(l.report_name || "").includes(secondCell)));
+        }
+        if (matchedLog && matchedLog.remarks) srcRemarks += " | " + String(matchedLog.remarks);
+        const allEncoders = Array.from(srcRemarks.matchAll(/Encoded By:\s*([^|]+)/g)).map(x => x[1].trim()).filter(Boolean);
+        const uniqueEncoders = Array.from(new Set(allEncoders));
+        if (existingEncIdx > -1 && tr.children[existingEncIdx]) {
+          if (uniqueEncoders.length) tr.children[existingEncIdx].textContent = uniqueEncoders.join(" • ");
+        } else {
+          const td = document.createElement("td");
+          td.style.cssText = "color:#38bdf8;font-size:11px;font-weight:600";
+          td.textContent = uniqueEncoders.length ? uniqueEncoders.join(" • ") : enc;
+          if (actIdx > -1 && tr.children[actIdx]) tr.insertBefore(td, tr.children[actIdx]); else tr.appendChild(td);
+        }
+      });
     });
-  });
+
 }).observe(document.body, { childList: true, subtree: true });
 // === MONDAY PTW LIVE AUTO-SYNC (MFI-DVO-HSSE-PTW-04) & MON 00:01 AM RESET ===
 function syncMondayPtwFromLogs() {
