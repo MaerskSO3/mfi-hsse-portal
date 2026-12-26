@@ -6606,6 +6606,77 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     if (document.getElementById("wahApproveBtn")) document.getElementById("wahApproveBtn").onclick = () => persist("APPROVED", "Approved");
     if (document.getElementById("wahCompleteBtn")) document.getElementById("wahCompleteBtn").onclick = () => persist("COMPLETED", "Completed");
   };
+  function buildWahDraggableItems(rec) {
+    const f = rec.form || {};
+    const c = f.checks || {};
+    const items = [
+      { id: "org", page: 0, label: "Organization", text: f.organization || rec.contractor || "", x: 245, y: 74, size: 8, bold: true },
+      { id: "date", page: 0, label: "Date", text: f.dateStr || "", x: 430, y: 74, size: 8 },
+      { id: "dept", page: 0, label: "Department", text: f.department || "", x: 215, y: 98, size: 8 },
+      { id: "issued", page: 0, label: "Issued To", text: f.issuedTo || "", x: 445, y: 98, size: 8 },
+      { id: "loc", page: 0, label: "Location", text: f.location || "", x: 185, y: 205, size: 7.5 },
+      { id: "work", page: 0, label: "Work Undertaken", text: f.workUndertaken || "", x: 425, y: 205, size: 7.5 },
+      { id: "procSpec", page: 0, label: "Processes Specify", text: f.processSpecify || "", x: 420, y: 365, size: 7.5 },
+      { id: "otherPpe", page: 0, label: "Other PPE", text: f.otherPpe || "", x: 420, y: 585, size: 7.5 },
+      { id: "otherPerm", page: 0, label: "Other Permit Req", text: f.otherPermitReq || "", x: 180, y: 695, size: 7.5 },
+      { id: "otherBy", page: 0, label: "Issued By", text: f.otherPermitIssuedBy || "", x: 420, y: 695, size: 7.5 },
+      { id: "ptwNo", page: 0, label: "Series No.", text: rec.ptwNo || "", x: 185, y: 785, size: 8.5, bold: true },
+
+      { id: "atmCont", page: 1, label: "Contaminants", text: f.atmContaminant || "", x: 140, y: 185, size: 7.5 },
+      { id: "atmRes", page: 1, label: "Results", text: f.atmResult || "", x: 295, y: 185, size: 7.5 },
+      { id: "atmSafe", page: 1, label: "Safe/Not Safe", text: f.atmSafeStatus || "", x: 460, y: 185, size: 7.5 },
+      { id: "authCtrl", page: 1, label: "Under Control Of", text: f.authControlOf || "", x: 310, y: 315, size: 7.5 },
+      { id: "authSig", page: 1, label: "Auth Sig", img: f.authSigData || "", x: 165, y: 342, size: 7 },
+      { id: "authPos", page: 1, label: "Auth Position", text: f.authPosition || "", x: 410, y: 342, size: 7.5 },
+      { id: "authDate", page: 1, label: "Auth Date", text: f.authDate || "", x: 165, y: 368, size: 7.5 },
+      { id: "accSig", page: 1, label: "Accept Sig", img: f.accSigData || "", x: 165, y: 455, size: 7 },
+      { id: "accPos", page: 1, label: "Accept Position", text: f.accPosition || "", x: 410, y: 455, size: 7.5 },
+      { id: "accDate", page: 1, label: "Accept Date", text: f.accDate || "", x: 165, y: 482, size: 7.5 },
+      { id: "durFrom", page: 1, label: "Valid From", text: f.durFromHrs || "", x: 270, y: 530, size: 7.5 },
+      { id: "durTo", page: 1, label: "Valid To", text: f.durToHrs || "", x: 345, y: 530, size: 7.5 },
+      { id: "durOn", page: 1, label: "Valid On", text: f.durOnDate || "", x: 430, y: 530, size: 7.5 },
+      { id: "durSig", page: 1, label: "Duration Sig", img: f.durSigData || "", x: 165, y: 572, size: 7 },
+      { id: "extFrom", page: 1, label: "Ext From", text: f.extFromHrs || "", x: 305, y: 598, size: 7.5 },
+      { id: "extTo", page: 1, label: "Ext To", text: f.extToHrs || "", x: 380, y: 598, size: 7.5 },
+      { id: "extOn", page: 1, label: "Ext On", text: f.extOnDate || "", x: 465, y: 598, size: 7.5 },
+      { id: "extSig", page: 1, label: "Ext Sig", img: f.extSigData || "", x: 165, y: 620, size: 7 },
+      { id: "compSig", page: 1, label: "Completion Sig", img: f.compSigData || "", x: 165, y: 745, size: 7 },
+      { id: "compPos", page: 1, label: "Completion Pos", text: f.compPosition || "", x: 165, y: 772, size: 7.5 },
+      { id: "compTime", page: 1, label: "Completion Time", text: f.compTime || "", x: 120, y: 798, size: 7.5 },
+      { id: "compDate", page: 1, label: "Completion Date", text: f.compDate || "", x: 215, y: 798, size: 7.5 },
+      { id: "cancSig", page: 1, label: "Cancel Sig", img: f.cancSigData || "", x: 410, y: 745, size: 7 },
+      { id: "cancPos", page: 1, label: "Cancel Pos", text: f.cancPosition || "", x: 410, y: 772, size: 7.5 },
+      { id: "cancTime", page: 1, label: "Cancel Time", text: f.cancTime || "", x: 365, y: 798, size: 7.5 },
+      { id: "cancDate", page: 1, label: "Cancel Date", text: f.cancDate || "", x: 460, y: 798, size: 7.5 }
+    ];
+      const isoCoords = {
+      elecEquip: { x: 185, y: 338 }, hvCables: { x: 185, y: 368 },
+      mechEquip: { x: 185, y: 392 }, processes: { x: 425, y: 338 }
+    };
+    Object.keys(isoCoords).forEach((k) => {
+      const pt = isoCoords[k];
+      if (c[k] === "YES" || c[k] === "NO") items.push({ id: "chk_" + k, page: 0, label: k + " (" + c[k] + ")", text: "X", x: c[k] === "YES" ? pt.x : pt.x + 34, y: pt.y, size: 8, bold: true });
+    });
+    const precCoords = {
+      laddersSecured: { x: 185, y: 484 }, laddersFooted: { x: 185, y: 496 },
+      toeBoards: { x: 185, y: 508 }, guardRails: { x: 185, y: 520 },
+      handrails: { x: 185, y: 532 }, crawlingBoards: { x: 185, y: 544 },
+      safetyHarness: { x: 185, y: 556 }, safetyHelmets: { x: 185, y: 568 },
+      noticesDisplayed: { x: 185, y: 580 }, lightsProvided: { x: 425, y: 484 },
+      barriersErected: { x: 425, y: 496 }, fireAppliances: { x: 425, y: 508 },
+      personsInformed: { x: 425, y: 520 }, mewpInUse: { x: 425, y: 544 }
+    };
+    Object.keys(precCoords).forEach((k) => {
+      const pt = precCoords[k];
+      if (c[k] === "YES" || c[k] === "NO") items.push({ id: "chk_" + k, page: 0, label: k + " (" + c[k] + ")", text: "X", x: c[k] === "YES" ? pt.x : pt.x + 34, y: pt.y, size: 8, bold: true });
+    });
+
+
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(WAH_DRAG_LAYOUT_KEY) || "{}"); } catch (_) {}
+    items.forEach((it) => { if (saved[it.id]) { it.x = saved[it.id].x; it.y = saved[it.id].y; } });
+    return items.filter((it) => it.text || it.img);
+  }
 
   document.addEventListener("click", (ev) => {
     const btn = ev.target && ev.target.closest("button");
