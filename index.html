@@ -6677,6 +6677,71 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     items.forEach((it) => { if (saved[it.id]) { it.x = saved[it.id].x; it.y = saved[it.id].y; } });
     return items.filter((it) => it.text || it.img);
   }
+  window.openDraggableWahPreview = async function (rec) {
+    if (!window.pdfjsLib || !window.PDFLib) return alert("PDF libraries still loading.");
+    const res = await fetch(WAH_PDF_URL);
+    if (!res.ok) return alert("Could not load " + WAH_PDF_URL);
+    const pdfBytes = await res.arrayBuffer();
+    const pdfDoc = await pdfjsLib.getDocument({ data: pdfBytes.slice(0) }).promise;
+    const old = document.getElementById("wahDragOverlay"); if (old) old.remove();
+
+    const roleU = String((typeof userProfile !== "undefined" && userProfile?.role) || (typeof currentRole !== "undefined" ? currentRole : "")).toUpperCase();
+    const canEdit = ["OFFICER", "HSSE_OFFICER", "CHAMPION", "SAFETY_CHAMPION", "OWNER"].includes(roleU) || (typeof window.canEditPortalReports === "function" && window.canEditPortalReports());
+    const scale = 1.35;
+    const overlay = document.createElement("div");
+    overlay.id = "wahDragOverlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.92);overflow:auto;display:flex;flex-direction:column;align-items:center;padding:12px;";
+    overlay.innerHTML = `<div style="position:sticky;top:0;z-index:10;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;"><span style="color:#f8fafc;font-weight:700;font-size:13px;">Working at Heights ${rec.ptwNo}${canEdit?" — Drag Any Detail to Arrange":" — Print Preview"}</span>${canEdit?`<button type="button" id="wahLockBtn" class="btn btn-green" style="background:#16a34a;color:#fff;">Lock & Save Layout</button><button type="button" id="wahResetBtn" class="btn btn-amber" style="background:#d97706;color:#fff;">Reset Positions</button>`:""}<button type="button" id="wahPrintBtn" class="btn btn-sky" style="background:#0284c7;color:#fff;">Print Preview / Save PDF</button><button type="button" id="wahCloseBtn" class="btn btn-dark">Close</button></div><div id="wahPagesWrap" style="display:flex;flex-direction:column;gap:14px;"></div>`;
+    document.body.appendChild(overlay);
+
+    const wrap = document.getElementById("wahPagesWrap");
+    const layers = [];
+    for (let p = 0; p < pdfDoc.numPages; p++) {
+      const page = await pdfDoc.getPage(p + 1);
+      const vp = page.getViewport({ scale });
+      const box = document.createElement("div");
+      box.style.cssText = `position:relative;width:${vp.width}px;height:${vp.height}px;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.6);`;
+      box.innerHTML = `<canvas width="${vp.width}" height="${vp.height}" style="display:block;width:100%;height:100%;"></canvas><div style="position:absolute;inset:0;"></div>`;
+      wrap.appendChild(box);
+      await page.render({ canvasContext: box.firstChild.getContext("2d"), viewport: vp }).promise;
+      layers.push({ layer: box.lastChild, origH: page.getViewport({ scale: 1 }).height });
+    }
+
+    const items = buildWahDraggableItems(rec);
+    items.forEach((it) => {
+      const host = layers[it.page || 0]?.layer; if (!host) return;
+      const el = document.createElement("div");
+      if (canEdit) el.title = "Drag: " + it.label;
+      el.style.cssText = `position:absolute;left:${it.x*scale}px;top:${it.y*scale}px;transform:translate(-50%,-50%);cursor:${canEdit?"grab":"default"};user-select:none;white-space:nowrap;color:#1e3a8a;font-family:Helvetica,Arial,sans-serif;font-size:${it.size*scale}px;font-weight:${it.bold?"700":"500"};padding:1px 3px;${canEdit?"border:1px dashed rgba(2,132,199,.45);border-radius:3px;background:rgba(255,255,255,.35);":""}`;
+      if (it.img) { const im = document.createElement("img"); im.src = it.img; im.style.cssText = `height:${22*scale}px;width:auto;display:block;pointer-events:none;`; el.appendChild(im); } else el.textContent = it.text;
+      if (canEdit) {
+        el.onpointerdown = (ev) => {
+          ev.preventDefault(); el.setPointerCapture(ev.pointerId); el.style.cursor = "grabbing";
+          const sx = ev.clientX, sy = ev.clientY, ox = it.x, oy = it.y;
+          el.onpointermove = (mv) => { it.x = Math.round((ox+(mv.clientX-sx)/scale)*10)/10; it.y = Math.round((oy+(mv.clientY-sy)/scale)*10)/10; el.style.left = (it.x*scale)+"px"; el.style.top = (it.y*scale)+"px"; };
+          el.onpointerup = () => { el.style.cursor = "grab"; el.onpointermove = null; el.onpointerup = null; };
+        };
+      }
+      host.appendChild(el);
+    });
+
+    if (document.getElementById("wahLockBtn")) document.getElementById("wahLockBtn").onclick = () => { const m = {}; items.forEach((it) => { m[it.id] = { x: it.x, y: it.y }; }); localStorage.setItem(WAH_DRAG_LAYOUT_KEY, JSON.stringify(m)); alert("Working at Heights layout locked and saved!"); };
+    if (document.getElementById("wahResetBtn")) document.getElementById("wahResetBtn").onclick = () => { if (confirm("Reset Working at Heights positions?")) { localStorage.removeItem(WAH_DRAG_LAYOUT_KEY); window.openDraggableWahPreview(rec); } };
+    document.getElementById("wahCloseBtn").onclick = () => overlay.remove();
+    document.getElementById("wahPrintBtn").onclick = async () => {
+      const outDoc = await PDFLib.PDFDocument.load(pdfBytes);
+      const font = await outDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+      const pages = outDoc.getPages();
+      for (const it of items) {
+        const pg = pages[it.page || 0]; if (!pg) continue;
+        const h = pg.getSize().height;
+        if (it.img && it.img.startsWith("data:image/png")) { const png = await outDoc.embedPng(it.img); const sc = 22 / png.height; pg.drawImage(png, { x: it.x - (png.width*sc)/2, y: h - it.y - 11, width: png.width*sc, height: 22 }); }
+        else if (it.text) pg.drawText(String(it.text), { x: it.x - (font.widthOfTextAtSize(String(it.text), it.size)/2), y: h - it.y - (it.size/3), size: it.size, font, color: PDFLib.rgb(0.08, 0.2, 0.5) });
+      }
+      const url = URL.createObjectURL(new Blob([await outDoc.save()], { type: "application/pdf" }));
+      window.open(url, "_blank");
+    };
+  };
 
   document.addEventListener("click", (ev) => {
     const btn = ev.target && ev.target.closest("button");
@@ -6691,7 +6756,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       const target = window.MFI_PTW_ENGINE.loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.openPtw);
       if (target) window.openWahPtwForm(target, {});
     }
+     if (btn.dataset.viewPdf && btn.dataset.viewPdf.startsWith("WAH-")) {
+      ev.stopImmediatePropagation();
+      const target = window.MFI_PTW_ENGINE.loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
+      if (target) window.openDraggableWahPreview(target);
+    }
   }, true);
+
 })();
 </script>
 
