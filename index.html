@@ -5351,12 +5351,33 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     if (!rec.trail.includes(actor)) rec.trail.push(actor);
     rec.date = nowManilaInfo().stamp;
     rec.contractor = f.companyName || rec.contractor;
+    const pdfBytes = await generateSingleMasterPdfBytes(rec);
+    let b64 = "";
+    pdfBytes.forEach((b) => { b64 += String.fromCharCode(b); });
+    rec.pdfBase64 = btoa(b64);
+    const list = await pullCentralMasterPtwRecords();
+    const idx = list.findIndex((item) => item.ptwNo === rec.ptwNo);
+    if (idx >= 0) list[idx] = rec;
+    else list.unshift(rec);
+    await saveMasterPtwRecords(list);
+    if (typeof window.syncUnifiedPtwToPortal === "function") {
+      await window.syncUnifiedPtwToPortal({
+        action: isNew ? "CREATE_PTW" : "UPDATE_PTW",
+        permitType: "Master PTW",
+        ptwNo: rec.ptwNo,
+        contractor: rec.contractor || f.companyName || "N/A",
+        location: f.location || rec.location || "Depot 1",
+        status: rec.status || "FOR_APPROVED",
+        scope: f.workDescription || rec.scope || "",
+        pdfBase64: rec.pdfBase64 || ""
+      });
+    }
 
     if (rec.status === "APPROVED" && typeof centralState !== "undefined" && centralState && centralState.dualDepotPtw) {
-      const vendRaw = String(rec.contractor || "").trim().toUpperCase();
-      const vendKey = Object.keys(centralState.dualDepotPtw).find((k) => vendRaw.includes(k.toUpperCase()) || k.toUpperCase().includes(vendRaw));
-      const locStr = String(f.location || "").trim().toLowerCase();
-      const depotKey = locStr === "depot 1" ? "d1" : (locStr === "depot 2" ? "d2" : "");
+      const vendRaw = String(rec.contractor || f.companyName || "").trim().toUpperCase();
+      const vendKey = Object.keys(centralState.dualDepotPtw).find((k) => vendRaw && (vendRaw.includes(k.toUpperCase()) || k.toUpperCase().includes(vendRaw)));
+      const locStr = String(f.location || rec.location || "").trim().toLowerCase();
+      const depotKey = (locStr === "depot 1" || locStr === "d1") ? "d1" : ((locStr === "depot 2" || locStr === "d2") ? "d2" : "");
       if (vendKey && depotKey && centralState.dualDepotPtw[vendKey]) {
         centralState.dualDepotPtw[vendKey][depotKey] = "Complied";
         if (typeof saveCentralStateToCloud === "function") await saveCentralStateToCloud();
@@ -5364,29 +5385,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       }
     }
 
-      const pdfBytes = await generateSingleMasterPdfBytes(rec);
-      let b64 = "";
-      pdfBytes.forEach((b) => { b64 += String.fromCharCode(b); });
-      rec.pdfBase64 = btoa(b64);
-      const list = await pullCentralMasterPtwRecords();
-      const idx = list.findIndex((item) => item.ptwNo === rec.ptwNo);
-      if (idx >= 0) list[idx] = rec;
-      else list.unshift(rec);
-      await saveMasterPtwRecords(list);
-      if (typeof window.syncUnifiedPtwToPortal === "function") {
-        await window.syncUnifiedPtwToPortal({
-          action: isNew ? "CREATE_PTW" : "UPDATE_PTW",
-          permitType: "Master PTW",
-          ptwNo: rec.ptwNo,
-          contractor: rec.contractor || f.companyName || "N/A",
-          location: f.location || rec.location || "Depot 1",
-          status: rec.status || "FOR_APPROVED",
-          scope: f.workDescription || rec.scope || "",
-          pdfBase64: rec.pdfBase64 || ""
-        });
-      }
-
-      await openUnifiedPtwLauncher(preset);
+        await openUnifiedPtwLauncher(preset);
 
     };
   }
