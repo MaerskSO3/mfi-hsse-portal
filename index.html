@@ -1329,12 +1329,29 @@ function ensureMondayCycleReset() {
   if (!centralState.dualDepotPtw) centralState.dualDepotPtw = {};
   baseVendors.forEach(v => { if (!centralState.dualDepotPtw[v]) centralState.dualDepotPtw[v] = { d1: "Pending", d2: "Pending" }; });
 }
-
 function renderDualDepotPtwList() {
   ensureMondayCycleReset();
   const box = document.getElementById("ptwVendorBody"); if (!box) return;
+  if (window.MFI_PTW_ENGINE && typeof window.MFI_PTW_ENGINE.loadMasterPtwRecords === "function" && centralState && centralState.dualDepotPtw) {
+    const ptwRecs = window.MFI_PTW_ENGINE.loadMasterPtwRecords();
+    const vKeys = Object.keys(centralState.dualDepotPtw);
+    ptwRecs.forEach((r) => {
+      const pNo = String(r.ptwNo || "");
+      const isMaster = (!r.permitType || r.permitType === "Master PTW") && !pNo.startsWith("HW-") && !pNo.startsWith("WAH-");
+      const st = String(r.status || "").toUpperCase();
+      if (!isMaster || (st !== "APPROVED" && st !== "COMPLETION" && st !== "COMPLETED")) return;
+      const vendRaw = String(r.contractor || r.form?.companyName || "").trim().toUpperCase();
+      const vMatch = vKeys.find((k) => vendRaw && (vendRaw.includes(k.toUpperCase()) || k.toUpperCase().includes(vendRaw)));
+      const locStr = String(r.form?.location || r.location || "").trim().toLowerCase();
+      const dKey = (locStr === "depot 1" || locStr === "d1") ? "d1" : ((locStr === "depot 2" || locStr === "d2") ? "d2" : "");
+      if (vMatch && dKey && centralState.dualDepotPtw[vMatch]) {
+        centralState.dualDepotPtw[vMatch][dKey] = "Complied";
+      }
+    });
+  }
   const assigned = getCurrentUserContractorScope();
   const vendors = Object.keys(centralState.dualDepotPtw || {}).filter(v => v !== "MAERSK" && (assigned === "ALL" || assigned === v));
+
   const pill = s => s === "Complied" ? `<span class="pill-comp" style="font-size:9px;padding:1px 6px">Complied</span>` : s === "N/A" ? `<span style="background:#334155;color:#cbd5e1;border:1px solid #475569;border-radius:99px;font-size:9px;font-weight:700;padding:1px 6px">N/A</span>` : `<span class="pill-over" style="font-size:9px;padding:1px 6px">Non-Compliant</span>`;
   const opts = `<option value="">Action...</option><option value="UPLOAD">Upload PTW (Complied)</option><option value="NA">Set N/A (No Activity)</option><option value="NONCOMP">Set Non-Compliant (Active)</option>`;
   box.innerHTML = vendors.map(v => {
