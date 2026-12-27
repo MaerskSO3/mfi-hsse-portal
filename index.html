@@ -5351,16 +5351,32 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     if (!rec.trail.includes(actor)) rec.trail.push(actor);
     rec.date = nowManilaInfo().stamp;
     rec.contractor = f.companyName || rec.contractor;
-
-    if (rec.status === "APPROVED" && typeof centralState !== "undefined" && centralState && centralState.dualDepotPtw) {
-      const vendRaw = String(rec.contractor || "").trim().toUpperCase();
-      const vendKey = Object.keys(centralState.dualDepotPtw).find((k) => vendRaw.includes(k.toUpperCase()) || k.toUpperCase().includes(vendRaw));
+    if ((rec.status === "APPROVED" || rec.status === "COMPLETED") && typeof centralState !== "undefined" && centralState && centralState.dualDepotPtw) {
+      const vendRaw = String(rec.contractor || f.companyName || "").trim().toUpperCase();
+      const baseVend = vendRaw.replace(/\s*RESCUE\s*/g, "").replace("KODUS", "KUDOS").trim();
+      const vendKey = Object.keys(centralState.dualDepotPtw).find((k) => baseVend === k.toUpperCase() || baseVend.includes(k.toUpperCase()) || k.toUpperCase().includes(baseVend));
       const locStr = String(f.location || "").trim().toLowerCase();
       const depotKey = locStr === "depot 1" ? "d1" : (locStr === "depot 2" ? "d2" : "");
+      let stateChanged = false;
       if (vendKey && depotKey && centralState.dualDepotPtw[vendKey]) {
         centralState.dualDepotPtw[vendKey][depotKey] = "Complied";
+        stateChanged = true;
+      }
+      if (!rec.rescueCounted && (vendRaw.includes("RESCUE") || (preset && preset.isRescue))) {
+        if (baseVend === "KTC") {
+          centralState.ktcRescueCount = (Number(centralState.ktcRescueCount) || 0) + 1;
+          rec.rescueCounted = true;
+          stateChanged = true;
+        } else if (baseVend === "KUDOS") {
+          centralState.kodusRescueCount = (Number(centralState.kodusRescueCount) || 0) + 1;
+          rec.rescueCounted = true;
+          stateChanged = true;
+        }
+      }
+      if (stateChanged) {
         if (typeof saveCentralStateToCloud === "function") await saveCentralStateToCloud();
         if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
+        if (typeof renderExecDashboard === "function") renderExecDashboard();
       }
     }
 
@@ -5512,7 +5528,20 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       '<div><label>HIRAC / JHA No. (Editable)</label><input type="text" id="f_hiracNo" value="' + (f.hiracNo || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       "</div>" +
       '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:#0f172a;padding:10px;border-radius:8px;">' +
-      '<div><label>Company Name (Assigned Contractor)</label><input type="text" id="f_companyName" value="' + (f.companyName || rec.contractor) + '" ' + (isHsse || !(f.companyName || rec.contractor) ? "" : "readonly") + ' style="text-align:center;color:#60a5fa;"></div>' +
+      (function () {
+        var curComp = String(f.companyName || rec.contractor || "").trim();
+        var baseList = (typeof centralState !== "undefined" && centralState.settings && Array.isArray(centralState.settings.subjectVendors))
+          ? centralState.settings.subjectVendors.filter(function (v) { return v !== "MAERSK"; })
+          : ["KTC", "RMS", "MRAY", "PBCS", "KUDOS", "SHIELDS", "G-FORTUNE"];
+        var allOpts = Array.from(new Set([].concat(baseList, ["KTC RESCUE", "KODUS RESCUE"], curComp ? [curComp] : [])));
+        var lockComp = !isHsse && Boolean(curComp);
+        var optsHtml = '<option value="">-- Select Contractor --</option>' + allOpts.map(function (v) {
+          var sel = v.toUpperCase() === curComp.toUpperCase() ? " selected" : "";
+          return '<option value="' + v + '"' + sel + '>' + v + '</option>';
+        }).join("");
+        return '<div><label>Company Name (Assigned Contractor)</label><select id="f_companyName" ' + (lockComp ? "disabled" : "") + ' style="text-align:center;color:#60a5fa;">' + optsHtml + '</select></div>';
+      })() +
+
       '<div><label>Date Issued</label><input type="text" id="f_dateIssued" value="' + (f.dateIssued || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Job Description / Scope of Work</label><input type="text" id="f_jobScope" value="' + (f.jobScope || "") + '" style="text-align:center;color:#60a5fa;"></div>' +
       '<div><label>Specific Location</label><select id="f_location" style="text-align:center;color:#60a5fa;"><option value="">-- Select Depot --</option><option value="Depot 1"' + (f.location === "Depot 1" ? " selected" : "") + '>Depot 1</option><option value="Depot 2"' + (f.location === "Depot 2" ? " selected" : "") + '>Depot 2</option></select></div>' +
