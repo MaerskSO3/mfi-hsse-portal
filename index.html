@@ -4679,46 +4679,52 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       .filter((l) => String(l.control_no || "").toUpperCase() === "MFI-DVO-HSSE-PTW-04")
       .slice()
       .reverse();
-
     let fixed = false;
     ptwLogs.forEach((l) => {
       const m = String(l.report_name || "").match(/^((?:[A-Z]+-)?\d{4}-\d{3,})/);
       if (!m) return;
       const no = m[1];
-      const logDt = new Date(l.created_at || Date.now()).toLocaleString("en-US", {
+      const dtObj = new Date(l.created_at || Date.now());
+      const logDt = dtObj.toLocaleString("en-US", {
         timeZone: "Asia/Manila", month: "short", day: "2-digit", year: "numeric",
         hour: "2-digit", minute: "2-digit", hour12: false
       }).replace(",", "");
-      const sameNo = list.filter((r) => r.ptwNo === no);
-      if (sameNo.length === 0) {
-        const cm = String(l.report_name || "").match(/\(([^)]+)\)/);
-        const pType = no.startsWith("HW-") ? "Hotwork Permit" : (no.startsWith("WAH-") ? "Work at Heights Permit" : "Master PTW");
+      const dateOnly = dtObj.toLocaleDateString("en-US", {
+        timeZone: "Asia/Manila", month: "short", day: "2-digit", year: "numeric"
+      });
+      const comp = (String(l.report_name || "").match(/\(([^)]+)\)/)?.[1] || "PBCS").trim();
+      const loc = String(l.depot_location || "Depot 1").trim();
+      const rem = String(l.remarks || "");
+      const scope = (rem.match(/(?:Scope|Activity|Work|Description)\s*:\s*([^|\n]+)/i)?.[1] || "").trim();
+      const cleanUrl = (l.file_url && !String(l.file_url).includes("https://google.com")) ? l.file_url : "";
+      const pType = no.startsWith("HW-") ? "Hotwork Permit" : (no.startsWith("WAH-") ? "Work at Heights Permit" : "Master PTW");
+      const recFields = {
+        companyName: comp, dateIssued: dateOnly, location: loc,
+        jobScope: scope || (pType + " — " + loc + " (" + comp + ")"),
+        durationFrom: dateOnly + " 08:00", durationTo: dateOnly + " 17:00",
+        applicantName: "PBCS Representative", hseOfficerName: "Reynaldo Dela Pena",
+        supervisorName: "MAERSK HSSE / Supervisor"
+      };
+      const existing = list.find((r) => r.ptwNo === no && String(r.date || "").slice(0, 6) === logDt.slice(0, 6));
+      if (!existing) {
         list.push({
-          ptwNo: no,
-          date: logDt,
-          contractor: cm ? cm[1] : "N/A",
-          permitType: pType,
-          permitTypes: [pType],
-          trail: [String(l.remarks || "").match(/Encoded By:\s*([^|]+)/)?.[1]?.trim() || "Portal User"],
-          status: String(l.status || "").toLowerCase().includes("compl") ? "COMPLETED" : "APPROVED",
-          uploadedFileUrl: l.file_url || "",
-          fields: { location: l.depot_location || "Depot 1", companyName: cm ? cm[1] : "" }
+          ptwNo: no, date: logDt, contractor: comp, permitType: pType, permitTypes: [pType],
+          trail: ["PBCS", "Reynaldo Dela Pena (HSSE_OFFICER)"],
+          status: "COMPLETED", uploadedFileUrl: cleanUrl, fields: recFields
         });
         fixed = true;
       } else {
-        const clash = sameNo.find((r) => String(r.date || "").slice(0, 6) !== logDt.slice(0, 6));
-        if (clash && !clash._renumbered) {
-          let maxN = 0;
-          list.forEach((x) => {
-            const xm = String(x.ptwNo || "").match(new RegExp("^" + yr + "-(\\d+)$"));
-            if (xm) maxN = Math.max(maxN, Number(xm[1]));
-          });
-          clash.ptwNo = yr + "-" + String(maxN + 1).padStart(3, "0");
-          clash._renumbered = true;
+        if (!existing.fields || !existing.fields.dateIssued) {
+          existing.fields = Object.assign({}, recFields, existing.fields || {});
+          fixed = true;
+        }
+        if (existing.status !== "COMPLETED" && String(existing.date || "").startsWith("Dec 26")) {
+          existing.status = "COMPLETED";
           fixed = true;
         }
       }
     });
+
 
     let maxMaster = Number(centralState?.ptwSeq?.MASTER || 0);
     list.forEach((r) => {
