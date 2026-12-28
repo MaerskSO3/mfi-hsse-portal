@@ -761,7 +761,8 @@ window.centralState = centralState;
         const hrs = Number(m[3].replace(/,/g, "")) || 0, rm = String(log.remarks || "");
         const num = (rx, fb) => { const x = rm.match(rx); return x ? (Number(x[1]) || 0) : fb; };
         const encM = rm.match(/EncodedBy:([^|]+)/);
-          const enc = encM ? encM[1].trim() : ((window.allProfilesCache || []).find(p => p.id === log.submitted_by)?.email || "HSSE User");
+            const enc = encM ? encM[1].trim() : ((window.allProfilesCache || []).find(p => p.id === log.submitted_by)?.email || "HSSE User");
+      const parsedRows = [];
         rm.replace(/([A-Za-z0-9_-]+)\[D:(\d+),N:(\d+),DOT:(\d+)x([\d.]+)h,NOT:(\d+)x([\d.]+)h,ADJ:([\d.]+)h=([\d.]+)h\]/g, (_, c, d, n, dp, dh, np, nh, adj, th) => {
           parsedRows.push({ shiftDate: m[1], depot: m[2], contractor: c, status: "Complied", dayPax: +d, nightPax: +n, dayOtPax: +dp, dayOtHrs: +dh, nightOtPax: +np, nightOtHrs: +nh, adjHrs: +adj, totalHrs: +th });
         });
