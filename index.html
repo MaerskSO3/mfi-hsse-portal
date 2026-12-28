@@ -775,7 +775,7 @@ window.centralState = centralState;
         totalDotHrs: num(/DayOT:([\d.]+)h/, 0),
         totalNotHrs: num(/NightOT:([\d.]+)h/, 0),
         totalAdjHrs: num(/ADJ:([\d.]+)h/, 0),
-        totalHrs: safeTotalHrs, encodedBy: enc, rows: parsedRows,
+             totalHours: safeTotalHrs, totalHrs: safeTotalHrs, encodedBy: enc, rows: parsedRows,
         timestamp: log.created_at || ""
       });
 
