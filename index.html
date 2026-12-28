@@ -1291,12 +1291,29 @@ window.centralState = centralState;
         },
         options: { ...chartOpts, scales: { ...chartOpts.scales, x: { max: 100, beginAtZero: true, ticks: { color: "#94a3b8", font: { size: 10 } }, grid: { color: "#1e293b" } } } }
       });
-
       if (chartMpObj) chartMpObj.destroy();
-      chartMpObj = new Chart(document.getElementById("chartManpower"), {
+      const mpCanvas = document.getElementById("chartManpower");
+      const mpLabels = Object.keys(latestMpCounts);
+      if (mpCanvas && mpCanvas.parentElement) {
+        mpCanvas.parentElement.style.height = Math.max(150, mpLabels.length * 22) + "px";
+      }
+      const mpOpts = {
+        ...chartOpts,
+        scales: {
+          ...chartOpts.scales,
+          y: {
+            ticks: { autoSkip: false, color: "#cbd5e1", font: { size: 9 } },
+            grid: { display: false }
+          }
+        }
+      };
+      chartMpObj = new Chart(mpCanvas, {
         type: "bar",
-        data: { labels: Object.keys(latestMpCounts), datasets: [{ data: Object.values(latestMpCounts), backgroundColor: "#38bdf8", borderRadius: 4 }] },
-        options: chartOpts
+        data: {
+          labels: mpLabels,
+          datasets: [{ data: Object.values(latestMpCounts), backgroundColor: "#38bdf8", borderRadius: 4 }]
+        },
+        options: mpOpts
       });
     }
 
