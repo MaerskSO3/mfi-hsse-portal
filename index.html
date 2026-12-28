@@ -3870,26 +3870,35 @@ new MutationObserver(() => {
 function syncMondayPtwFromLogs() {
   if (typeof ensureMondayCycleReset === "function") ensureMondayCycleReset();
   const wk = typeof getManilaMondayCycleKey === "function" ? getManilaMondayCycleKey() : "";
-  const logs = typeof allLogsCache !== "undefined" && Array.isArray(allLogsCache) ? allLogsCache : [];
+  const logs = Array.isArray(allLogsCache) ? allLogsCache : [];
   let changed = false;
-  logs.forEach(l => {
+  logs.forEach((l) => {
     const dt = new Date(new Date(l.created_at || Date.now()).toLocaleString("en-US", { timeZone: "Asia/Manila" }));
     const adj = new Date(dt.getTime() - 60000);
     adj.setDate(adj.getDate() + (adj.getDay() === 0 ? -6 : 1 - adj.getDay()));
-    if (wk && adj.toISOString().slice(0, 10) !== wk) return;
+    const logWk = adj.getFullYear() + "-" + String(adj.getMonth() + 1).padStart(2, "0") + "-" + String(adj.getDate()).padStart(2, "0");
+    if (wk && logWk !== wk) return;
     const blob = ((l.control_no || "") + " " + (l.report_name || "") + " " + (l.remarks || "")).toUpperCase();
     if (!blob.includes("PTW-04") && !blob.includes("MONDAY PTW") && !blob.includes("PERMIT TO WORK")) return;
-    if (!String(l.status || "").toLowerCase().includes("compl")) return;
-    const loc = String(l.depot_location || "") + " " + blob;
-    Object.keys(centralState.dualDepotPtw || {}).forEach(v => {
+    const ok = String(l.status || "").toLowerCase().includes("compl") || blob.includes("STATUS: APPROVED") || blob.includes("STATUS: COMPLETED");
+    if (!ok) return;
+    const loc = (String(l.depot_location || "") + " " + blob).toUpperCase();
+    Object.keys(centralState.dualDepotPtw || {}).forEach((v) => {
       if (!blob.includes(v.toUpperCase())) return;
-           if (/DEPOT 1\b|D1\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d1 === "Pending") { centralState.dualDepotPtw[v].d1 = "Complied"; changed = true; }
-      if (/DEPOT 2\b|D2\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d2 === "Pending") { centralState.dualDepotPtw[v].d2 = "Complied"; changed = true; }
+      if (/DEPOT 1\b|D1\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d1 === "Pending") {
+        centralState.dualDepotPtw[v].d1 = "Complied";
+        changed = true;
+      }
+      if (/DEPOT 2\b|D2\b|DEPOT 1 & 2/.test(loc) && centralState.dualDepotPtw[v].d2 === "Pending") {
+        centralState.dualDepotPtw[v].d2 = "Complied";
+        changed = true;
+      }
     });
   });
   if (changed && typeof saveCentralStateToCloud === "function") saveCentralStateToCloud();
   if (typeof renderDualDepotPtwList === "function") renderDualDepotPtwList();
 }
+
 if (typeof syncAllDataFromCloud === "function" && !syncAllDataFromCloud._ptwSynced) {
   const _origSyncPtw = syncAllDataFromCloud;
   syncAllDataFromCloud = async function() { await _origSyncPtw.apply(this, arguments); syncMondayPtwFromLogs(); };
