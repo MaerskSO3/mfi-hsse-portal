@@ -2691,13 +2691,36 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
           '<div class="field"><label>Nurse / First-Aider Modules</label><input id="rm_cl" value="' + (rm.clinic_nurse || []).join(", ") + '" /></div>' +
                 '<div class="field"><label>Viewer Modules</label><input id="rm_vw" value="' + (rm.viewer || []).join(", ") + '" /></div>' +
           '<button type="button" class="btn btn-sky" style="width:100%" onclick="saveSettingsTab(\'roles\')">Save Role Restrictions</button>';
-      } else if (t === "series") {
-        html += '<div class="grid-2">' +
-          '<div class="field"><label>Series Prefix</label><input id="st_pfx" value="' + centralState.settings.seriesPrefix + '" /></div>' +
-          '<div class="field"><label>Safe Man-Hours Baseline</label><input id="st_mh" type="number" value="' + centralState.settings.manHoursBaseline + '" /></div>' +
-        '</div>' +
-        '<div class="field"><label>Subject Contractors (Comma-Separated)</label><input id="st_ven" value="' + (centralState.settings.subjectVendors || DEFAULT_VENDORS).join(", ") + '" /></div>' +
-        '<button type="button" class="btn btn-sky" style="width:100%" onclick="saveSettingsTab(\'series\')">Save Series &amp; Contractors</button>';
+       } else if (t === "series") {
+    const modOpts = Object.keys(centralState.seriesCounters || {})
+      .sort()
+      .map(k => `<option value="MOD:${k}">Module / Register: ${k} (Current: ${centralState.seriesCounters[k]})</option>`)
+      .join("");
+    html = '<div class="grid-2">' +
+      '<div class="field"><label>Series Prefix</label><input id="st_pfx" value="' + centralState.settings.seriesPrefix + '"></div>' +
+      '<div class="field"><label>Safe Man-Hours Baseline</label><input id="st_mh" type="number" value="' + centralState.settings.manHoursBaseline + '"></div>' +
+    '</div>' +
+    '<div class="field"><label>Subject Contractors (Comma-Separated)</label><input id="st_ven" value="' + (centralState.settings.subjectVendors || DEFAULT_VENDORS).join(", ") + '"></div>' +
+    '<button type="button" class="btn btn-sky" style="width:100%;margin-bottom:14px" onclick="saveSettingsTab(\'series\')">Save Series &amp; Contractors</button>' +
+    '<div style="border:1px solid #f59e0b;background:rgba(245,158,11,0.08);border-radius:8px;padding:12px">' +
+      '<div style="font-weight:800;color:#fbbf24;margin-bottom:8px">RESET SERIES NUMBER</div>' +
+      '<div class="field"><label>Select Module, Category, or PTW Modal</label>' +
+        '<select id="st_reset_target">' +
+          '<option value="">-- Choose Module / PTW to Reset --</option>' +
+          '<option value="PTW:MASTER">Master PTW (2026-001)</option>' +
+          '<option value="PTW:HOTWORK">Hot Work PTW (HW-2026-001)</option>' +
+          '<option value="PTW:WAH">Work at Height PTW (WAH-2026-001)</option>' +
+          '<option value="PTW:CONFINED">Confined Space PTW (CS-2026-001)</option>' +
+          '<option value="PTW:LIFTING">Lifting Operation PTW (LFT-2026-001)</option>' +
+          '<option value="PTW:ELECTRICAL">Electrical Works PTW (EL-2026-001)</option>' +
+          '<option value="PTW:ALL">ALL PTW Series (Reset All 6 PTW Counters)</option>' +
+          modOpts +
+          '<option value="MOD:ALL">ALL Modules &amp; Registers (Reset All Series Counters)</option>' +
+        '</select>' +
+      '</div>' +
+      '<button type="button" class="btn btn-red" style="width:100%" onclick="resetSelectedSeriesNumber()">Reset Selected Series to 001</button>' +
+    '</div>';
+
       } else if (t === "clean") {
         html += '<div style="background:rgba(220,38,38,0.12);border:1px solid #ef4444;border-radius:6px;padding:12px">' +
           '<div style="font-weight:800;color:#fca5a5;margin-bottom:6px">🗑️ Full System Reset to TRUE ZERO (Portal + Supabase + Google Sheet)</div>' +
@@ -2763,6 +2786,45 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
       await sb.from("profiles").delete().eq("id", uid);
       openSettingsModal("users");
     }
+async function resetSelectedSeriesNumber() {
+  if (!requireHsseOfficer("Reset Series Number")) return;
+  const sel = document.getElementById("st_reset_target");
+  const val = sel ? sel.value : "";
+  if (!val) return alert("Please select a module, category, or PTW modal first.");
+  const label = sel.options[sel.selectedIndex].text;
+  if (!confirm(`Reset "${label}" back to 001?`)) return;
+
+  centralState.ptwSeq = centralState.ptwSeq || {};
+  centralState.seriesCounters = centralState.seriesCounters || {};
+
+  if (val.startsWith("PTW:")) {
+    const key = val.slice(4);
+    const keys = key === "ALL" ? ["MASTER", "HOTWORK", "WAH", "CONFINED", "LIFTING", "ELECTRICAL"] : [key];
+    keys.forEach(k => { centralState.ptwSeq[k] = 0; });
+    if (keys.includes("MASTER")) {
+      localStorage.setItem("mfi_master_ptw_seq_v1", "1");
+      const client = typeof sb !== "undefined" && sb ? sb : window.sb;
+      if (client && typeof client.from === "function") {
+        await client.from("portal_state").upsert({
+          id: "MFI_MASTER_PTW_CENTRAL_V1",
+          state_json: { records: [], seq: 1, updatedAt: new Date().toISOString() },
+          updated_at: new Date().toISOString()
+        }, { onConflict: "id" });
+      }
+    }
+  } else if (val.startsWith("MOD:")) {
+    const key = val.slice(4);
+    if (key === "ALL") {
+      centralState.seriesCounters = {};
+    } else {
+      centralState.seriesCounters[key] = 0;
+    }
+  }
+
+  if (typeof saveCentralStateToCloud === "function") await saveCentralStateToCloud();
+  alert(`Series reset complete for: ${label}`);
+  openSettingsModal("series");
+}
 
     async function saveSettingsTab(tab) {
       if (tab === "roles") {
