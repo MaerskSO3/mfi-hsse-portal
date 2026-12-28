@@ -4111,10 +4111,25 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
     new MutationObserver(injectGlobalFileUploadBox).observe(document.body, { childList: true, subtree: true, attributes: true });
   })();
-  window.openPortalFileViewer = function(url, title) {
+   window.openPortalFileViewer = function(url, title) {
     if (!url) return;
     const urls = String(url).split(/\s*,\s*|\s*\|\s*/).filter(u => u.startsWith("http"));
     if (!urls.length) return;
+    if (urls[0].includes("https://google.com")) {
+           const m = String(title || "").match(/((?:HW-|WAH-|CS-|LFT-|EL-)?\d{4}-\d{3,})/i);
+        const list = window.MFI_PTW_ENGINE ? window.MFI_PTW_ENGINE.loadMasterPtwRecords() : [];
+        const rec = m ? list.find((r) => r.ptwNo.toUpperCase() === m[1].toUpperCase()) : null;
+        if (rec) {
+          const pNo = rec.ptwNo.toUpperCase();
+          if (pNo.startsWith("HW-") && typeof window.openDraggableHotworkPreview === "function") return window.openDraggableHotworkPreview(rec);
+          if (pNo.startsWith("WAH-") && typeof window.openDraggableWahPreview === "function") return window.openDraggableWahPreview(rec);
+          if (/^(CS|LFT|EL)-/.test(pNo) && typeof window.openSpecialistPtwPreview === "function") return window.openSpecialistPtwPreview(rec);
+          if (typeof window.openDraggablePtwPreview === "function") return window.openDraggablePtwPreview(rec);
+        }
+
+      return alert("No uploaded PDF file attached to this log entry yet.");
+    }
+
     const isOffice = u => /\.(xlsx?|docx?|pptx?)(\?|$)/i.test(u);
        const frameSrc = u => isOffice(u) ? (["https://docs", "google", "com/gview?embedded=true&url="].join(".") + encodeURIComponent(u)) : u;
     const tabs = urls.length > 1 ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + urls.map((u, idx) => '<button type="button" class="btn btn-sky" style="padding:3px 9px;font-size:11px" onclick="document.getElementById(\'portalFileFrame\').src=\'' + frameSrc(u) + '\';document.getElementById(\'portalFileExtLink\').href=\'' + u + '\'">📄 File ' + (idx + 1) + '</button>').join("") + '</div>' : '';
@@ -4141,12 +4156,14 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         }
       }
     }, true);
-    document.addEventListener("click", function(e) {
+      document.addEventListener("click", function(e) {
       const a = e.target.closest("#modalBody a[href^='http']");
       if (!a || /docs\.google\.com\/spreadsheets/i.test(a.href)) return;
       e.preventDefault();
-      openPortalFileViewer(a.href, a.textContent.trim() || "Evidence File");
+      const rowTxt = (a.closest("tr")?.textContent || a.textContent || "Evidence File").trim();
+      openPortalFileViewer(a.href, rowTxt);
     });
+
   })();
   (function() {
     if (typeof window.pushToGoogleSheet === "function") {
@@ -5458,7 +5475,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         window.collectMasterPtwPage1Values(rec);
       }
          const getNextMasterSeries = (existingList, skipPtwNo) => {
-      const yr = String(new Date().getFullYear());
+           const yr = String(getManilaSeriesYear());
       const rx = new RegExp("^" + yr + "-(\\d+)$");
       let maxNum = Number(centralState?.ptwSeq?.MASTER || 0);
       (Array.isArray(existingList) ? existingList : []).forEach((item) => {
@@ -5477,7 +5494,6 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       }
       return yr + "-" + String(next).padStart(3, "0");
     };
-
     const prevPtwNo = rec.ptwNo;
     if (isNew) {
       rec.ptwNo = getNextMasterSeries(records, null);
@@ -5486,8 +5502,8 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       rec.status = "CANCELLED";
     } else if (f.completedName && canCompleteBlock) {
       rec.status = "COMPLETED";
-    } else if (f.hseOfficerName && f.supervisorName && canApproveBlock) {
-      rec.status = "COMPLETED";
+    } else if ((f.hseOfficerName || f.supervisorName || f.maerskHsseName) && canApproveBlock) {
+      rec.status = "APPROVED";
     }
 
     const actor = ctx.name + " (" + ctx.role + ")";
@@ -5550,7 +5566,6 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
     };
   }
-
   window.handleUnifiedPtwAction = function (actionKey, preset) {
     if (actionKey === "MASTER_PTW") {
       openMasterPtwForm(null, preset, "APPLICATION");
@@ -5560,8 +5575,12 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       openQueueOrSummaryView(actionKey, preset);
       return;
     }
-    alert(actionKey + " permit tab will attach to the active Master PTW series once Master PTW is saved.");
+    if (["CONFINED", "LIFTING", "ELECTRICAL"].includes(actionKey) && typeof window.openSpecialistPtwForm === "function") {
+      window.openSpecialistPtwForm(actionKey, null, preset);
+      return;
+    }
   };
+
   const PRECAUTION_ITEMS = new Array(
     "Job Hazard Analysis / HIRAC",
     "Signages and Barricades",
@@ -6106,15 +6125,20 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   function hwIsApprover(role) {
     return role === "HSSE_OFFICER" || role === "SAFETY_CHAMPION";
   }
-
   function hwNextNumber(records) {
-    const yr = String(new Date().getFullYear());
-    const hwNums = (records || [])
-      .filter((r) => String(r.ptwNo || "").startsWith("HW-" + yr + "-"))
-      .map((r) => parseInt(String(r.ptwNo).split("-")[2] || "0", 10))
-      .filter((n) => !isNaN(n));
-    const next = (hwNums.length ? Math.max(...hwNums) : 0) + 1;
-    return "HW-" + yr + "-" + String(next).padStart(3, "0");
+    const yr = typeof getManilaSeriesYear === "function" ? String(getManilaSeriesYear()) : String(new Date().getFullYear());
+    const rx = new RegExp("\\bHW-" + yr + "-(\\d+)\\b", "i");
+    let maxNum = Number(centralState?.ptwSeq?.HOTWORK || 0);
+    (records || []).forEach((r) => {
+      const m = String(r.ptwNo || "").trim().match(rx);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
+    });
+    (Array.isArray(allLogsCache) ? allLogsCache : []).forEach((l) => {
+      const txt = String(l.report_name || "") + " " + String(l.remarks || "");
+      const m = txt.match(rx);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
+    });
+    return "HW-" + yr + "-" + String(maxNum + 1).padStart(3, "0");
   }
 
   function hwSignPad(label, existingDataUrl, onSave) {
@@ -6679,17 +6703,21 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
   window.__mfiWahPtwInit = true;
   const WAH_PDF_URL = "./assets/ptw/work-at-heights-ptw.pdf";
   const WAH_DRAG_LAYOUT_KEY = "mfi_wah_ptw_drag_layout_v1";
-
   function nextWahNumber() {
     const eng = window.MFI_PTW_ENGINE;
-    const yr = new Date().getFullYear();
-    const list = (eng ? eng.loadMasterPtwRecords() : []).filter((r) => String(r.ptwNo || "").startsWith("WAH-" + yr + "-"));
-    let max = 0;
-    list.forEach((r) => {
-      const m = String(r.ptwNo || "").match(/WAH-\d{4}-(\d+)/);
-      if (m) max = Math.max(max, parseInt(m[1], 10));
+    const yr = typeof getManilaSeriesYear === "function" ? String(getManilaSeriesYear()) : String(new Date().getFullYear());
+    const rx = new RegExp("\\bWAH-" + yr + "-(\\d+)\\b", "i");
+    let maxNum = Number(centralState?.ptwSeq?.WAH || 0);
+    (eng ? eng.loadMasterPtwRecords() : []).forEach((r) => {
+      const m = String(r.ptwNo || "").trim().match(rx);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
     });
-    return "WAH-" + yr + "-" + String(max + 1).padStart(3, "0");
+    (Array.isArray(allLogsCache) ? allLogsCache : []).forEach((l) => {
+      const txt = String(l.report_name || "") + " " + String(l.remarks || "");
+      const m = txt.match(rx);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
+    });
+    return "WAH-" + yr + "-" + String(maxNum + 1).padStart(3, "0");
   }
 
   function isMondayUnlockManila() {
@@ -6935,9 +6963,258 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       if (target) window.openDraggableWahPreview(target);
     }
   }, true);
+})();
+</script>
 
+<script id="mfiSpecialistPtwModule">
+(function () {
+  const SPEC_CFG = {
+    CONFINED: {
+      prefix: "CS", seqKey: "CONFINED",
+      title: "Confined Space Entry Permit",
+      docNo: "MFI-DVO-HSSE-PTW-07",
+      checks: [
+        "Atmospheric Gas Test (O2/LEL/H2S/CO)",
+        "Continuous Mechanical Ventilation",
+        "Standby Attendant Assigned Outside",
+        "Retrieval Harness & Tripod Ready",
+        "Isolation / Blanking Verified",
+        "Emergency Rescue Plan Briefed"
+      ]
+    },
+     LIFTING: {
+      prefix: "LFT", seqKey: "LIFTING",
+      title: "Lifting Operation Permit",
+      docNo: "MFI-DVO-HSSE-PTW-08",
+      checks: [
+        "Approved Lifting Plan & Load Chart",
+        "Outriggers & Ground Stability Checked",
+        "Rigging Slings & Shackles Inspected",
+        "Certified Operator & Rigger Assigned",
+        "Barricade & Exclusion Zone Set",
+        "Wind Speed & Overhead Clearance OK"
+      ]
+    },
+    ELECTRICAL: {
+      prefix: "EL", seqKey: "ELECTRICAL",
+      title: "Electrical Work Permit",
+      docNo: "MFI-DVO-HSSE-PTW-09",
+      checks: [
+        "Lockout / Tagout (LOTO) Applied",
+        "Zero-Energy / Voltage Tested",
+        "Insulated PPE & Arc-Flash Gear Worn",
+        "Licensed Electrician Assigned",
+        "Grounding & Barricades Installed",
+        "Single-Line Diagram Reviewed"
+      ]
+    }
+   };
+
+  function getSpecCfg(kindOrNo) {
+    const s = String(kindOrNo || "").toUpperCase();
+    if (s.startsWith("CS-") || s === "CONFINED") return SPEC_CFG.CONFINED;
+    if (s.startsWith("LFT-") || s === "LIFTING") return SPEC_CFG.LIFTING;
+    return SPEC_CFG.ELECTRICAL;
+  }
+
+  function nextSpecNumber(cfg) {
+    const eng = window.MFI_PTW_ENGINE;
+    const yr = typeof getManilaSeriesYear === "function"
+      ? String(getManilaSeriesYear())
+      : String(new Date().getFullYear());
+    const rx = new RegExp("\\b" + cfg.prefix + "-" + yr + "-(\\d+)\\b", "i");
+    let maxNum = Number(centralState?.ptwSeq?.[cfg.seqKey] || 0);
+    (eng ? eng.loadMasterPtwRecords() : []).forEach((r) => {
+      const m = String(r.ptwNo || "").trim().match(rx);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
+    });
+    (Array.isArray(allLogsCache) ? allLogsCache : []).forEach((l) => {
+      const txt = String(l.report_name || "") + " " + String(l.remarks || "");
+      const m = txt.match(rx);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
+    });
+    return cfg.prefix + "-" + yr + "-" + String(maxNum + 1).padStart(3, "0");
+  }
+
+  window.openSpecialistPtwPreview = async function (rec) {
+
+    const cfg = getSpecCfg(rec.ptwNo);
+    const f = rec.fields || {};
+    const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+    const doc = await PDFDocument.create();
+    const pg = doc.addPage([612, 792]);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const reg = await doc.embedFont(StandardFonts.Helvetica);
+    const ink = rgb(0.06, 0.12, 0.25);
+    const draw = (t, x, y, sz = 9, b = false) =>
+      pg.drawText(String(t || ""), { x, y, size: sz, font: b ? bold : reg, color: ink });
+    draw("MAERSK FILIPINAS INC. - " + cfg.title.toUpperCase(), 42, 745, 12, true);
+    draw("Doc: " + cfg.docNo + " | Permit: " + rec.ptwNo + " | Status: " + (rec.status || "FOR_APPROVED"), 42, 728, 9, true);
+    draw("Contractor: " + (f.companyName || rec.contractor || ""), 42, 704, 9);
+    draw("Depot / Location: " + (f.location || rec.location || "Depot 1"), 340, 704, 9);
+    draw("Date Issued: " + (f.dateIssued || rec.date || ""), 42, 688, 9);
+    draw("Valid From: " + (f.durationFrom || "") + "   To: " + (f.durationTo || ""), 340, 688, 9);
+    draw("Scope of Work: " + (f.jobScope || rec.scope || ""), 42, 670, 9);
+    draw("SAFETY CHECKLIST & CONTROLS:", 42, 644, 10, true);
+    const sel = new Set(f.precautions || []);
+    cfg.checks.forEach((c, i) => draw((sel.has(c) ? "[X] " : "[ ] ") + c, 48, 626 - i * 16, 9));
+    draw("Remarks / Gas / LOTO / Rigging: " + (f.precOther || "N/A"), 42, 520, 9);
+    draw("1. Applicant: " + (f.applicantName || "") + " (" + (f.applicantDateTime || "") + ")", 42, 486, 9);
+    const supNm = f.supervisorName || f.hseOfficerName || "";
+    const supDt = f.supervisorDateTime || f.hseOfficerDateTime || "";
+    draw("2. Approved By: " + supNm + " (" + supDt + ")", 42, 468, 9);
+    draw("3. Work Completed: " + (f.completedName || "") + " (" + (f.completedDateTime || "") + ")", 42, 450, 9);
+    if (f.wsoAuthority) draw("4. WSO / Cancelled: " + f.wsoAuthority + " (" + (f.wsoDate || "") + ")", 42, 432, 9);
+    const bytes = await doc.save();
+    window.open(URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), "_blank");
+  };
+    window.openSpecialistPtwForm = async function (kindOrRec, existingRec, preset) {
+    const eng = window.MFI_PTW_ENGINE;
+    if (!eng) return;
+    const isRecObj = kindOrRec && typeof kindOrRec === "object";
+    const srcRec = isRecObj ? kindOrRec : existingRec;
+    const cfg = getSpecCfg(srcRec ? srcRec.ptwNo : kindOrRec);
+    const ctx = eng.getActiveUserContext();
+    await eng.pullCentralMasterPtwRecords();
+    const isNew = !srcRec;
+    const ptwNo = isNew ? nextSpecNumber(cfg) : srcRec.ptwNo;
+    const rec = srcRec || {
+      ptwNo, date: eng.nowManilaInfo().stamp,
+      contractor: (preset && preset.vendor) || ctx.contractor,
+      permitType: cfg.title, permitTypes: [cfg.title],
+      creatorName: ctx.name, creatorRole: ctx.role,
+      trail: [ctx.name + " (" + ctx.role + ")"], status: "DRAFT",
+      fields: {
+        companyName: (preset && preset.vendor) || ctx.contractor,
+        location: (preset && preset.depot) || "Depot 1",
+        dateIssued: eng.nowManilaInfo().stamp.split(" ").slice(0, 3).join(" "),
+        precautions: []
+      }
+    };
+    const f = rec.fields || (rec.fields = {});
+    const mondayInfo = eng.nowManilaInfo();
+    const canApprove = eng.isApproverOrChampion(ctx.role);
+    const isCreator = rec.creatorName === ctx.name && rec.creatorRole === ctx.role;
+    const canComplete = canApprove || (isCreator && mondayInfo.isMondayUnlocked);
+    const body = document.getElementById("modalBody");
+    const titleEl = document.getElementById("modalTitle");
+    if (titleEl) titleEl.textContent = cfg.title + " - " + rec.ptwNo + " (" + rec.status + ")";
+    const curComp = String(f.companyName || rec.contractor || "").trim();
+    const baseList = Array.isArray(centralState?.settings?.subjectVendors)
+      ? centralState.settings.subjectVendors.filter((v) => v !== "MAERSK")
+      : ["KTC", "MMS", "MRAY", "PBCS", "KUDOS", "SHIELDS", "G-FORTUNE"];
+    const allOpts = Array.from(new Set(
+      [].concat(baseList, ["KTC RESCUE", "KODUS RESCUE"], curComp ? [curComp] : [])
+    ));
+    const compOpts = '<option value="">-- Select Contractor --</option>' +
+      allOpts.map((v) => '<option value="' + v + '"' +
+        (v.toUpperCase() === curComp.toUpperCase() ? " selected" : "") + '>' + v + '</option>'
+      ).join("");
+    const selSet = new Set(f.precautions || []);
+    const chkHtml = cfg.checks.map((lbl) =>
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12px;">' +
+      '<input type="checkbox" class="spec-chk" value="' + lbl + '"' +
+      (selSet.has(lbl) ? " checked" : "") + '><span>' + lbl + '</span></label>'
+    ).join("");
+      const boxStyle = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:#0f172a;padding:10px;border-radius:8px;";
+    const disComp = isNew && curComp ? " disabled" : "";
+    const disApp = canApprove ? "" : " disabled";
+    const disCmp = canComplete ? "" : " disabled";
+    body.innerHTML = [
+      '<div style="display:flex;flex-direction:column;gap:10px;max-height:74vh;overflow-y:auto;">',
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">',
+      '<button type="button" id="specBackBtn" class="btn btn-dark">← Back to PTW Launcher</button>',
+      '<div style="display:flex;gap:8px;"><button type="button" id="specPdfBtn" class="btn btn-sky">Print / View PDF</button>',
+      '<button type="button" id="specSaveBtn" class="btn btn-green">SAVE / SUBMIT</button></div></div>',
+      '<div style="' + boxStyle + '">',
+      '<div><label>Permit Series</label><input type="text" value="' + rec.ptwNo + '" readonly></div>',
+      '<div><label>Contractor</label><select id="sp_comp"' + disComp + '>' + compOpts + '</select></div>',
+      '<div><label>Location</label><select id="sp_loc">' +
+      '<option value="Depot 1"' + (f.location === "Depot 1" ? " selected" : "") + '>Depot 1</option>' +
+      '<option value="Depot 2"' + (f.location === "Depot 2" ? " selected" : "") + '>Depot 2</option></select></div>',
+      '<div><label>Date Issued</label><input type="text" id="sp_date" value="' + (f.dateIssued || "") + '"></div>',
+      '<div><label>Valid From</label><input type="text" id="sp_from" value="' + (f.durationFrom || "") + '"></div>',
+      '<div><label>Valid To</label><input type="text" id="sp_to" value="' + (f.durationTo || "") + '"></div>',
+      '<div style="grid-column:1/-1;"><label>Scope of Work</label><input type="text" id="sp_scope" value="' + (f.jobScope || "") + '"></div>',
+      '<div style="grid-column:1/-1;"><label>Gas / LOTO / Rigging Details</label><input type="text" id="sp_det" value="' + (f.precOther || "") + '"></div></div>',
+      '<div style="' + boxStyle + '">' + chkHtml + '</div>',
+      '<div style="' + boxStyle + '">',
+      '<div><label>1. Applicant Name</label><input type="text" id="sp_app" value="' + (f.applicantName || ctx.name) + '"></div>',
+      '<div><label>2. Approver (HSSE/Champion)</label><input type="text" id="sp_sup" value="' + (f.supervisorName || "") + '"' + disApp + '></div>',
+      '<div><label>3. Work Completed By</label><input type="text" id="sp_cmp" value="' + (f.completedName || "") + '"' + disCmp + '></div>',
+      '<div><label>4. WSO / Cancel Authority</label><input type="text" id="sp_wso" value="' + (f.wsoAuthority || "") + '"' + disApp + '></div></div></div>'
+    ].join("");
+      document.getElementById("entryModal")?.classList.add("open");
+    document.getElementById("specBackBtn").onclick = () => eng.openUnifiedPtwLauncher(preset);
+    document.getElementById("specPdfBtn").onclick = () => window.openSpecialistPtwPreview(rec);
+    document.getElementById("specSaveBtn").onclick = async () => {
+      const v = (id) => (document.getElementById(id)?.value || "").trim();
+      f.companyName = v("sp_comp") || rec.contractor;
+      f.location = v("sp_loc") || "Depot 1";
+      f.dateIssued = v("sp_date");
+      f.durationFrom = v("sp_from");
+      f.durationTo = v("sp_to");
+      f.jobScope = v("sp_scope");
+      f.precOther = v("sp_det");
+      f.precautions = Array.from(document.querySelectorAll(".spec-chk:checked")).map((el) => el.value);
+      f.applicantName = v("sp_app");
+      if (!f.applicantDateTime && f.applicantName) f.applicantDateTime = eng.nowManilaInfo().stamp;
+      if (canApprove) {
+        f.supervisorName = v("sp_sup");
+        if (f.supervisorName && !f.supervisorDateTime) f.supervisorDateTime = eng.nowManilaInfo().stamp;
+        f.wsoAuthority = v("sp_wso");
+        if (f.wsoAuthority && !f.wsoDate) f.wsoDate = eng.nowManilaInfo().stamp;
+      }
+      if (canComplete) {
+        f.completedName = v("sp_cmp");
+        if (f.completedName && !f.completedDateTime) f.completedDateTime = eng.nowManilaInfo().stamp;
+      }
+         if (isNew) {
+        rec.ptwNo = nextSpecNumber(cfg);
+        rec.status = "FOR_APPROVED";
+        if (typeof centralState !== "undefined" && centralState) {
+          const n = parseInt(rec.ptwNo.split("-")[2] || "0", 10);
+          centralState.ptwSeq = Object.assign({}, centralState.ptwSeq, { [cfg.seqKey]: n });
+        }
+      } else if (f.wsoAuthority && canApprove) rec.status = "CANCELLED";
+      else if (f.completedName && canComplete) rec.status = "COMPLETED";
+      else if (f.supervisorName && canApprove) rec.status = "APPROVED";
+      rec.contractor = f.companyName;
+      rec.location = f.location;
+      rec.scope = f.jobScope;
+      const list = await eng.pullCentralMasterPtwRecords();
+      const idx = list.findIndex((item) => item.ptwNo === rec.ptwNo);
+      if (idx >= 0) list[idx] = rec; else list.unshift(rec);
+      await eng.saveMasterPtwRecords(list);
+      if (typeof window.syncUnifiedPtwToPortal === "function") {
+        await window.syncUnifiedPtwToPortal({
+          action: isNew ? "CREATE_PTW" : "UPDATE_PTW", permitType: cfg.title,
+          ptwNo: rec.ptwNo, contractor: rec.contractor || "N/A",
+          location: rec.location, status: rec.status, scope: rec.scope || ""
+        });
+      }
+      await eng.openUnifiedPtwLauncher(preset);
+    };
+  };
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest("button");
+    if (!btn) return;
+    const isSpecNo = (s) => /^(CS|LFT|EL)-/i.test(String(s || ""));
+    if (btn.dataset.openPtw && isSpecNo(btn.dataset.openPtw)) {
+      ev.stopImmediatePropagation();
+      const target = window.MFI_PTW_ENGINE?.loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.openPtw);
+      if (target) window.openSpecialistPtwForm(target, null, {});
+    }
+    if (btn.dataset.viewPdf && isSpecNo(btn.dataset.viewPdf)) {
+      ev.stopImmediatePropagation();
+      const target = window.MFI_PTW_ENGINE?.loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
+      if (target) window.openSpecialistPtwPreview(target);
+    }
+  }, true);
 })();
 </script>
 
 </body>
 </html>
+
