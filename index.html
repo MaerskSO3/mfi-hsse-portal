@@ -5127,9 +5127,11 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           '<td style="padding:6px;">' + (r.permitTypes || []).join(", ") + " [" + r.status + "]</td>" +
           '<td style="padding:6px;">' + (r.trail || []).join(" → ") + "</td>" +
           '<td style="padding:6px;display:flex;flex-wrap:wrap;gap:4px;">' +
-          '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
+                  '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
           '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">PRINT PREVIEW / SAVE</button>' +
+          (viewKey === "SUMMARY" && canManagePtw ? '<button type="button" class="btn btn-amber" style="background:#d97706;color:#fff;" data-back-comp="' + r.ptwNo + '">↩ Back to Completion</button>' : "") +
           '<button type="button" class="btn btn-red" data-del-ptw="' + r.ptwNo + '"' + (canManagePtw ? ' style="background:#dc2626;color:#fff;"' : ' disabled title="Locked: HSSE Officer & Safety Champion only" style="background:#7f1d1d;color:#cbd5e1;opacity:.45;cursor:not-allowed;"') + ">" + (canManagePtw ? "Delete" : "🔒 Delete") + "</button>" +
+
           "</td>" +
           '<td style="padding:6px;">' +
           '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">' +
@@ -5205,6 +5207,33 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         }
       };
     });
+        body.querySelectorAll("[data-back-comp]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!canManagePtw) return;
+        const ptwNo = btn.dataset.backComp;
+        const current = await pullCentralMasterPtwRecords();
+        const idx = current.findIndex((r) => r.ptwNo === ptwNo);
+        if (idx === -1) return;
+        current[idx].status = "APPROVED";
+        const actor = ctx.name + " (" + ctx.role + ")";
+        current[idx].trail = current[idx].trail || [];
+        current[idx].trail.push("Returned to Completion: " + actor);
+        await saveMasterPtwRecords(current);
+        if (typeof window.syncUnifiedPtwToPortal === "function") {
+          await window.syncUnifiedPtwToPortal({
+            action: "UPDATE_PTW",
+            permitType: current[idx].permitType || (ptwNo.startsWith("HW-") ? "Hotwork PTW" : "Master PTW"),
+            ptwNo: ptwNo,
+            contractor: current[idx].contractor || "N/A",
+            location: current[idx].location || current[idx].fields?.location || "Depot 1",
+            status: "APPROVED",
+            scope: current[idx].fields?.jobScope || current[idx].scope || ""
+          });
+        }
+        await openQueueOrSummaryView("COMPLETION", preset);
+      };
+    });
+
       body.querySelectorAll("[data-del-ptw]").forEach((btn) => {
         btn.onclick = async () => {
           if (!canManagePtw) return;
@@ -5327,9 +5356,10 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     if (titleEl) titleEl.textContent = "Master PTW — " + rec.ptwNo + " (" + (mode || rec.status) + ")";
 
     body.innerHTML =
-      '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;max-height:74vh;overflow-y:auto;padding-right:4px;">' +
+          '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;max-height:74vh;overflow-y:auto;padding-right:4px;">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
       '<button type="button" id="ptwBackLauncherBtn" class="btn btn-dark">← Back to PTW Launcher</button>' +
+
       '<label class="btn btn-dark" style="cursor:pointer;">Upload Official Page 1 PDF' +
       '<input type="file" id="ptwTplUploadInp" accept="application/pdf" style="display:none;"></label>' +
       '<button type="button" id="ptwSaveSubmitBtn" class="btn btn-green">SAVE / SUBMIT (Single PDF)</button>' +
