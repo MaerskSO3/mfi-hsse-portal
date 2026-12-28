@@ -767,7 +767,7 @@ window.centralState = centralState;
           parsedRows.push({ shiftDate: m[1], depot: m[2], contractor: c, status: "Complied", dayPax: +d, nightPax: +n, dayOtPax: +dp, dayOtHrs: +dh, nightOtPax: +np, nightOtHrs: +nh, adjHrs: +adj, totalHrs: +th });
         });
         const dPax = num(/Day:(\d+)/, Math.round(hrs / 8)), nPax = num(/Night:(\d+)/, 0);
-        centralState.dailyManpower.push({ seriesNo: `MFI-DVO-HSSE-CON-01-DAILY-${m[1]}-${m[2].replace(/[^A-Za-z0-9]/g, "")}`, shiftDate: m[1], depot: m[2], totalDayPax: dPax, totalNightPax: nPax, totalPax: dPax + nPax, totalDotHrs: num(/DayOT:([\d.]+)h/, 0), totalNotHrs: num(/NightOT:([\d.]+)h/, 0), totalAdjHrs: num(/ADJ:([\d.]+)h/, 0), totalHours: hrs, encodedBy: enc, rows: parsedRows });
+          centralState.dailyManpower.push({ seriesNo: `MFI-DVO-HSSE-CON-01-DAILY-${m[1]}-${m[2].replace(/[^A-Za-z0-9]/g, "")}`, shiftDate: m[1], depot: m[2], totalDayPax: dPax, totalNightPax: nPax, totalPax: dPax + nPax, totalDotHrs: num(/DayOT:([\d.]+)h/, 0), totalNotHrs: num(/NightOT:([\d.]+)h/, 0), totalAdjHrs: num(/ADJ:([\d.]+)h/, 0), totalHrs: hrs, encodedBy: enc, rows: parsedRows, timestamp: log.created_at || "" }); 
       }
     });
     if (!centralState.monthlyManpower) centralState.monthlyManpower = {};
