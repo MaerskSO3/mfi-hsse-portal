@@ -5362,21 +5362,44 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       if (typeof window.collectMasterPtwPage1Values === "function") {
         window.collectMasterPtwPage1Values(rec);
       }
-      if (isNew) {
-        rec.ptwNo = allocateNextPtwNumber();
-        rec.status = "FOR_APPROVED";
-      } else if (f.wsoAuthority && canApproveBlock) {
-        rec.status = "CANCELLED";
-      } else if (f.completedName && canCompleteBlock) {
-        rec.status = "COMPLETED";
-       } else if (f.hseOfficerName && f.supervisorName && canApproveBlock) {
-      rec.status = "APPROVED";
+         const getNextMasterSeries = (existingList, skipPtwNo) => {
+      const yr = String(new Date().getFullYear());
+      const rx = new RegExp("^" + yr + "-(\\d+)$");
+      let maxNum = Number(centralState?.ptwSeq?.MASTER || 0);
+      (Array.isArray(existingList) ? existingList : []).forEach((item) => {
+        if (skipPtwNo && item.ptwNo === skipPtwNo) return;
+        const m = String(item.ptwNo || "").trim().match(rx);
+        if (m) maxNum = Math.max(maxNum, Number(m[1]));
+      });
+      (Array.isArray(allLogsCache) ? allLogsCache : []).forEach((l) => {
+        const txt = String(l.report_name || "") + " " + String(l.remarks || "");
+        const m = txt.match(new RegExp("\\b" + yr + "-(\\d{3,})\\b"));
+        if (m) maxNum = Math.max(maxNum, Number(m[1]));
+      });
+      const next = maxNum + 1;
+      if (typeof centralState !== "undefined" && centralState) {
+        centralState.ptwSeq = Object.assign({}, centralState.ptwSeq, { MASTER: next });
+      }
+      return yr + "-" + String(next).padStart(3, "0");
+    };
+
+    const prevPtwNo = rec.ptwNo;
+    if (isNew) {
+      rec.ptwNo = getNextMasterSeries(records, null);
+      rec.status = "FOR_APPROVED";
+    } else if (f.wsoAuthority && canApproveBlock) {
+      rec.status = "CANCELLED";
+    } else if (f.completedName && canCompleteBlock) {
+      rec.status = "COMPLETED";
+    } else if (f.hseOfficerName && f.supervisorName && canApproveBlock) {
+      rec.status = "COMPLETED";
     }
 
     const actor = ctx.name + " (" + ctx.role + ")";
     if (!rec.trail.includes(actor)) rec.trail.push(actor);
-    rec.date = nowManilaInfo().stamp;
+    if (isNew || !rec.date) rec.date = nowManilaInfo().stamp;
     rec.contractor = f.companyName || rec.contractor;
+
     if ((rec.status === "APPROVED" || rec.status === "COMPLETED") && typeof centralState !== "undefined" && centralState && centralState.dualDepotPtw) {
       const vendRaw = String(rec.contractor || f.companyName || "").trim().toUpperCase();
       const baseVend = vendRaw.replace(/\s*RESCUE\s*/g, "").replace("KODUS", "KUDOS").trim();
