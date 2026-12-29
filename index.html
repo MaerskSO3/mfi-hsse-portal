@@ -1158,7 +1158,7 @@ window.centralState = centralState;
     }
 
     document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncAllDataFromCloud(); });
-    setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 20000);
+    setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 60000);
     sb.auth.getSession().then(res => { if (res.data?.session?.user) loadUserSession(res.data.session.user); });
    
     // =========================================================================
@@ -1965,7 +1965,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
   await sb.from("hsse_logs").delete().ilike("remarks", `%SERIES_NO=${seriesNo}%`);
   await sb.from("hsse_logs").insert([{
     control_no: "MFI-DVO-HSSE-CON-01", module_code: "06", report_name: reportTitle,
-    depot_location: loc, status: mergedRows.every(r => r.status === "Complied") ? "Complied" : "Due Soon",
+           depot_location: loc, status: totalHours > 0 ? "Complied" : "Due Soon",
     remarks: `SERIES_NO=${seriesNo} | HOURS=${totalHours} | ${detailLine}`, submitted_by: currentUser.id
   }]);
   pushToGoogleSheet({
