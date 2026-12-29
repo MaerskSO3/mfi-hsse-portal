@@ -2659,6 +2659,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">' +
           mods.map(m => '<button type="button" class="btn ' + (filter === m ? "btn-sky" : "btn-dark") + '" style="padding:3px 8px;font-size:10px" onclick="openVaultModal(\'' + m + '\')">' + (m === "ALL" ? "All" : "Mod " + m) + '</button>').join("") +
           '<a href="' + MASTER_GSHEET_URL + '" target="_blank" class="btn btn-green" style="margin-left:auto;padding:4px 10px;font-size:10px;text-decoration:none">📊 Open Master Google Sheet</a>' +
+              '<button type="button" class="btn btn-sky" style="padding:4px 10px;font-size:10px" onclick="recoverMissingFromGoogleSheet()">🔄 Recover Missing From Google Sheet</button>' +
         '</div>' +
         '<table><thead><tr><th>Timestamp</th><th>Control No.</th><th>Report / Activity</th><th>Depot</th><th>Status</th><th>File</th></tr></thead><tbody>' +
           (visible.length ? visible.map(r => '<tr>' +
@@ -4870,132 +4871,153 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       return [];
     }
   }
-   async function pullCentralMasterPtwRecords() {
-    let list = [];
-    try {
-      const client = typeof sb !== "undefined" && sb ? sb : window.sb;
-      if (client && typeof client.from === "function") {
-        const res = await client
-          .from("portal_state")
-          .select("state_json")
-          .eq("id", CENTRAL_SYNC_KEY)
-          .maybeSingle();
-        const remote = res && res.data && res.data.state_json;
-        if (remote && Array.isArray(remote.records)) list = remote.records.slice();
+     async function pullCentralMasterPtwRecords() {
+      let list = [];
+      try {
+        const client = typeof sb !== "undefined" && sb ? window.sb : null;
+        if (client && typeof client.from === "function") {
+          const res = await client
+            .from("portal_state")
+            .select("state_json")
+            .eq("id", CENTRAL_SYNC_KEY)
+            .maybeSingle();
+          const remote = res && res.data && res.data.state_json;
+          if (remote && Array.isArray(remote.records)) list = remote.records.slice();
+        }
+      } catch (_) {}
+      if (!list.length && typeof centralState === "object" && Array.isArray(centralState.masterPtwRecords)) {
+        list = centralState.masterPtwRecords.slice();
       }
-    } catch (_) {}
-    if (!list.length && typeof centralState === "object" && Array.isArray(centralState.masterPtwRecords)) {
-      list = centralState.masterPtwRecords.slice();
-    }
-    if (!list.length) list = loadMasterPtwRecords();
+      if (!list.length) list = loadMasterPtwRecords();
 
-    const yr = String(getManilaSeriesYear());
-    const logs = Array.isArray(allLogsCache) ? allLogsCache : [];
-    const ptwLogs = logs
-      .filter((l) => String(l.control_no || "").toUpperCase() === "MFI-DVO-HSSE-PTW-04")
-      .slice()
-      .reverse();
-    let fixed = false;
-    ptwLogs.forEach((l) => {
-      const m = String(l.report_name || "").match(/^((?:[A-Z]+-)?\d{4}-\d{3,})/);
-      if (!m) return;
-      const no = m[1];
-      const dtObj = new Date(l.created_at || Date.now());
-      const logDt = dtObj.toLocaleString("en-US", {
-        timeZone: "Asia/Manila", month: "short", day: "2-digit", year: "numeric",
-        hour: "2-digit", minute: "2-digit", hour12: false
-      }).replace(",", "");
-      const dateOnly = dtObj.toLocaleDateString("en-US", {
-        timeZone: "Asia/Manila", month: "short", day: "2-digit", year: "numeric"
+      // Deduplicate strictly by ptwNo (never invent fake PBCS duplicates from logs)
+      const dedup = new Map();
+      list.forEach((r) => {
+        if (r && r.ptwNo) dedup.set(String(r.ptwNo).trim(), r);
       });
-      const comp = (String(l.report_name || "").match(/\(([^)]+)\)/)?.[1] || "PBCS").trim();
-      const loc = String(l.depot_location || "Depot 1").trim();
-      const rem = String(l.remarks || "");
-      const scope = (rem.match(/(?:Scope|Activity|Work|Description)\s*:\s*([^|\n]+)/i)?.[1] || "").trim();
-      const cleanUrl = (l.file_url && !String(l.file_url).includes("https://google.com")) ? l.file_url : "";
-      const pType = no.startsWith("HW-") ? "Hotwork Permit" : (no.startsWith("WAH-") ? "Work at Heights Permit" : "Master PTW");
-      const recFields = {
-        companyName: comp, dateIssued: dateOnly, location: loc,
-        jobScope: scope || (pType + " — " + loc + " (" + comp + ")"),
-        durationFrom: dateOnly + " 08:00", durationTo: dateOnly + " 17:00",
-        applicantName: "PBCS Representative", hseOfficerName: "Reynaldo Dela Pena",
-        supervisorName: "MAERSK HSSE / Supervisor"
-      };
-      const existing = list.find((r) => r.ptwNo === no && String(r.date || "").slice(0, 6) === logDt.slice(0, 6));
-      if (!existing) {
-        list.push({
-          ptwNo: no, date: logDt, contractor: comp, permitType: pType, permitTypes: [pType],
-          trail: ["PBCS", "Reynaldo Dela Pena (HSSE_OFFICER)"],
-          status: "COMPLETED", uploadedFileUrl: cleanUrl, fields: recFields
-        });
-        fixed = true;
-      } else {
-        if (!existing.fields || !existing.fields.dateIssued) {
-          existing.fields = Object.assign({}, recFields, existing.fields || {});
-          fixed = true;
-        }
-        if (existing.status !== "COMPLETED" && String(existing.date || "").startsWith("Dec 26")) {
-          existing.status = "COMPLETED";
-          fixed = true;
-        }
+      list = Array.from(dedup.values());
+
+      const yr = String(getManilaSeriesYear());
+      let maxMaster = 0;
+      list.forEach((r) => {
+        const m = String(r.ptwNo || "").match(new RegExp("^" + yr + "-(\\d+)$"));
+        if (m) maxMaster = Math.max(maxMaster, Number(m[1]));
+      });
+
+      localStorage.setItem(MASTER_PTW_YEAR_KEY, yr);
+      localStorage.setItem(MASTER_PTW_SEQ_KEY, String(maxMaster + 1));
+      localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(list));
+      if (typeof centralState === "object" && centralState) {
+        centralState.masterPtwRecords = list;
+        centralState.ptwSeq = Object.assign({}, centralState.ptwSeq, { MASTER: maxMaster });
       }
-    });
-
-
-    let maxMaster = Number(centralState?.ptwSeq?.MASTER || 0);
-    list.forEach((r) => {
-      const m = String(r.ptwNo || "").match(new RegExp("^" + yr + "-(\\d+)$"));
-      if (m) maxMaster = Math.max(maxMaster, Number(m[1]));
-    });
-    localStorage.setItem(MASTER_PTW_YEAR_KEY, yr);
-    localStorage.setItem(MASTER_PTW_SEQ_KEY, String(maxMaster + 1));
-    localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(list));
-    if (typeof centralState === "object" && centralState) {
-      centralState.masterPtwRecords = list;
-      centralState.ptwSeq = Object.assign({}, centralState.ptwSeq, { MASTER: maxMaster });
+      return list;
     }
-    if (fixed) await saveMasterPtwRecords(list);
-    return list;
-  }
 
+    async function saveMasterPtwRecords(list) {
+      const dedup = new Map();
+      (Array.isArray(list) ? list : []).forEach((r) => {
+        if (r && r.ptwNo) dedup.set(String(r.ptwNo).trim(), r);
+      });
+      const cleanList = Array.from(dedup.values());
+      const yr = String(getManilaSeriesYear());
+      let maxMaster = 0;
+      cleanList.forEach((r) => {
+        const m = String(r.ptwNo || "").match(new RegExp("^" + yr + "-(\\d+)$"));
+        if (m) maxMaster = Math.max(maxMaster, Number(m[1]));
+      });
 
-  async function saveMasterPtwRecords(list) {
-    localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(list));
-    if (typeof centralState === "object" && centralState) {
-      centralState.masterPtwRecords = list;
+      localStorage.setItem(MASTER_PTW_STORE_KEY, JSON.stringify(cleanList));
+      localStorage.setItem(MASTER_PTW_SEQ_KEY, String(maxMaster + 1));
+      if (typeof centralState === "object" && centralState) {
+        centralState.masterPtwRecords = cleanList;
+        centralState.ptwSeq = Object.assign({}, centralState.ptwSeq, { MASTER: maxMaster });
+      }
+      try {
+        const client = typeof sb !== "undefined" && sb ? window.sb : null;
+        if (client && typeof client.from === "function") {
+          await client.from("portal_state").upsert(
+            {
+              id: CENTRAL_SYNC_KEY,
+              state_json: { records: cleanList, seq: maxMaster + 1, updatedAt: new Date().toISOString() },
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: "id" }
+          );
+        }
+        if (typeof saveCentralStateToCloud === "function") {
+          await saveCentralStateToCloud();
+        }
+      } catch (_) {}
     }
-    const seq = parseInt(localStorage.getItem(MASTER_PTW_SEQ_KEY) || "1", 10) || 1;
-    try {
-      const client = typeof sb !== "undefined" && sb ? sb : window.sb;
-      if (client && typeof client.from === "function") {
-        await client.from("portal_state").upsert(
-          {
-            id: CENTRAL_SYNC_KEY,
-            state_json: { records: list, seq: seq, updatedAt: new Date().toISOString() },
-            updated_at: new Date().toISOString()
-          },
-          { onConflict: "id" }
-        );
-      }
-      if (typeof saveCentralStateToCloud === "function") {
-        await saveCentralStateToCloud();
-      }
-    } catch (_) {}
-  }
 
-   function peekNextPtwNumber() {
-    const yr = String(getManilaSeriesYear());
-    let maxMaster = Number(centralState?.ptwSeq?.MASTER || 0);
-    loadMasterPtwRecords().forEach((r) => {
-      const m = String(r.ptwNo || "").match(new RegExp("^" + yr + "-(\\d+)$"));
-      if (m) maxMaster = Math.max(maxMaster, Number(m[1]));
-    });
-    (Array.isArray(allLogsCache) ? allLogsCache : []).forEach((l) => {
-      const m = (String(l.report_name || "") + " " + String(l.remarks || "")).match(new RegExp("\\b" + yr + "-(\\d{3,})\\b"));
-      if (m) maxMaster = Math.max(maxMaster, Number(m[1]));
-    });
-    return yr + "-" + String(maxMaster + 1).padStart(3, "0");
-  }
+    // Auto-recount & re-index remaining PTW series numbers whenever HSSE Officer deletes an entry
+    async function deleteAndReindexPtwRecord(ptwNoToDelete) {
+      if (!isCurrentUserEditorOrDelete()) {
+        alert("Access Denied: Only HSSE Officer can delete records.");
+        return;
+      }
+      if (!confirm("Delete " + ptwNoToDelete + " and automatically recount/re-index remaining PTW series numbers so there are no missing gaps?")) return;
+
+      await pullCentralMasterPtwRecords();
+      const allRecs = loadMasterPtwRecords();
+      const target = allRecs.find((r) => r.ptwNo === ptwNoToDelete);
+      if (!target) return;
+
+      const yr = String(getManilaSeriesYear());
+      const prefixMatch = String(ptwNoToDelete).match(/^([A-Z]+-)?20\d{2}-/);
+      const prefix = prefixMatch && prefixMatch[1] ? prefixMatch[1] : "";
+
+      // Remove deleted entry
+      const remaining = allRecs.filter((r) => r.ptwNo !== ptwNoToDelete);
+
+      // Recount & re-index all entries matching the same permit prefix & year chronologically
+      const sameSeries = remaining.filter((r) => String(r.ptwNo || "").startsWith(prefix + yr + "-"));
+      const oldToNewMap = new Map();
+      sameSeries.forEach((rec, idx) => {
+        const newNo = prefix + yr + "-" + String(idx + 1).padStart(3, "0");
+        if (rec.ptwNo !== newNo) oldToNewMap.set(rec.ptwNo, newNo);
+        rec.ptwNo = newNo;
+      });
+
+      await saveMasterPtwRecords(remaining);
+
+      // Update Supabase hsse_logs: delete removed entry & update renamed series numbers
+      if (typeof sb !== "undefined" && sb) {
+        const { data: ptwLogs } = await sb.from("hsse_logs").select("*").eq("control_no", "MFI-DVO-HSSE-PTW-04");
+        for (const log of (ptwLogs || [])) {
+          const text = (log.report_name || "") + " " + (log.remarks || "");
+          if (text.includes(ptwNoToDelete)) {
+            await sb.from("hsse_logs").delete().eq("id", log.id);
+          } else {
+            for (const [oldNo, newNo] of oldToNewMap.entries()) {
+              if (text.includes(oldNo)) {
+                await sb.from("hsse_logs").update({
+                  report_name: String(log.report_name || "").replaceAll(oldNo, newNo),
+                  remarks: String(log.remarks || "").replaceAll(oldNo, newNo)
+                }).eq("id", log.id);
+              }
+            }
+          }
+        }
+      }
+
+      window._lastLogsFingerprint = "";
+      await syncAllDataFromCloud();
+      showSaveToast("Deleted " + ptwNoToDelete + " & recounted remaining series cleanly!");
+    }
+
+    function peekNextPtwNumber(prefixOverride) {
+      const yr = String(getManilaSeriesYear());
+      const prefix = prefixOverride ? String(prefixOverride) : "";
+      let maxNum = 0;
+      loadMasterPtwRecords().forEach((r) => {
+        const m = String(r.ptwNo || "").match(new RegExp("^" + prefix + yr + "-(\\d+)$"));
+        if (m) maxNum = Math.max(maxNum, Number(m[1]));
+      });
+      return prefix + yr + "-" + String(maxNum + 1).padStart(3, "0");
+    }
+
 
   async function openUnifiedPtwLauncher(preset) {
     await pullCentralMasterPtwRecords();
