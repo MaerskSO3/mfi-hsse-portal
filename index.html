@@ -740,6 +740,116 @@ window.centralState = centralState;
         }
       } catch (e) {}
     }
+        async function recoverMissingFromGoogleSheet() {
+      if (!confirm("Restore all missing Daily Manpower & PTW records from Google Sheets (Dec 1, 2026 to present) into Supabase & Portal?")) return;
+      showSaveToast("Synchronizing from Google Sheet...");
+      try {
+        const resp = await fetch(MASTER_GSCRIPT_URL + "?t=" + Date.now());
+        const json = await resp.json();
+        const rows = Array.isArray(json.rows) ? json.rows : [];
+        if (!rows.length) return showSaveToast("No rows returned from Google Sheet.", true);
+
+        await loadCentralStateFromCloud();
+        const existingLogs = await fetchAllHsseLogsUnlimited();
+        const existingSeries = new Set();
+        existingLogs.forEach(l => {
+          const m = ((l.remarks || "") + " " + (l.report_name || "")).match(/SERIES_NO=([^\s|]+)/);
+          if (m) existingSeries.add(m[1].trim());
+          existingSeries.add(String(l.report_name || "").trim());
+        });
+
+        let restoredCount = 0;
+        const ptwMap = new Map();
+
+        for (const r of rows) {
+          const seriesNo = String(r["Series No"] || "").trim();
+          const docTitle = String(r["Document Title"] || "").trim();
+          const details = String(r["Details"] || "").trim();
+          const contractor = String(r["Contractor"] || "").trim();
+          const location = String(r["Location"] || "Depot 1 & 2").trim();
+          const statusRaw = String(r["Status"] || "Complied").trim();
+          const fileUrl = String(r["File Vault URL"] || "").trim();
+          const wbCode = String(r["Workbook Code"] || "").trim();
+          const tsManila = String(r["Timestamp (Manila)"] || getManilaTimestamp()).trim();
+          const subBy = String(r["Submitted By"] || "Google Sheet Sync").trim();
+
+          if (!docTitle && !seriesNo) continue;
+
+          // 1. Recover Daily Manpower rows
+          const dm = docTitle.match(/Daily Manpower \((\d{4}-\d{2}-\d{2}) • ([^)]+)\) — ([\d,.]+) hrs/);
+          if (dm) {
+            const sKey = `MFI-DVO-HSSE-CON-01-DAILY-${dm[1]}-${dm[2].replace(/[^A-Za-z0-9]/g, "")}`;
+            if (!existingSeries.has(sKey) && !existingSeries.has(docTitle)) {
+              await sb.from("hsse_logs").insert([{
+                control_no: "MFI-DVO-HSSE-CON-01",
+                module_code: "06",
+                report_name: docTitle,
+                depot_location: location,
+                status: "Complied",
+                file_url: fileUrl,
+                remarks: `SERIES_NO=${sKey} | HOURS=${dm[3].replace(/,/g, "")} | ${details}`,
+                submitted_by: currentUser.id
+              }]);
+              existingSeries.add(sKey);
+              restoredCount++;
+            }
+            continue;
+          }
+
+          // 2. Recover PTW rows
+          if (wbCode === "MFI-DVO-HSSE-PTW-04" || /^(HW-|WAH-|CS-|LFT-|EL-)?20\d{2}-\d{3,}/.test(seriesNo)) {
+            const pNo = seriesNo;
+            const pType = pNo.startsWith("HW-") ? "Hot Work Permit" : "Master PTW";
+            const mappedLogStatus = (statusRaw === "COMPLETED" || statusRaw === "APPROVED") ? "Complied" : "Due Soon";
+            const repName = `${pNo} — ${pType} (${contractor || "Contractor"})`;
+
+            if (!existingSeries.has(pNo)) {
+              await sb.from("hsse_logs").insert([{
+                control_no: "MFI-DVO-HSSE-PTW-04",
+                module_code: "03",
+                report_name: repName,
+                depot_location: location,
+                status: mappedLogStatus,
+                file_url: fileUrl,
+                remarks: `SERIES_NO=${pNo} | ${details}`,
+                submitted_by: currentUser.id
+              }]);
+              existingSeries.add(pNo);
+              restoredCount++;
+            }
+
+            ptwMap.set(pNo, {
+              ptwNo: pNo,
+              date: tsManila,
+              contractor: contractor || "Contractor",
+              permitType: pType,
+              permitTypes: [pType],
+              status: ["FOR_APPROVED", "APPROVED", "COMPLETED", "CANCELLED"].includes(statusRaw) ? statusRaw : "FOR_APPROVED",
+              trail: [subBy],
+              uploadedFileUrl: fileUrl.includes("https://google.com") ? "" : fileUrl,
+              fields: { companyName: contractor, location, jobScope: details }
+            });
+          }
+        }
+
+        if (ptwMap.size > 0) {
+          const cleanPtwList = Array.from(ptwMap.values());
+          centralState.masterPtwRecords = cleanPtwList;
+          await saveCentralStateToCloud();
+          await sb.from("portal_state").upsert({
+            id: "MFI_MASTER_PTW_CENTRAL_V1",
+            state_json: { records: cleanPtwList, seq: cleanPtwList.length + 1, updatedAt: new Date().toISOString() },
+            updated_at: new Date().toISOString()
+          }, { onConflict: "id" });
+        }
+
+        await syncAllDataFromCloud();
+        showSaveToast(`Recovery complete! Restored ${restoredCount} records from Google Sheets.`);
+      } catch (err) {
+        showSaveToast("Recovery error: " + err.message, true);
+      }
+    }
+
     async function fetchAllHsseLogsUnlimited() {
       let allRows = [];
       let from = 0;
