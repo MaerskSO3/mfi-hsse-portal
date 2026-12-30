@@ -740,9 +740,9 @@ window.centralState = centralState;
         }
       } catch (e) {}
     }
-        async function recoverMissingFromGoogleSheet() {
-      if (!confirm("Restore all missing Daily Manpower & PTW records from Google Sheets (Dec 1, 2026 to present) into Supabase & Portal?")) return;
-      showSaveToast("Synchronizing from Google Sheet...");
+      async function recoverMissingFromGoogleSheet() {
+      if (!confirm("Restore & synchronize ALL missing system records across every module (Dec 1, 2026 to present) from Google Sheets into Supabase & Portal?")) return;
+      showSaveToast("Full-System Recovery running from Google Sheet...");
       try {
         const resp = await fetch(MASTER_GSCRIPT_URL + "?t=" + Date.now());
         const json = await resp.json();
@@ -752,11 +752,17 @@ window.centralState = centralState;
         await loadCentralStateFromCloud();
         const existingLogs = await fetchAllHsseLogsUnlimited();
         const existingSeries = new Set();
-        existingLogs.forEach(l => {
+
+        // Deduplicate existing hsse_logs by SERIES_NO / report_name so duplicate rows (like repeated 2026-007) are cleaned up
+        for (const l of existingLogs) {
           const m = ((l.remarks || "") + " " + (l.report_name || "")).match(/SERIES_NO=([^\s|]+)/);
-          if (m) existingSeries.add(m[1].trim());
-          existingSeries.add(String(l.report_name || "").trim());
-        });
+          const uniqueKey = m ? m[1].trim() : String(l.report_name || "").trim();
+          if (uniqueKey && existingSeries.has(uniqueKey)) {
+            await sb.from("hsse_logs").delete().eq("id", l.id);
+          } else if (uniqueKey) {
+            existingSeries.add(uniqueKey);
+          }
+        }
 
         let restoredCount = 0;
         const ptwMap = new Map();
@@ -770,12 +776,15 @@ window.centralState = centralState;
           const statusRaw = String(r["Status"] || "Complied").trim();
           const fileUrl = String(r["File Vault URL"] || "").trim();
           const wbCode = String(r["Workbook Code"] || "").trim();
+          const modCode = String(r["Module Code"] || "01").padStart(2, "0");
+          const tabTitle = String(r["Permit / Tab Type"] || r.sheetName || "HSSE Record").trim();
           const tsManila = String(r["Timestamp (Manila)"] || getManilaTimestamp()).trim();
           const subBy = String(r["Submitted By"] || "Google Sheet Sync").trim();
 
           if (!docTitle && !seriesNo) continue;
+          if (seriesNo.startsWith("LOGIN-") || docTitle.includes("USER_LOGIN")) continue;
 
-          // 1. Recover Daily Manpower rows
+          // 1. Recover Daily Manpower & Safe Man-Hours (Module 06)
           const dm = docTitle.match(/Daily Manpower \((\d{4}-\d{2}-\d{2}) • ([^)]+)\) — ([\d,.]+) hrs/);
           if (dm) {
             const sKey = `MFI-DVO-HSSE-CON-01-DAILY-${dm[1]}-${dm[2].replace(/[^A-Za-z0-9]/g, "")}`;
@@ -796,7 +805,7 @@ window.centralState = centralState;
             continue;
           }
 
-                // 2. Recover PTW rows (skip blank/N/A rows & map exact permit type)
+          // 2. Recover All PTW Records (Master, Hotwork, WAH, Confined Space, Lifting, Electrical)
           if (/^(HW-|WAH-|CS-|LFT-|EL-)?20\d{2}-\d{3,}/.test(seriesNo)) {
             const pNo = seriesNo;
             const pType = pNo.startsWith("HW-") ? "Hot Work Permit"
@@ -808,9 +817,9 @@ window.centralState = centralState;
             const mappedLogStatus = (statusRaw === "COMPLETED" || statusRaw === "APPROVED" || statusRaw.toLowerCase().includes("compl")) ? "Complied" : "Due Soon";
             const repName = `${pNo} — ${pType} (${contractor || "Contractor"})`;
 
-            if (!existingSeries.has(pNo)) {
+            if (!existingSeries.has(pNo) && !existingSeries.has(repName)) {
               await sb.from("hsse_logs").insert([{
-                control_no: "MFI-DVO-HSSE-PTW-04",
+                control_no: wbCode || "MFI-DVO-HSSE-PTW-04",
                 module_code: "03",
                 report_name: repName,
                 depot_location: location,
@@ -834,11 +843,33 @@ window.centralState = centralState;
               uploadedFileUrl: fileUrl.includes("https://google.com") ? "" : fileUrl,
               fields: { companyName: contractor, location, jobScope: details }
             });
+            continue;
+          }
+
+          // 3. Recover ALL Other System Modules (Monthly Manpower, WSOR, Clinic/BP, Inspections, Incidents, Trainings, Audits, Drills, PPE, Waste)
+          const itemKey = seriesNo || docTitle;
+          if (itemKey && itemKey !== "N/A" && !existingSeries.has(itemKey) && !existingSeries.has(docTitle)) {
+            const cleanTitle = docTitle || `${seriesNo} — ${tabTitle}${contractor ? " (" + contractor + ")" : ""}`;
+            const cleanStatus = ["Due Soon", "URGENT", "N/A"].includes(statusRaw) ? statusRaw : "Complied";
+            await sb.from("hsse_logs").insert([{
+              control_no: wbCode || `MFI-DVO-HSSE-MOD-${modCode}`,
+              module_code: modCode,
+              report_name: cleanTitle,
+              depot_location: location,
+              status: cleanStatus,
+              file_url: fileUrl,
+              remarks: `SERIES_NO=${itemKey} | ${contractor ? "Contractor: " + contractor + " | " : ""}${details}`,
+              submitted_by: currentUser.id
+            }]);
+            existingSeries.add(itemKey);
+            existingSeries.add(cleanTitle);
+            restoredCount++;
           }
         }
 
-        // 3. Clean up stale orphan logs (old 2026-009/010) & normalize Due Soon -> Complied
-        for (const l of existingLogs) {
+        // 4. Clean up stale orphan logs & normalize Due Soon -> Complied on completed items
+        const refreshedLogs = await fetchAllHsseLogsUnlimited();
+        for (const l of refreshedLogs) {
           if (l.control_no === "MFI-DVO-HSSE-CON-01" && l.status === "Due Soon") {
             await sb.from("hsse_logs").update({ status: "Complied" }).eq("id", l.id);
           }
@@ -869,11 +900,11 @@ window.centralState = centralState;
 
         window._lastLogsFingerprint = "";
         await syncAllDataFromCloud();
-        showSaveToast(`Recovery & cleanup complete! Restored ${restoredCount} records.`);
+        showSaveToast(`Full-system recovery complete! Restored ${restoredCount} records across all modules.`);
       } catch (err) {
         showSaveToast("Recovery error: " + err.message, true);
       }
-    }
+    
 
     async function fetchAllHsseLogsUnlimited() {
       let allRows = [];
