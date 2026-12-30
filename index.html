@@ -5446,21 +5446,39 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     const ctx = getActiveUserContext();
     const canManagePtw = ctx.role === "HSSE_OFFICER" || ctx.role === "SAFETY_CHAMPION";
 
-    const body = document.getElementById("modalBody");
-    const titleEl = document.getElementById("modalTitle");
-    if (titleEl) titleEl.textContent = "Unified PTW — " + viewKey.replace("_", " ");
+         const body = document.getElementById("modalBody");
+      const titleEl = document.getElementById("modalTitle");
+      const summaryTitles = {
+        SUMMARY_MASTER: "Master PTW — SUMMARY",
+        SUMMARY_HOTWORK: "Hotwork Permit — SUMMARY",
+        SUMMARY_HEIGHTS: "Work at Heights Permit — SUMMARY",
+        SUMMARY_CONFINED: "Confined Space Permit — SUMMARY",
+        SUMMARY_LIFTING: "Lifting Permit — SUMMARY",
+        SUMMARY_ELECTRICAL: "Electrical Permit — SUMMARY"
+      };
+      if (titleEl) titleEl.textContent = summaryTitles[viewKey] || ("Unified PTW — " + viewKey.replace("_", " "));
 
-    const filtered =
-      viewKey === "FOR_APPROVED"
-        ? records.filter((r) => r.status === "FOR_APPROVED")
-        : viewKey === "COMPLETION"
-        ? records.filter((r) => r.status === "APPROVED")
-        : viewKey === "CANCELLATION"
-        ? records.filter((r) => r.status !== "COMPLETED" && r.status !== "CANCELLED")
-        : records;
+      const filtered =
+        viewKey === "FOR_APPROVED"
+          ? records.filter((r) => r.status === "FOR_APPROVED")
+          : viewKey === "COMPLETION"
+          ? records.filter((r) => r.status === "APPROVED")
+          : viewKey === "CANCELLATION"
+          ? records.filter((r) => r.status !== "COMPLETED" && r.status !== "CANCELLED")
+          : viewKey === "SUMMARY_MASTER"
+          ? records.filter((r) => /^20\d{2}-/.test(String(r.ptwNo || "")))
+          : viewKey === "SUMMARY_HOTWORK"
+          ? records.filter((r) => String(r.ptwNo || "").startsWith("HW-"))
+          : viewKey === "SUMMARY_HEIGHTS"
+          ? records.filter((r) => String(r.ptwNo || "").startsWith("WAH-"))
+          : viewKey === "SUMMARY_CONFINED"
+          ? records.filter((r) => String(r.ptwNo || "").startsWith("CS-"))
+          : viewKey === "SUMMARY_LIFTING"
+          ? records.filter((r) => String(r.ptwNo || "").startsWith("LFT-"))
+          : viewKey === "SUMMARY_ELECTRICAL"
+          ? records.filter((r) => String(r.ptwNo || "").startsWith("EL-"))
+          : records;
 
-    const rowsHtml = filtered
-      .map(
         (r) =>
           '<tr style="border-bottom:1px solid #334155;">' +
           '<td style="padding:6px;">' + r.date + "</td>" +
