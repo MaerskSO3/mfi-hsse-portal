@@ -5698,22 +5698,36 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         };
       });
 
-    body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
-          if (!target) return;
-          btn.disabled = true;
-          btn.textContent = "Loading...";
-          await openDraggablePtwPreview(target);
-        } catch (err) {
-          alert("Could not open Print Preview: " + (err && err.message ? err.message : err));
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "PRINT PREVIEW / SAVE";
+        body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
+        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
+        const uCtx = getActiveUserContext();
+        const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
+        const sameContractor = uCtx.contractor && target && String(target.contractor || "").trim().toUpperCase() === String(uCtx.contractor || "").trim().toUpperCase();
+        const canAccessPdf = isAdmin || sameContractor;
+        if (!canAccessPdf) {
+          btn.style.opacity = "0.45";
+          btn.style.cursor = "not-allowed";
+          btn.title = "Locked: Only HSSE Officer, Safety Champion, or " + (target?.contractor || "respective contractor") + " can view";
         }
-      };
-    });
+        btn.onclick = async () => {
+          if (!canAccessPdf) {
+            alert("Access Denied: Only HSSE Officer, Safety Champion, or users under " + (target?.contractor || "this contractor") + " can open Print Preview / Save.");
+            return;
+          }
+          try {
+            if (!target) return;
+            btn.disabled = true;
+            btn.textContent = "Loading...";
+            await openDraggablePtwPreview(target);
+          } catch (err) {
+            alert("Could not open Print Preview: " + (err && err.message ? err.message : err));
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "PRINT PREVIEW / SAVE";
+          }
+        };
+      });
+
         body.querySelectorAll("[data-back-comp]").forEach((btn) => {
       btn.onclick = async () => {
         if (!canManagePtw) return;
