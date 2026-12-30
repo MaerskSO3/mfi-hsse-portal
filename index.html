@@ -5979,31 +5979,51 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       }
     }
 
-      const pdfBytes = await generateSingleMasterPdfBytes(rec);
-      let b64 = "";
-      pdfBytes.forEach((b) => { b64 += String.fromCharCode(b); });
-      rec.pdfBase64 = btoa(b64);
-      const list = await pullCentralMasterPtwRecords();
-      const idx = list.findIndex((item) => item.ptwNo === rec.ptwNo);
-      if (idx >= 0) list[idx] = rec;
-      else list.unshift(rec);
-      await saveMasterPtwRecords(list);
-      if (typeof window.syncUnifiedPtwToPortal === "function") {
-        await window.syncUnifiedPtwToPortal({
-          action: isNew ? "CREATE_PTW" : "UPDATE_PTW",
-          permitType: "Master PTW",
-          ptwNo: rec.ptwNo,
-          contractor: rec.contractor || f.companyName || "N/A",
-          location: f.location || rec.location || "Depot 1",
-          status: rec.status || "FOR_APPROVED",
-          scope: f.workDescription || rec.scope || "",
-          pdfBase64: rec.pdfBase64 || ""
-        });
-      }
+          const pdfBytes = await generateSingleMasterPdfBytes(rec);
+        let b64 = "";
+        pdfBytes.forEach((b) => { b64 += String.fromCharCode(b); });
+        const generatedPdfBase64 = btoa(b64);
 
-      await openUnifiedPtwLauncher(preset);
+        // Strip bulky base64 from portal_state record so Supabase always saves all 30 workers & fields cleanly
+        delete rec.pdfBase64;
+        const cleanRec = JSON.parse(JSON.stringify(rec));
 
-    };
+        const list = await pullCentralMasterPtwRecords();
+        const idx = list.findIndex((item) => item.ptwNo === cleanRec.ptwNo);
+        if (idx >= 0) list[idx] = cleanRec;
+        else list.unshift(cleanRec);
+        await saveMasterPtwRecords(list);
+
+        if (typeof window.syncUnifiedPtwToPortal === "function") {
+          const workerSummary = (cleanRec.fields?.workers || [])
+            .filter((w) => w && (w.name || w.pos))
+            .map((w, i) => `${i + 1}.${w.name || ""}${w.pos ? " (" + w.pos + ")" : ""}`)
+            .join(", ");
+          const baseScope = f.jobScope || f.workDescription || cleanRec.fields?.jobScope || "";
+          const fullScope = workerSummary ? `${baseScope} | Workers: ${workerSummary}` : baseScope;
+          await window.syncUnifiedPtwToPortal({
+            action: isNew ? "CREATE_PTW" : "UPDATE_PTW",
+            permitType: cleanRec.permitType || "Master PTW",
+            ptwNo: cleanRec.ptwNo,
+            contractor: cleanRec.contractor || f.companyName || "N/A",
+            location: f.location || cleanRec.location || "Depot 1",
+            status: cleanRec.status || "FOR_APPROVED",
+            scope: fullScope,
+            pdfBase64: generatedPdfBase64 || ""
+          });
+        }
+
+        const savedWorkerCount = (cleanRec.fields?.workers || []).filter((w) => w && (w.name || w.pos)).length;
+        alert(
+          "✅ SAVED & SYNCHRONIZED!\n\n" +
+          "Permit No: " + cleanRec.ptwNo + "\n" +
+          "Status: " + cleanRec.status + "\n" +
+          "Contractor: " + (cleanRec.contractor || "N/A") + "\n" +
+          "Workers Recorded: " + savedWorkerCount + " / 30"
+        );
+        await openUnifiedPtwLauncher(preset);
+      };
+  
   }
   window.handleUnifiedPtwAction = function (actionKey, preset) {
     if (actionKey === "MASTER_PTW") {
