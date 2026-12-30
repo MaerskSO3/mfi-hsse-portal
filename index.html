@@ -809,14 +809,20 @@ window.centralState = centralState;
         const existingLogs = await fetchAllHsseLogsUnlimited();
         const existingSeries = new Set();
 
-        // Deduplicate existing hsse_logs by SERIES_NO / report_name so duplicate rows (like repeated 2026-007) are cleaned up
+        // Clean out N/A rows & duplicate entries from Supabase hsse_logs
         for (const l of existingLogs) {
-          const m = ((l.remarks || "") + " " + (l.report_name || "")).match(/SERIES_NO=([^\s|]+)/);
-          const uniqueKey = m ? m[1].trim() : String(l.report_name || "").trim();
-          if (uniqueKey && existingSeries.has(uniqueKey)) {
+          const rName = String(l.report_name || "").trim();
+          const m = ((l.remarks || "") + " " + rName).match(/SERIES_NO=([^\s|]+)/);
+          const sKey = m ? m[1].trim() : "";
+          if (rName.startsWith("N/A —") || sKey === "N/A") {
             await sb.from("hsse_logs").delete().eq("id", l.id);
-          } else if (uniqueKey) {
-            existingSeries.add(uniqueKey);
+            continue;
+          }
+          if ((sKey && existingSeries.has(sKey)) || (rName && existingSeries.has(rName))) {
+            await sb.from("hsse_logs").delete().eq("id", l.id);
+          } else {
+            if (sKey) existingSeries.add(sKey);
+            if (rName) existingSeries.add(rName);
           }
         }
 
