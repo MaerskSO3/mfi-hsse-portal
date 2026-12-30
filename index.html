@@ -1194,6 +1194,21 @@ window.centralState = centralState;
     document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncAllDataFromCloud(); });
     setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 60000);
     sb.auth.getSession().then(res => { if (res.data?.session?.user) loadUserSession(res.data.session.user); });
+          if (!window._hsseRealtimeSubscribed && sb && typeof sb.channel === "function") {
+        window._hsseRealtimeSubscribed = true;
+        let rtTimer = null;
+        const triggerFastSync = () => {
+          clearTimeout(rtTimer);
+          rtTimer = setTimeout(() => {
+            if (currentUser && !isSyncingNow) syncAllDataFromCloud();
+          }, 1200);
+        };
+        sb.channel("hsse-central-realtime")
+          .on("postgres_changes", { event: "*", schema: "public", table: "hsse_logs" }, triggerFastSync)
+          .on("postgres_changes", { event: "*", schema: "public", table: "portal_state" }, triggerFastSync)
+          .subscribe();
+      }
+
    
     // =========================================================================
     // DASHBOARD, REGISTERS, MONDAY PTW & WIREFRAME MODALS
@@ -5479,7 +5494,10 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           ? records.filter((r) => String(r.ptwNo || "").startsWith("EL-"))
           : records;
 
-        (r) =>
+      const rowHtml = filtered
+        .map(
+          (r) =>
+
           '<tr style="border-bottom:1px solid #334155;">' +
           '<td style="padding:6px;">' + r.date + "</td>" +
           '<td style="padding:6px;font-weight:700;color:#38bdf8;">' + r.ptwNo + "</td>" +
