@@ -5586,8 +5586,8 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           : viewKey === "SUMMARY_ELECTRICAL"
           ? records.filter((r) => String(r.ptwNo || "").startsWith("EL-"))
           : records;
+      const rowsHtml = filtered
 
-      const rowHtml = filtered
         .map(
           (r) =>
 
@@ -5600,7 +5600,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           '<td style="padding:6px;display:flex;flex-wrap:wrap;gap:4px;">' +
                   '<button type="button" class="btn btn-sky" data-open-ptw="' + r.ptwNo + '">Open / Edit</button>' +
           '<button type="button" class="btn btn-dark" data-view-pdf="' + r.ptwNo + '">PRINT PREVIEW / SAVE</button>' +
-          (viewKey === "SUMMARY" && canManagePtw ? '<button type="button" class="btn btn-amber" style="background:#d97706;color:#fff;" data-back-comp="' + r.ptwNo + '">↩ Back to Completion</button>' : "") +
+                    (String(viewKey || "").startsWith("SUMMARY") && canManagePtw ? '<button type="button" class="btn btn-amber" style="background:#d97706;color:#fff;" data-back-comp="' + r.ptwNo + '">↩ Back to Completion</button>' : "") +
           '<button type="button" class="btn btn-red" data-del-ptw="' + r.ptwNo + '"' + (canManagePtw ? ' style="background:#dc2626;color:#fff;"' : ' disabled title="Locked: HSSE Officer & Safety Champion only" style="background:#7f1d1d;color:#cbd5e1;opacity:.45;cursor:not-allowed;"') + ">" + (canManagePtw ? "Delete" : "🔒 Delete") + "</button>" +
 
           "</td>" +
@@ -5960,7 +5960,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       openMasterPtwForm(null, preset, "APPLICATION");
       return;
     }
-    if (["FOR_APPROVED", "COMPLETION", "CANCELLATION", "SUMMARY"].includes(actionKey)) {
+         if (["FOR_APPROVED", "COMPLETION", "CANCELLATION"].includes(actionKey) || String(actionKey || "").startsWith("SUMMARY")) {
       openQueueOrSummaryView(actionKey, preset);
       return;
     }
