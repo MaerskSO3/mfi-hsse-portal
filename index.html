@@ -2812,25 +2812,47 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         '</tbody></table>';
       document.getElementById("entryModal").classList.add("open");
     }
-    async function openUniversalEditEntryPicker(filterCode) {
-      if (!canCurrentUserEditOrDelete()) return alert("Access Denied: Only HSSE Officer or authorized editors can edit entries.");
+     async function openUniversalEditEntryPicker(filterCode) {
+      if (!isCurrentUserEditorOrDelete()) return alert("Access Denied: Only HSSE Officer or authorized editors can edit entries.");
       if (!allLogsCache || allLogsCache.length === 0) await syncAllDataFromCloud();
-      let rows = allLogsCache.filter(r => !filterCode || r.control_no === filterCode).slice(0, 50);
-      if (rows.length === 0 && filterCode) rows = allLogsCache.slice(0, 50);
+      const uCtx = getActiveUserContext();
+      const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
+      const myContractor = String(uCtx.contractor || "").trim().toUpperCase();
+
+      let rows = allLogsCache.filter(r => !filterCode || r.control_no === filterCode);
+      if (rows.length === 0 && filterCode) rows = allLogsCache.slice();
+      if (!isAdmin) {
+        rows = rows.filter(r => {
+          const text = ((r.report_name || "") + " " + (r.remarks || "")).toUpperCase();
+          if (myContractor) return text.includes(myContractor);
+          return r.submitted_by === currentUser?.id;
+        });
+      }
+      rows = rows.slice(0, 100);
+
       document.getElementById("modalTitle").textContent = "✏️ Edit Mistaken Entry (Updates Portal & Google Sheet)";
       document.getElementById("saveEntryBtn").style.display = "none";
       document.getElementById("modalBody").innerHTML = rows.length === 0
-        ? '<p style="text-align:center;color:#94a3b8;padding:16px">No entries found in File Vault to edit.</p>'
+        ? '<p style="text-align:center;color:#94a3b8;padding:16px">No entries under your contractor scope are available to edit.</p>'
         : rows.map(r => '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #1e293b">' +
-            '<div><div style="color:#38bdf8;font-weight:700">' + r.report_name + '</div><div style="font-size:10px;color:#94a3b8">' + r.control_no + ' • ' + r.depot_location + ' • ' + r.status + '</div></div>' +
+            '<div><div style="font-weight:700">' + r.report_name + '</div><div style="font-size:10px;color:#94a3b8">' + r.control_no + ' • ' + r.depot_location + ' • ' + r.status + '</div></div>' +
             '<button type="button" class="btn btn-sky" style="padding:4px 10px;font-size:11px" onclick="openEditSingleLog(' + r.id + ')">✏️ Edit</button>' +
           '</div>').join("");
       document.getElementById("entryModal").classList.add("open");
     }
+
     function openEditSingleLog(logId) {
       const log = allLogsCache.find(x => x.id === logId);
       if (!log) return;
-      document.getElementById("modalTitle").textContent = "✏️ Edit Entry — " + log.control_no;
+      const uCtx = getActiveUserContext();
+      const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
+      const myContractor = String(uCtx.contractor || "").trim().toUpperCase();
+      const text = ((log.report_name || "") + " " + (log.remarks || "")).toUpperCase();
+      const allowed = isAdmin || (myContractor ? text.includes(myContractor) : log.submitted_by === currentUser?.id);
+      if (!allowed) {
+        return alert("Access Denied: Only HSSE Officer, Safety Champion, or users under the same contractor can edit this entry.");
+      }
+
       document.getElementById("modalBody").innerHTML =
         '<div class="field"><label>Report / Series Title</label><input id="ed_name" value="' + (log.report_name || "").replace(/"/g, "&quot;") + '" /></div>' +
         '<div class="grid-2">' +
