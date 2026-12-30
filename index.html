@@ -5718,7 +5718,11 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
             if (!target) return;
             btn.disabled = true;
             btn.textContent = "Loading...";
-            await openDraggablePtwPreview(target);
+               if (String(target.ptwNo || "").startsWith("WAH-") && typeof window.openDraggableWahPreview === "function") {
+              await window.openDraggableWahPreview(target);
+            } else {
+              await openDraggablePtwPreview(target);
+            }        
           } catch (err) {
             alert("Could not open Print Preview: " + (err && err.message ? err.message : err));
           } finally {
