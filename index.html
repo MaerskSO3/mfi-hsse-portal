@@ -156,6 +156,62 @@
       #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 11px; color: #0f172a !important; }
       #printArea th { background: #f1f5f9 !important; font-weight: 700; }
     }
+        /* FULL MOBILE & TABLET RESPONSIVE EXPANSION (ZERO CLIPPED OR MISSING FIELDS) */
+    @media (max-width: 900px) {
+      html, body {
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+      }
+      .modal, [id*="Modal"], #modalOverlay > div, .modal-box, .modal-content {
+        width: 98vw !important;
+        max-width: 98vw !important;
+        min-width: 0 !important;
+        max-height: 92vh !important;
+        margin: 1vh auto !important;
+        padding: 10px !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        box-sizing: border-box !important;
+      }
+      #modalBody, .modal-body {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        overflow-y: visible !important;
+        -webkit-overflow-scrolling: touch !important;
+        padding-bottom: 24px !important;
+      }
+      #modalBody [style*="grid-template-columns"],
+      #ptwOfficialFormHost [style*="grid-template-columns"],
+      .form-grid, .kpi-grid, .summary-grid {
+        grid-template-columns: 1fr !important;
+        gap: 8px !important;
+      }
+      #modalBody table, .table-wrap table, table {
+        display: block !important;
+        width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        white-space: nowrap !important;
+      }
+      #modalBody input, #modalBody select, #modalBody textarea,
+      .modal input, .modal select, .modal textarea {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        font-size: 16px !important;
+        box-sizing: border-box !important;
+      }
+      #modalBody input[type="checkbox"], #modalBody input[type="radio"] {
+        width: auto !important;
+        min-width: 18px !important;
+        min-height: 18px !important;
+      }
+      .header, .topbar, .toolbar, [style*="display:flex"] {
+        flex-wrap: wrap !important;
+      }
+    }
+
  </style>
 </head>
 <body>
