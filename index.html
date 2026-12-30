@@ -5654,14 +5654,28 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     pwdObs.observe(body, { childList: true, subtree: true });
 
     document.getElementById("ptwBackBtn2").onclick = () => openUnifiedPtwLauncher(preset);
-    body.querySelectorAll("[data-open-ptw]").forEach((btn) => {
-      btn.onclick = () => {
+        body.querySelectorAll("[data-open-ptw]").forEach((btn) => {
         const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.openPtw);
-        if (target && typeof openMasterPtwForm === "function") {
-          openMasterPtwForm(target, preset, viewKey);
+        const uCtx = getActiveUserContext();
+        const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
+        const sameContractor = uCtx.contractor && target && String(target.contractor || "").trim().toUpperCase() === String(uCtx.contractor || "").trim().toUpperCase();
+        const canEditThis = isAdmin || sameContractor;
+        if (!canEditThis) {
+          btn.style.opacity = "0.45";
+          btn.style.cursor = "not-allowed";
+          btn.title = "Locked: Only HSSE Officer, Safety Champion, or " + (target?.contractor || "record owner") + " users can edit";
         }
-      };
-    });
+        btn.onclick = () => {
+          if (!canEditThis) {
+            alert("Access Denied: Only HSSE Officer, Safety Champion, or users under " + (target?.contractor || "this contractor") + " can edit this entry.");
+            return;
+          }
+          if (target && typeof openMasterPtwForm === "function") {
+            openMasterPtwForm(target, preset, viewKey);
+          }
+        };
+      });
+
     body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
       btn.onclick = async () => {
         try {
