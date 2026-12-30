@@ -7250,7 +7250,7 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     const persist = async (nextSt, lbl) => {
       const v = (id) => (document.getElementById(id)?.value || "").trim();
         Object.assign(f, { compName: v("wah_comp_name"), cancName: v("wah_canc_name"), organisation: v("wah_org"), dateStr: v("wah_date"), department: v("wah_dept"), issuedTo: v("wah_issued"), location: v("wah_loc"), workUndertaken: v("wah_work"), processSpecify: v("wah_proc_spec"), otherPpe: v("wah_other_ppe"), otherPermitReq: v("wah_other_perm"), otherPermitIssuedBy: v("wah_other_by"),
-      [...WAH_ISOLATIONS, ...WAH_PRECAUTIONS].forEach(([k]) => { const s = document.querySelector('input[name="wah_c_' + k + '"]:checked'); if (s) f.checks[k] = s.value; });
+          [...WAH_ISOLATIONS, ...WAH_PRECAUTIONS].forEach((k) => { const c = document.querySelector('input[name="wah_c_' + k + '"]:checked'); if (c) f.checks[k] = c.value; });
       ["auth", "acc", "dur", "ext", "comp", "canc"].forEach((p) => { if (pads[p]?.dirty()) f[p + "SigData"] = pads[p].c.toDataURL("image/png"); });
       rec.contractor = f.organization || rec.contractor; rec.location = f.location || rec.location; rec.scope = f.workUndertaken || rec.scope;
       rec.date = mon.stamp; rec.status = nextSt; rec.trail = rec.trail || [];
