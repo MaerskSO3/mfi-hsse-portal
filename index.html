@@ -7672,6 +7672,82 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     }
   }, true);
 })();
+      // UNIVERSAL UPLOAD SIGNATURE BUTTON FOR EVERY SIGNATURE PAD IN THE PORTAL
+    (function initUniversalSignatureUpload() {
+      function attachUploadToCanvases() {
+        document.querySelectorAll("canvas").forEach((canvas) => {
+          if (canvas.dataset.sigUploadWired) return;
+          const id = String(canvas.id || "");
+          const looksLikeSig = id.toLowerCase().includes("sig") || (canvas.width >= 180 && canvas.height >= 40 && canvas.height <= 140);
+          if (!looksLikeSig) return;
+          const box = canvas.parentElement;
+          if (!box) return;
+          canvas.dataset.sigUploadWired = "1";
+
+          const isLocked = canvas.style.pointerEvents === "none";
+          if (isLocked) return;
+
+          const fileInput = document.createElement("input");
+          fileInput.type = "file";
+          fileInput.accept = "image/png,image/jpeg,image/webp,image/gif";
+          fileInput.style.display = "none";
+
+          const upBtn = document.createElement("button");
+          upBtn.type = "button";
+          upBtn.className = "btn btn-sky";
+          upBtn.style.cssText = "padding:2px 8px;font-size:10px;margin-right:6px;";
+          upBtn.textContent = "📁 Upload Signature";
+          upBtn.onclick = () => fileInput.click();
+
+          fileInput.onchange = (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const img = new Image();
+              img.onload = () => {
+                const ctx = canvas.getContext("2d");
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const ratio = Math.min(canvas.width / img.width, canvas.height / img.height);
+                const w = img.width * ratio;
+                const h = img.height * ratio;
+                const x = (canvas.width - w) / 2;
+                const y = (canvas.height - h) / 2;
+                ctx.drawImage(img, x, y, w, h);
+
+                const rect = canvas.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: cx, clientY: cy, bubbles: true }));
+                canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: cx, clientY: cy, bubbles: true }));
+                canvas.dispatchEvent(new MouseEvent("mousedown", { clientX: cx, clientY: cy, bubbles: true }));
+                canvas.dispatchEvent(new MouseEvent("mouseup", { clientX: cx, clientY: cy, bubbles: true }));
+                if (typeof showSaveToast === "function") showSaveToast("Signature uploaded! Click Save to keep.");
+              };
+              img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+          };
+
+          const clearBtn = box.querySelector("button");
+          if (clearBtn && clearBtn.parentElement) {
+            clearBtn.parentElement.insertBefore(upBtn, clearBtn);
+            clearBtn.parentElement.insertBefore(fileInput, clearBtn);
+          } else {
+            const bar = document.createElement("div");
+            bar.style.cssText = "text-align:right;margin-top:4px;";
+            bar.appendChild(upBtn);
+            bar.appendChild(fileInput);
+            box.appendChild(bar);
+          }
+        });
+      }
+
+      const obs = new MutationObserver(() => attachUploadToCanvases());
+      obs.observe(document.body, { childList: true, subtree: true });
+      attachUploadToCanvases();
+    })();
+
 </script>
 
 </body>
