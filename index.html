@@ -796,11 +796,16 @@ window.centralState = centralState;
             continue;
           }
 
-          // 2. Recover PTW rows
-          if (wbCode === "MFI-DVO-HSSE-PTW-04" || /^(HW-|WAH-|CS-|LFT-|EL-)?20\d{2}-\d{3,}/.test(seriesNo)) {
+                // 2. Recover PTW rows (skip blank/N/A rows & map exact permit type)
+          if (/^(HW-|WAH-|CS-|LFT-|EL-)?20\d{2}-\d{3,}/.test(seriesNo)) {
             const pNo = seriesNo;
-            const pType = pNo.startsWith("HW-") ? "Hot Work Permit" : "Master PTW";
-            const mappedLogStatus = (statusRaw === "COMPLETED" || statusRaw === "APPROVED") ? "Complied" : "Due Soon";
+            const pType = pNo.startsWith("HW-") ? "Hot Work Permit"
+              : pNo.startsWith("WAH-") ? "Work at Heights Permit"
+              : pNo.startsWith("CS-") ? "Confined Space Entry Permit"
+              : pNo.startsWith("LFT-") ? "Lifting Operation Permit"
+              : pNo.startsWith("EL-") ? "Electrical Work Permit"
+              : "Master PTW";
+            const mappedLogStatus = (statusRaw === "COMPLETED" || statusRaw === "APPROVED" || statusRaw.toLowerCase().includes("compl")) ? "Complied" : "Due Soon";
             const repName = `${pNo} — ${pType} (${contractor || "Contractor"})`;
 
             if (!existingSeries.has(pNo)) {
@@ -832,8 +837,27 @@ window.centralState = centralState;
           }
         }
 
+        // 3. Clean up stale orphan logs (old 2026-009/010) & normalize Due Soon -> Complied
+        for (const l of existingLogs) {
+          if (l.control_no === "MFI-DVO-HSSE-CON-01" && l.status === "Due Soon") {
+            await sb.from("hsse_logs").update({ status: "Complied" }).eq("id", l.id);
+          }
+          if (l.control_no === "MFI-DVO-HSSE-PTW-04") {
+            const pm = ((l.report_name || "") + " " + (l.remarks || "")).match(/\b((?:HW-|WAH-|CS-|LFT-|EL-)?20\d{2}-\d{3,})\b/);
+            if (pm && ptwMap.size > 0 && !ptwMap.has(pm[1])) {
+              await sb.from("hsse_logs").delete().eq("id", l.id);
+            } else if (pm && ptwMap.has(pm[1])) {
+              const rec = ptwMap.get(pm[1]);
+              const cleanSt = (rec.status === "APPROVED" || rec.status === "COMPLETED") ? "Complied" : "Due Soon";
+              if (l.status !== cleanSt) {
+                await sb.from("hsse_logs").update({ status: cleanSt }).eq("id", l.id);
+              }
+            }
+          }
+        }
+
         if (ptwMap.size > 0) {
-          const cleanPtwList = Array.from(ptwMap.values());
+          const cleanPtwList = Array.from(ptwMap.values()).filter(p => p.ptwNo && p.ptwNo !== "N/A");
           centralState.masterPtwRecords = cleanPtwList;
           await saveCentralStateToCloud();
           await sb.from("portal_state").upsert({
@@ -843,8 +867,9 @@ window.centralState = centralState;
           }, { onConflict: "id" });
         }
 
+        window._lastLogsFingerprint = "";
         await syncAllDataFromCloud();
-        showSaveToast(`Recovery complete! Restored ${restoredCount} records from Google Sheets.`);
+        showSaveToast(`Recovery & cleanup complete! Restored ${restoredCount} records.`);
       } catch (err) {
         showSaveToast("Recovery error: " + err.message, true);
       }
