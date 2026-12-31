@@ -6063,8 +6063,7 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
       } else if ((rec._forceMarkCompleted || f.completedName) && canCompleteBlock) {
       delete rec._forceMarkCompleted;
       rec.status = "COMPLETED";
-    } else if (((f.hseOfficerName || f.supervisorName || f.maerskHseName) && canApproveBlock) {
-
+      } else if ((f.hseOfficerName || f.supervisorName || f.maerskHseName) && canApproveBlock) {
     }
 
     const actor = ctx.name + " (" + ctx.role + ")";
