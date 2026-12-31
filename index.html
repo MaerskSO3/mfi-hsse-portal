@@ -5175,9 +5175,9 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           id: CENTRAL_SYNC_KEY,
           state_json: { records: cleanList, seq: maxMaster + 1, updatedAt: new Date().toISOString() }
         },
-        { onConflict: "id" }
+             { onConflict: "id" }
       );
-
+    }
     if (typeof saveCentralStateToCloud === "function") {
       await saveCentralStateToCloud();
     }
