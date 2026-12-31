@@ -5301,10 +5301,13 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
 
       const sub = document.createElement("div");
       sub.style.cssText = "font-size:12px;color:#94a3b8;margin-bottom:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;";
-      sub.innerHTML =
-        "<span>Maersk Filipinas Inc. • Tibungco, Bunawan, Davao City</span>" +
-        "<span>User: <b>" + ctx.name + "</b> (" + ctx.role + ") • Contractor: <b>" + (preset?.vendor || ctx.contractor) + "</b></span>";
-      host.appendChild(sub);
+     const contractorTag = (ctx.role === "CONTRACTOR" && (preset?.vendor || ctx.contractor))
+    ? " • Contractor: <b>" + (preset?.vendor || ctx.contractor) + "</b>"
+    : "";
+  sub.innerHTML =
+    "<span>Maersk Filipinas Inc. • Tibungco, Bunawan, Davao City</span>" +
+    "<span>User: <b>" + ctx.name + "</b> (" + ctx.role + ")" + contractorTag + "</span>";
+  host.appendChild(sub);
 
       const buttons = [
         { key: "MASTER_PTW", label: "Master PTW", stage: "Stage 1" },
