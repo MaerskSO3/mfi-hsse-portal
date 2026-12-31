@@ -5171,12 +5171,13 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         const client = typeof sb !== "undefined" && sb ? window.sb : null;
         if (client && typeof client.from === "function") {
           await client.from("portal_state").upsert(
-            {
-              id: CENTRAL_SYNC_KEY,
-              state_json: { records: cleanList, seq: maxMaster + 1, updatedAt: new Date().toISOString() },
-               { onConflict: "id" }
+        {
+          id: CENTRAL_SYNC_KEY,
+          state_json: { records: cleanList, seq: maxMaster + 1, updatedAt: new Date().toISOString() }
+        },
+        { onConflict: "id" }
       );
-    }
+
     if (typeof saveCentralStateToCloud === "function") {
       await saveCentralStateToCloud();
     }
