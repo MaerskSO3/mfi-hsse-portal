@@ -5099,21 +5099,20 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       }
     }
   } catch (_) {}
+    const hasCentral = typeof centralState === "object" &&
+    Array.isArray(centralState.masterPtwRecords);
   if (!hasRemote) {
-    if (typeof centralState === "object" && Array.isArray(centralState.masterPtwRecords)) {
+    if (hasCentral) {
       list = centralState.masterPtwRecords.slice();
+    } else {
+      list = loadMasterPtwRecords();
     }
-    if (!list.length) list = loadMasterPtwRecords();
   }
   // Deduplicate by ptwNo without resurrecting deleted records from localStorage
-  const combined = hasRemote
+  const combined = (hasRemote || hasCentral)
     ? list
-    : [].concat(
-        typeof centralState === "object" && Array.isArray(centralState.masterPtwRecords) ? centralState.masterPtwRecords : [],
-        loadMasterPtwRecords(),
-        list
-      );
-  
+    : loadMasterPtwRecords();
+
       const dedup = new Map();
       combined.forEach((r) => {
         if (!r || !r.ptwNo) return;
@@ -5175,16 +5174,14 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
             {
               id: CENTRAL_SYNC_KEY,
               state_json: { records: cleanList, seq: maxMaster + 1, updatedAt: new Date().toISOString() },
-              updated_at: new Date().toISOString()
-            },
-            { onConflict: "id" }
-          );
-        }
-        if (typeof saveCentralStateToCloud === "function") {
-          await saveCentralStateToCloud();
-        }
-      } catch (_) {}
+               { onConflict: "id" }
+      );
     }
+    if (typeof saveCentralStateToCloud === "function") {
+      await saveCentralStateToCloud();
+    }
+  } catch (_) {}
+}
 
     // Auto-recount & re-index remaining PTW series numbers whenever HSSE Officer deletes an entry
 async function deleteAndReindexPtwRecord(ptwNoToDelete) {
