@@ -261,7 +261,7 @@
     </div>
     <div class="header-actions">
       <span id="liveSyncBadge" class="sync-pill">● LIVE SYNC</span>
-      <span id="userRoleBadge" class="role-pill">VIEWER</span>
+  <span id="userRoleBadge" class="role-pill"></span>
       <button type="button" id="adminUsersBtn" class="btn btn-sky" style="display:none" onclick="openSettingsModal('users')">👥 Manage Roles</button>
       <button type="button" class="btn btn-dark" onclick="openVaultModal('ALL')">🗂️ File Vault &amp; History</button>
       <button type="button" class="btn btn-sky" id="toggleDashBtn" onclick="toggleExecPanel()">📊 Hide Analytics</button>
@@ -2837,21 +2837,29 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
       document.getElementById("entryModal").classList.add("open");
     }
      async function openUniversalEditEntryPicker(filterCode) {
-      if (!isCurrentUserEditorOrDelete()) return alert("Access Denied: Only HSSE Officer or authorized editors can edit entries.");
-      if (!allLogsCache || allLogsCache.length === 0) await syncAllDataFromCloud();
-      const uCtx = getActiveUserContext();
-      const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
-      const myContractor = String(uCtx.contractor || "").trim().toUpperCase();
+    const uCtx = getActiveUserContext();
+  const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
+  const isScoped = ["SAFETY_OFFICER", "MANAGEMENT", "OPERATION"].includes(uCtx.role);
+  if (!isAdmin && !isScoped && !isCurrentUserEditorOrDelete()) {
+    return alert("Access Denied: Only authorized roles can edit entries.");
+  }
+  if (!allLogsCache || allLogsCache.length === 0) await syncAllDataFromCloud();
+  const myContractor = String(uCtx.contractor || "").trim().toUpperCase();
 
-      let rows = allLogsCache.filter(r => !filterCode || r.control_no === filterCode);
-      if (rows.length === 0 && filterCode) rows = allLogsCache.slice();
-      if (!isAdmin) {
-        rows = rows.filter(r => {
-          const text = ((r.report_name || "") + " " + (r.remarks || "")).toUpperCase();
-          if (myContractor) return text.includes(myContractor);
-          return r.submitted_by === currentUser?.id;
-        });
-      }
+  let rows = allLogsCache.filter(r => !filterCode || r.control_no === filterCode);
+  if (rows.length === 0 && filterCode) rows = allLogsCache.slice();
+  if (!isAdmin) {
+    rows = rows.filter(r => {
+      const isDonePtw = String(r.status || "").toUpperCase() === "COMPLETED" &&
+        String(r.control_no || "").includes("PTW");
+      if (isDonePtw) return false;
+      if (isScoped) return Boolean(currentUser?.id && r.submitted_by === currentUser.id);
+      const text = ((r.report_name || "") + " " + (r.remarks || "")).toUpperCase();
+      if (myContractor) return text.includes(myContractor);
+      return r.submitted_by === currentUser?.id;
+    });
+  }
+
       rows = rows.slice(0, 100);
 
       document.getElementById("modalTitle").textContent = "✏️ Edit Mistaken Entry (Updates Portal & Google Sheet)";
@@ -2868,14 +2876,23 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
     function openEditSingleLog(logId) {
       const log = allLogsCache.find(x => x.id === logId);
       if (!log) return;
-      const uCtx = getActiveUserContext();
-      const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
-      const myContractor = String(uCtx.contractor || "").trim().toUpperCase();
-      const text = ((log.report_name || "") + " " + (log.remarks || "")).toUpperCase();
-      const allowed = isAdmin || (myContractor ? text.includes(myContractor) : log.submitted_by === currentUser?.id);
-      if (!allowed) {
-        return alert("Access Denied: Only HSSE Officer, Safety Champion, or users under the same contractor can edit this entry.");
-      }
+  const uCtx = getActiveUserContext();
+  const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
+  const isScoped = ["SAFETY_OFFICER", "MANAGEMENT", "OPERATION"].includes(uCtx.role);
+  const isDonePtw = String(log.status || "").toUpperCase() === "COMPLETED" &&
+    String(log.control_no || "").includes("PTW");
+  const myContractor = String(uCtx.contractor || "").trim().toUpperCase();
+  const text = ((log.report_name || "") + " " + (log.remarks || "")).toUpperCase();
+  const allowed = isAdmin || (
+    !isDonePtw && (
+      isScoped
+        ? Boolean(currentUser?.id && log.submitted_by === currentUser.id)
+        : (myContractor ? text.includes(myContractor) : log.submitted_by === currentUser?.id)
+    )
+  );
+  if (!allowed) {
+    return alert("Access Denied: You can only edit your own non-completed entries.");
+  }
 
       document.getElementById("modalBody").innerHTML =
         '<div class="field"><label>Report / Series Title</label><input id="ed_name" value="' + (log.report_name || "").replace(/"/g, "&quot;") + '" /></div>' +
@@ -5009,24 +5026,15 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
   const MASTER_PTW_STORE_KEY = "mfi_master_ptw_records_v1";
   const MASTER_PTW_SEQ_KEY = "mfi_master_ptw_seq_v1";
-   function getActiveUserContext() {
-    const email = String((typeof currentUser !== "undefined" && currentUser?.email) || "").trim().toLowerCase();
-    const badge = String(document.getElementById("userRoleBadge")?.textContent || "").trim().toUpperCase();
-    const rawRole = String(typeof currentRole !== "undefined" ? currentRole : "").trim().toUpperCase();
-    let role = rawRole || "VIEWER";
-    if (email === "maerskhsse.s03@gmail.com" || badge.includes("HSSE OFFICER") || role === "HSSE_OFFICER" || role === "OWNER") {
-      role = "HSSE_OFFICER";
-    } else if (badge.includes("SAFETY CHAMPION") || role === "SAFETY_CHAMPION") {
-      role = "SAFETY_CHAMPION";
-    } else if (badge.includes("SAFETY OFFICER") || role === "SAFETY_OFFICER") {
-      role = "SAFETY_OFFICER";
-    }
-    const name = (document.getElementById("statUser")?.textContent || "").trim() || email || role;
-    const contractor = (typeof getCurrentUserContractorScope === "function" && getCurrentUserContractorScope() !== "ALL")
-      ? getCurrentUserContractorScope()
-      : "";
-    return { role, name, contractor };
-  }
+  const badge = document.getElementById("userRoleBadge")?.textContent?.trim()?.toUpperCase() || "";
+  const rawRole = (typeof currentRole !== "undefined" && currentRole) ? String(currentRole).toUpperCase() : "";
+  let role = rawRole === "VIEWER" ? "" : rawRole;
+  if (badge.includes("HSSE OFFICER")) role = "HSSE_OFFICER";
+  else if (badge.includes("SAFETY CHAMPION")) role = "SAFETY_CHAMPION";
+  else if (badge.includes("SAFETY OFFICER")) role = "SAFETY_OFFICER";
+  else if (badge.includes("MANAGEMENT")) role = "MANAGEMENT";
+  else if (badge.includes("OPERATION")) role = "OPERATION";
+  else if (badge.includes("CONTRACTOR")) role = "CONTRACTOR";
 
   const MASTER_PTW_YEAR_KEY = "mfi_master_ptw_year_v1";
   const CENTRAL_SYNC_KEY = "MFI_MASTER_PTW_CENTRAL_V1";
@@ -5059,30 +5067,39 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       return [];
     }
   }
-     async function pullCentralMasterPtwRecords() {
-      let list = [];
-      try {
-        const client = typeof sb !== "undefined" && sb ? window.sb : null;
-        if (client && typeof client.from === "function") {
-          const res = await client
-            .from("portal_state")
-            .select("state_json")
-            .eq("id", CENTRAL_SYNC_KEY)
-            .maybeSingle();
-          const remote = res && res.data && res.data.state_json;
-          if (remote && Array.isArray(remote.records)) list = remote.records.slice();
-        }
-      } catch (_) {}
-      if (!list.length && typeof centralState === "object" && Array.isArray(centralState.masterPtwRecords)) {
-        list = centralState.masterPtwRecords.slice();
+ async function pullCentralMasterPtwRecords() {
+  let list = [];
+  let hasRemote = false;
+  try {
+    const client = typeof sb !== "undefined" && sb ? window.sb : null;
+    if (client && typeof client.from === "function") {
+      const res = await client
+        .from("portal_state")
+        .select("state_json")
+        .eq("id", CENTRAL_SYNC_KEY)
+        .maybeSingle();
+      const remote = res && res.data && res.data.state_json;
+      if (remote && Array.isArray(remote.records)) {
+        list = remote.records.slice();
+        hasRemote = true;
       }
-      if (!list.length) list = loadMasterPtwRecords();
-      // Merge & deduplicate by ptwNo, always preserving the richest populated form fields
-      const combined = [].concat(
+    }
+  } catch (_) {}
+  if (!hasRemote) {
+    if (typeof centralState === "object" && Array.isArray(centralState.masterPtwRecords)) {
+      list = centralState.masterPtwRecords.slice();
+    }
+    if (!list.length) list = loadMasterPtwRecords();
+  }
+  // Deduplicate by ptwNo without resurrecting deleted records from localStorage
+  const combined = hasRemote
+    ? list
+    : [].concat(
         typeof centralState === "object" && Array.isArray(centralState.masterPtwRecords) ? centralState.masterPtwRecords : [],
         loadMasterPtwRecords(),
         list
       );
+  
       const dedup = new Map();
       combined.forEach((r) => {
         if (!r || !r.ptwNo) return;
@@ -5156,12 +5173,14 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
     }
 
     // Auto-recount & re-index remaining PTW series numbers whenever HSSE Officer deletes an entry
-    async function deleteAndReindexPtwRecord(ptwNoToDelete) {
-      if (!isCurrentUserEditorOrDelete()) {
-        alert("Access Denied: Only HSSE Officer can delete records.");
-        return;
-      }
-      if (!confirm("Delete " + ptwNoToDelete + " and automatically recount/re-index remaining PTW series numbers so there are no missing gaps?")) return;
+async function deleteAndReindexPtwRecord(ptwNoToDelete) {
+  const delCtx = typeof getActiveUserContext === "function"
+    ? getActiveUserContext()
+    : { role: "" };
+  if (delCtx.role !== "HSSE_OFFICER") {
+    alert("Access Denied: Only HSSE Officer can delete records.");
+    return;
+  }
 
       await pullCentralMasterPtwRecords();
       const allRecs = loadMasterPtwRecords();
@@ -5203,13 +5222,26 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
               }
             }
           }
-        }
       }
+  }
 
-      window._lastLogsFingerprint = "";
-      await syncAllDataFromCloud();
-      showSaveToast("Deleted " + ptwNoToDelete + " & recounted remaining series cleanly!");
-    }
+  if (typeof window.syncUnifiedPtwToPortal === "function") {
+    try {
+      await window.syncUnifiedPtwToPortal({
+        action: "DELETE_PTW",
+        permitType: target.permitType || "Master PTW",
+        ptwNo: ptwNoToDelete,
+        contractor: target.contractor || "",
+        location: target.location || "",
+        status: "DELETED"
+      });
+    } catch (_) {}
+  }
+
+  window._lastLogsFingerprint = "";
+  await syncAllDataFromCloud();
+  showSaveToast("Deleted " + ptwNoToDelete + " & recounted remaining series cleanly!");
+}
 
     function peekNextPtwNumber(prefixOverride) {
       const yr = String(getManilaSeriesYear());
@@ -5954,14 +5986,20 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
           '<div id="ptwOfficialFormHost" style="display:flex;flex-direction:column;gap:10px;max-height:74vh;overflow-y:auto;padding-right:4px;">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
       '<button type="button" id="ptwBackLauncherBtn" class="btn btn-dark">← Back to PTW Launcher</button>' +
-
       '<label class="btn btn-dark" style="cursor:pointer;">Upload Official Page 1 PDF' +
       '<input type="file" id="ptwTplUploadInp" accept="application/pdf" style="display:none;"></label>' +
+      (String(mode || "").toUpperCase() === "COMPLETION" &&
+       String(rec.status || "").toUpperCase() === "APPROVED" &&
+       canCompleteBlock
+        ? '<button type="button" id="ptwMarkCompletedBtn" ' +
+          'style="background:#ea580c;color:#fff;border:none;border-radius:6px;' +
+          'padding:8px 14px;font-weight:700;cursor:pointer;">' +
+          'Mark Completed / Closed</button>'
+        : '') +
       '<button type="button" id="ptwSaveSubmitBtn" class="btn btn-green">SAVE / SUBMIT (Single PDF)</button>' +
-      "</div>" +
+    '</div>' +
       '<div id="ptwPage1SectionsMount" style="display:flex;flex-direction:column;gap:10px;"></div>' +
       "</div>";
-
     document.getElementById("ptwBackLauncherBtn").onclick = () => openUnifiedPtwLauncher(preset);
     document.getElementById("ptwTplUploadInp").onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -5981,9 +6019,18 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
         canApproveBlock,
         canCompleteBlock
       );
-    }
+  }
 
-    document.getElementById("ptwSaveSubmitBtn").onclick = async () => {
+  const markCompletedBtn = document.getElementById("ptwMarkCompletedBtn");
+  if (markCompletedBtn) {
+    markCompletedBtn.onclick = () => {
+      rec._forceMarkCompleted = true;
+      document.getElementById("ptwSaveSubmitBtn").click();
+    };
+  }
+
+  document.getElementById("ptwSaveSubmitBtn").onclick = async () => {
+
       if (typeof window.collectMasterPtwPage1Values === "function") {
         window.collectMasterPtwPage1Values(rec);
       }
@@ -6013,10 +6060,11 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
       rec.status = "FOR_APPROVED";
     } else if (f.wsoAuthority && canApproveBlock) {
       rec.status = "CANCELLED";
-    } else if (f.completedName && canCompleteBlock) {
+      } else if ((rec._forceMarkCompleted || f.completedName) && canCompleteBlock) {
+      delete rec._forceMarkCompleted;
       rec.status = "COMPLETED";
-    } else if ((f.hseOfficerName || f.supervisorName || f.maerskHsseName) && canApproveBlock) {
-      rec.status = "APPROVED";
+    } else if (((f.hseOfficerName || f.supervisorName || f.maerskHseName) && canApproveBlock) {
+
     }
 
     const actor = ctx.name + " (" + ctx.role + ")";
