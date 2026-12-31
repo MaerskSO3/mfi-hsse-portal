@@ -5026,15 +5026,29 @@ async function broadcastCentralizedState() { await saveCentralStateToCloud(); }
 
   const MASTER_PTW_STORE_KEY = "mfi_master_ptw_records_v1";
   const MASTER_PTW_SEQ_KEY = "mfi_master_ptw_seq_v1";
-  const badge = document.getElementById("userRoleBadge")?.textContent?.trim()?.toUpperCase() || "";
-  const rawRole = (typeof currentRole !== "undefined" && currentRole) ? String(currentRole).toUpperCase() : "";
-  let role = rawRole === "VIEWER" ? "" : rawRole;
-  if (badge.includes("HSSE OFFICER")) role = "HSSE_OFFICER";
-  else if (badge.includes("SAFETY CHAMPION")) role = "SAFETY_CHAMPION";
-  else if (badge.includes("SAFETY OFFICER")) role = "SAFETY_OFFICER";
-  else if (badge.includes("MANAGEMENT")) role = "MANAGEMENT";
-  else if (badge.includes("OPERATION")) role = "OPERATION";
-  else if (badge.includes("CONTRACTOR")) role = "CONTRACTOR";
+  function getActiveUserContext() {
+    const badge = document.getElementById("userRoleBadge")?.textContent?.trim()?.toUpperCase() || "";
+    const rawRole = (typeof currentRole !== "undefined" && currentRole)
+      ? String(currentRole).toUpperCase()
+      : "";
+    let role = rawRole === "VIEWER" ? "" : rawRole;
+    if (badge.includes("HSSE OFFICER")) role = "HSSE_OFFICER";
+    else if (badge.includes("SAFETY CHAMPION")) role = "SAFETY_CHAMPION";
+    else if (badge.includes("SAFETY OFFICER")) role = "SAFETY_OFFICER";
+    else if (badge.includes("MANAGEMENT")) role = "MANAGEMENT";
+    else if (badge.includes("OPERATION")) role = "OPERATION";
+    else if (badge.includes("CONTRACTOR")) role = "CONTRACTOR";
+
+    const rawName = (typeof currentUser !== "undefined" && currentUser)
+      ? (currentUser.user_metadata?.full_name || currentUser.email || "")
+      : "";
+    const name = String(rawName || role || "User").trim();
+    const contractor = (typeof currentUser !== "undefined" && currentUser?.user_metadata?.contractor)
+      ? String(currentUser.user_metadata.contractor).trim()
+      : "";
+    return { role, name, contractor };
+  }
+  window.getActiveUserContext = getActiveUserContext;
 
   const MASTER_PTW_YEAR_KEY = "mfi_master_ptw_year_v1";
   const CENTRAL_SYNC_KEY = "MFI_MASTER_PTW_CENTRAL_V1";
