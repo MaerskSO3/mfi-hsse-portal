@@ -1226,6 +1226,23 @@ window.centralState = centralState;
       centralState.seriesCounters[key] = nextNum;
       return key + "-" + String(nextNum).padStart(4, "0");
     }
+    function resequenceSeriesNo(baseCode, recordsArr, fieldName) {
+      const prefixBase = (centralState.settings.seriesPrefix || "MFI-DVO-HSSE-").trim();
+      const normalized = prefixBase.endsWith("-") ? prefixBase : prefixBase + "-";
+      const prefix = (centralState.settings.testingMode ? "[TEST]-" : "") + normalized;
+      const yr = new Date().getFullYear();
+      const shortCode = baseCode.replace(/^MFI-DVO-HSSE-/, "");
+      const key = prefix + shortCode + "-" + yr;
+      const list = Array.isArray(recordsArr) ? recordsArr : [];
+      const thisYearItems = list.filter(item => String(item[fieldName] || "").startsWith(key + "-"));
+      const total = thisYearItems.length;
+      thisYearItems.forEach((item, i) => {
+        const seq = total - i;
+        item[fieldName] = key + "-" + String(seq).padStart(4, "0");
+      });
+      centralState.seriesCounters[key] = total;
+      return total;
+    }
 
     function fileToBase64(file) {
       return new Promise((resolve, reject) => {
