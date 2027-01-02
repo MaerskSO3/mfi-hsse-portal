@@ -2553,6 +2553,12 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
       await saveCentralStateToCloud();
       await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-FAD-03", module_code: "08", report_name: `Clinic Stock Edited: ${it.name} (${it.desc})`, depot_location: "Depot 1 & 2", status: "Complied", remarks: `${seriesNo}: ${it.name} | Desc: ${it.desc} | Size: ${it.size} | Stock: ${(it.added||0)-(it.dispensed||0)}`, submitted_by: currentUser.id }]);
       pushToGoogleSheet({ action: "UPSERT_ENTRY", tabTitle: "Clinic_And_Health", seriesNo, timestamp: getManilaTimestamp(), moduleCode: "08", moduleName: "Occupational Health", workbookCode: "MFI-DVO-HSSE-FAD-03", docTitle: `Clinic Stock: ${it.name}`, details: `Desc: ${it.desc} | Size: ${it.size} | Remaining: ${(it.added||0)-(it.dispensed||0)}`, location: "Depot 1 & 2", status: "Complied", submittedBy: currentUser.email, fileUrl: "" });
+          if (typeof WBKStore !== "undefined" && typeof saveWbRowFlush === "function") {
+        if (!WBKStore["FAD-03"]) WBKStore["FAD-03"] = { records: [], customOpts: [] };
+        WBKStore["FAD-03"].records.unshift({ ctrlNo: seriesNo, dateEncoded: getManilaDateStr(), docName: (typeof M08_DEFS !== "undefined" && M08_DEFS["FAD-03"] && M08_DEFS["FAD-03"].opts[1]) || "Clinic & FA Inventory", depot: "Depot 1 & 2", desc: `${it.name} (${it.desc}, ${it.size}) - Stock: ${(it.added||0)-(it.dispensed||0)}`, files: [], driveLink: "", remarks: "Updated via Clinic & FA Inventory Modal", module: "Module 08 - First Aid & Clinic Inventory" });
+        await saveWbRowFlush("FAD-03", WBKStore["FAD-03"].records[0]);
+      }
+  
       await syncAllDataFromCloud();
       openClinicInventoryModal(section, "ledger");
     }
