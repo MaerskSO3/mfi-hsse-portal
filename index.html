@@ -8093,12 +8093,39 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
   const domObs = new MutationObserver(() => enhanceModalsAndVault());
   domObs.observe(document.body, { childList: true, subtree: true });
 
-  // Automatic background mirror 8 seconds after portal loads
-  setTimeout(() => {
-    if (typeof currentUser !== "undefined" && currentUser) {
-      mirrorStateAndUsersToSheets();
+  // Hands-free 1-second event-driven auto-sync + smart 15s fingerprint watcher
+  let _lastSyncedFingerprint = "";
+  let _autoSyncTimer = null;
+
+  function triggerInstantAutoSync() {
+    clearTimeout(_autoSyncTimer);
+    _autoSyncTimer = setTimeout(async () => {
+      if (typeof currentUser === "undefined" || !currentUser) return;
+      await window.syncAllRecordsToInfinitySheet();
+    }, 1000);
+  }
+
+  // Auto-trigger 1 second after any Save / Submit / Update / Delete click anywhere in the portal
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest("button");
+    if (!btn) return;
+    const label = (btn.textContent || "").trim().toLowerCase();
+    if (/save|submit|update|delete|approve|close|add|encode|record/.test(label)) {
+      triggerInstantAutoSync();
     }
-  }, 8000);
+  }, true);
+
+  // Smart 15-second background check (only syncs when data fingerprint changes, zero wasted quota)
+  setInterval(async () => {
+    if (typeof currentUser === "undefined" || !currentUser || document.hidden) return;
+    const logs = (typeof centralState !== "undefined" && Array.isArray(centralState.logs)) ? centralState.logs : [];
+    const latestTs = logs[0] ? (logs[0].created_at || logs[0].id || "") : "";
+    const fp = logs.length + "|" + latestTs + "|" + JSON.stringify((centralState && centralState.settings) || {}).length;
+    if (fp !== _lastSyncedFingerprint) {
+      _lastSyncedFingerprint = fp;
+      await window.syncAllRecordsToInfinitySheet();
+    }
+  }, 15000);
 })();
 </script>
 
