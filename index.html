@@ -2495,8 +2495,10 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
       } else {
         const list = section === "FA" ? inv.faItems : inv.medItems;
         html += `<table><thead><tr><th>Date</th><th>Name</th><th>Desc / Type</th><th>Size / mg</th><th>Added</th><th>Dispensed</th><th>Remaining</th><th>Action</th></tr></thead><tbody>
-          ${list.length ? list.map((it, idx) => `<tr><td>${it.date}</td><td style="color:#fff;font-weight:700">${it.name}</td><td>${it.desc||"-"}</td><td>${it.size||"-"}</td><td>${it.added}</td><td>${it.dispensed||0}</td><td style="color:#34d399;font-weight:800">${(it.added||0)-(it.dispensed||0)}</td>
-            <td><button type="button" class="btn btn-sky" style="padding:2px 6px;font-size:10px" onclick="dispenseClinicItem('${section}',${idx})">Dispense 1</button></td></tr>`).join("")
+         ${list.length ? list.map((it, idx) => `<tr><td>${it.date}</td><td style="color:#fff;font-weight:700">${it.name}</td><td>${it.desc||"-"}</td><td>${it.size||"-"}</td><td>${it.added}</td><td>${it.dispensed||0}</td><td style="color:#34d399;font-weight:800">${(it.added||0)-(it.dispensed||0)}</td><td style="display:flex;gap:4px;flex-wrap:wrap">
+       <button type="button" class="btn btn-amber" style="padding:2px 6px;font-size:10px" onclick="editClinicItem('${section}',${idx})">Edit</button>
+       <button type="button" class="btn btn-sky" style="padding:2px 6px;font-size:10px" onclick="dispenseClinicItem('${section}',${idx})">Dispense 1</button>
+       <button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="deleteClinicItem('${section}',${idx})">Delete</button></td></tr>`).join("") :
           : '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:14px">No items in inventory yet. Click "+ Add Stock" to encode.</td></tr>'}
         </tbody></table>`;
       }
@@ -2528,6 +2530,42 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
       const audit = recordAuditLog("UPDATE_ENTRY", "Clinic Dispense (08)", seriesNo, `Dispensed 1x ${arr[idx].name} to ${person}`);
       await saveCentralStateToCloud();
       pushToGoogleSheet({ action: "CREATE_ENTRY", seriesNo, timestamp: getManilaTimestamp(), moduleCode: "08", moduleName: "Occupational Health", workbookCode: "MFI-DVO-HSSE-FAD-03", docTitle: `Dispensed: ${arr[idx].name}`, details: `Recipient: ${person}`, location: "Depot 1 & 2", status: "Complied", submittedBy: currentUser.email, fileUrl: MASTER_GSHEET_URL, audit });
+      openClinicInventoryModal(section, "ledger");
+    }
+    async function editClinicItem(section, idx) {
+      const arr = section === "FA" ? centralState.clinicInventory.faItems : centralState.clinicInventory.medItems;
+      const it = arr[idx];
+      if (!it) return;
+      const newName = prompt("Edit Item / Medicine Name:", it.name || "");
+      if (newName === null || !newName.trim()) return;
+      const newDesc = prompt("Edit Description / Type (Tablet/Capsule/Syrup):", it.desc || "");
+      if (newDesc === null) return;
+      const newSize = prompt("Edit Size / Dosage (mg / ml):", it.size || "");
+      if (newSize === null) return;
+      const newQtyStr = prompt("Edit Total Added Quantity:", String(it.added || 0));
+      if (newQtyStr === null) return;
+      it.name = newName.trim();
+      it.desc = newDesc.trim();
+      it.size = newSize.trim();
+      it.added = Number(newQtyStr) || 0;
+      const seriesNo = commitNextSeriesNo("CLINIC-EDIT");
+      await recordAuditLog("UPDATE_ENTRY", `Clinic Inventory (08)`, seriesNo, `Edited ${it.name} (${it.desc}, ${it.size})`);
+      await saveCentralStateToCloud();
+      await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-FAD-03", module_code: "08", report_name: `Clinic Stock Edited: ${it.name} (${it.desc})`, depot_location: "Depot 1 & 2", status: "Complied", remarks: `${seriesNo}: ${it.name} | Desc: ${it.desc} | Size: ${it.size} | Stock: ${(it.added||0)-(it.dispensed||0)}`, submitted_by: currentUser.id }]);
+      pushToGoogleSheet({ action: "UPSERT_ENTRY", tabTitle: "Clinic_And_Health", seriesNo, timestamp: getManilaTimestamp(), moduleCode: "08", moduleName: "Occupational Health", workbookCode: "MFI-DVO-HSSE-FAD-03", docTitle: `Clinic Stock: ${it.name}`, details: `Desc: ${it.desc} | Size: ${it.size} | Remaining: ${(it.added||0)-(it.dispensed||0)}`, location: "Depot 1 & 2", status: "Complied", submittedBy: currentUser.email, fileUrl: "" });
+      await syncAllDataFromCloud();
+      openClinicInventoryModal(section, "ledger");
+    }
+
+    async function deleteClinicItem(section, idx) {
+      const arr = section === "FA" ? centralState.clinicInventory.faItems : centralState.clinicInventory.medItems;
+      const it = arr[idx];
+      if (!it || !confirm(`Delete "${it.name}" from inventory?`)) return;
+      arr.splice(idx, 1);
+      const seriesNo = commitNextSeriesNo("CLINIC-DEL");
+      await recordAuditLog("DELETE_ENTRY", `Clinic Inventory (08)`, seriesNo, `Deleted ${it.name}`);
+      await saveCentralStateToCloud();
+      await syncAllDataFromCloud();
       openClinicInventoryModal(section, "ledger");
     }
 
@@ -8004,15 +8042,19 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
       console.warn("Mirror sync skipped:", e);
     }
   }
-
   window.syncAllRecordsToInfinitySheet = async function () {
-    const logs = (typeof centralState !== "undefined" && Array.isArray(centralState.logs)) ? centralState.logs : [];
+    const logs = (typeof allLogsCache !== "undefined" && Array.isArray(allLogsCache) && allLogsCache.length)
+      ? allLogsCache
+      : ((typeof centralState !== "undefined" && Array.isArray(centralState.logs)) ? centralState.logs : []);
+
     for (const item of logs) {
       const cleanUrl = sanitizeOldSupabaseUrl(item.file_url || item.fileUrl || "");
+      const seriesKey = item.id ? ("LOG-" + item.id) : (item.control_no || ("LOG-" + Date.now()));
+      const isPtw = String(item.module_code || "") === "03" || /ptw|permit/i.test(String(item.report_name || item.control_no || ""));
       await postToInfinitySheet({
         action: "UPSERT_ENTRY",
-        tabTitle: "HSSE_Master_Logs",
-        seriesNo: item.control_no || item.id || ("LOG-" + Date.now()),
+        tabTitle: isPtw ? "PTW_Master_Register" : "HSSE_Master_Logs",
+        seriesNo: seriesKey,
         timestamp: item.created_at || new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }),
         moduleCode: item.module_code || "MOD",
         moduleName: item.report_name || item.module_code || "HSSE Record",
@@ -8024,8 +8066,61 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
         fileUrl: cleanUrl
       });
     }
+
+    if (typeof centralState !== "undefined" && centralState) {
+      const fa = (centralState.clinicInventory && Array.isArray(centralState.clinicInventory.faItems)) ? centralState.clinicInventory.faItems : [];
+      const med = (centralState.clinicInventory && Array.isArray(centralState.clinicInventory.medItems)) ? centralState.clinicInventory.medItems : [];
+      for (let i = 0; i < fa.length; i++) {
+        const it = fa[i];
+        await postToInfinitySheet({
+          action: "UPSERT_ENTRY",
+          tabTitle: "Clinic_And_Health",
+          seriesNo: "FA-" + i + "-" + (it.name || ""),
+          timestamp: it.date || "",
+          moduleCode: "08",
+          moduleName: "First Aid Supply",
+          details: (it.name || "") + " | " + (it.desc || "") + " | Size: " + (it.size || "") + " | Stock: " + ((it.added || 0) - (it.dispensed || 0)),
+          status: "Active"
+        });
+      }
+      for (let i = 0; i < med.length; i++) {
+        const it = med[i];
+        await postToInfinitySheet({
+          action: "UPSERT_ENTRY",
+          tabTitle: "Clinic_And_Health",
+          seriesNo: "MED-" + i + "-" + (it.name || ""),
+          timestamp: it.date || "",
+          moduleCode: "08",
+          moduleName: "Medicine Inventory",
+          details: (it.name || "") + " | " + (it.desc || "") + " | Size: " + (it.size || "") + " | Stock: " + ((it.added || 0) - (it.dispensed || 0)),
+          status: "Active"
+        });
+      }
+      const mp = Array.isArray(centralState.dailyManpower) ? centralState.dailyManpower : [];
+      for (let i = 0; i < mp.length; i++) {
+        const m = mp[i];
+        await postToInfinitySheet({
+          action: "UPSERT_ENTRY",
+          tabTitle: "Daily_Manpower",
+          seriesNo: m.id || ("MP-" + i + "-" + (m.date || "")),
+          timestamp: m.date || "",
+          moduleCode: "06",
+          moduleName: "Daily Manpower",
+          contractor: m.contractor || m.vendor || "",
+          details: "Headcount: " + (m.headcount || m.count || 0) + " | Manhours: " + (m.manhours || m.hours || 0),
+          extraFields: {
+            "Date": m.date || "",
+            "Contractor": m.contractor || m.vendor || "",
+            "Headcount": Number(m.headcount || m.count || 0),
+            "Manhours": Number(m.manhours || m.hours || 0)
+          }
+        });
+      }
+    }
+
     await mirrorStateAndUsersToSheets();
   };
+
   // Enhance modals with Summary/Edit/Delete activation, Google Drive uploads & Chronological File Vault
   function enhanceModalsAndVault() {
     document.querySelectorAll(".modal, .modal-box, .modal-card, [role='dialog']").forEach((modal) => {
