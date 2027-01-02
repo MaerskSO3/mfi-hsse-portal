@@ -443,8 +443,8 @@
     <div id="saveToast" class="save-toast"></div>
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script>
-    const SUPABASE_URL = "htt" + "ps://rlhlsusonuxrbwyhibrj.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_09jfQP646zzweuP1YLyeGA_DJEXD-Po";
+       const SUPABASE_URL = "htt" + "ps://nzogtojkwqrhzgqsmqio.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Lv-DMh_4-u8Tg9y9Wh1HIQ_ZRgotMRQ";
     const MASTER_SHEET_ID = "1BkkZK7JnggFVSjQgMhS84MZafcm7_4urQZqg_J88Lyc";
 const MASTER_DEPLOY_ID = "AKfycbyQg5mf7bawg_GqZwbcwbFrJuEEKubrN-YgbLfM6OUi2SGDQsgxTkioq6oMi_16Qd7tdg";
 const PTW_SHEET_ID = "1mGLQHa4i6N2h6ozmv43CzY2R4YEtLe1WoxddGW-bI1c";
@@ -967,23 +967,13 @@ window.centralState = centralState;
         showSaveToast("Recovery error: " + err.message, true);
       }
      }
-
     async function fetchAllHsseLogsUnlimited() {
-      let allRows = [];
-      let from = 0;
-      const pageSize = 1000;
-      while (true) {
-        const { data, error } = await sb
-          .from("hsse_logs")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .range(from, from + pageSize - 1);
-        if (error || !Array.isArray(data) || data.length === 0) break;
-        allRows = allRows.concat(data);
-        if (data.length < pageSize) break;
-        from += pageSize;
-      }
-      return allRows;
+      const { data, error } = await sb
+        .from("hsse_logs")
+        .select("id,control_no,module_code,report_name,depot_location,status,file_url,remarks,submitted_by,created_at,submitted_by_name")
+        .order("created_at", { ascending: false })
+        .limit(300);
+      return (!error && Array.isArray(data)) ? data : [];
     }
 
     async function syncAllDataFromCloud() {
@@ -1000,25 +990,6 @@ window.centralState = centralState;
                 // 1. Auto-pull latest Unified PTW records (preserving all fields submitted by any user/device)
         if (typeof pullCentralMasterPtwRecords === "function") {
           await pullCentralMasterPtwRecords();
-        }
-
-        // 2. Attach 1–3 second Supabase Realtime listener once so all devices update automatically
-        if (!window._hsseRealtimeSubscribed && sb && typeof sb.channel === "function") {
-          window._hsseRealtimeSubscribed = true;
-          let rtTimer = null;
-          const triggerFastSync = () => {
-            clearTimeout(rtTimer);
-            rtTimer = setTimeout(() => {
-              if (currentUser && !isSyncingNow) {
-                window._lastLogsFingerprint = "";
-                syncAllDataFromCloud();
-              }
-            }, 1200);
-          };
-          sb.channel("hsse-central-realtime")
-            .on("postgres_changes", { event: "*", schema: "public", table: "hsse_logs" }, triggerFastSync)
-            .on("postgres_changes", { event: "*", schema: "public", table: "portal_state" }, triggerFastSync)
-            .subscribe();
         }
 
           const dailyMap = new Map();
@@ -1309,7 +1280,7 @@ window.centralState = centralState;
     }
 
     document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncAllDataFromCloud(); });
-    setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 60000);
+    setInterval(() => { if (currentUser) syncAllDataFromCloud(); }, 300000);
     sb.auth.getSession().then(res => { if (res.data?.session?.user) loadUserSession(res.data.session.user); });
           if (!window._hsseRealtimeSubscribed && sb && typeof sb.channel === "function") {
         window._hsseRealtimeSubscribed = true;
@@ -1318,7 +1289,7 @@ window.centralState = centralState;
           clearTimeout(rtTimer);
           rtTimer = setTimeout(() => {
             if (currentUser && !isSyncingNow) syncAllDataFromCloud();
-          }, 1200);
+          }, 3000);
         };
         sb.channel("hsse-central-realtime")
           .on("postgres_changes", { event: "*", schema: "public", table: "hsse_logs" }, triggerFastSync)
