@@ -5736,11 +5736,13 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
 
     document.getElementById("ptwBackBtn2").onclick = () => openUnifiedPtwLauncher(preset);
         body.querySelectorAll("[data-open-ptw]").forEach((btn) => {
-        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.openPtw);
-        const uCtx = getActiveUserContext();
-        const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
-        const sameContractor = uCtx.contractor && target && String(target.contractor || "").trim().toUpperCase() === String(uCtx.contractor || "").trim().toUpperCase();
-        const canEditThis = isAdmin || sameContractor;
+        const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.openPtw)
+      const uCtx = getActiveUserContext();
+      const assignedScope = String(getCurrentUserContractorScope() || uCtx.contractor || "").trim().toUpperCase();
+         const isAllScope = assignedScope === "ALL" || (currentUser && currentUser.email === OWNER_EMAIL);
+      const sameContractor = assignedScope && target && String(target.contractor || "").trim().toUpperCase() === assignedScope;
+      const canEditThis = canCurrentUserEditOrDelete() && (isAllScope || sameContractor);
+     
         if (!canEditThis) {
           btn.style.opacity = "0.45";
           btn.style.cursor = "not-allowed";
@@ -5759,10 +5761,11 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
 
         body.querySelectorAll("[data-view-pdf]").forEach((btn) => {
         const target = loadMasterPtwRecords().find((r) => r.ptwNo === btn.dataset.viewPdf);
-        const uCtx = getActiveUserContext();
-        const isAdmin = uCtx.role === "HSSE_OFFICER" || uCtx.role === "SAFETY_CHAMPION";
-        const sameContractor = uCtx.contractor && target && String(target.contractor || "").trim().toUpperCase() === String(uCtx.contractor || "").trim().toUpperCase();
-        const canAccessPdf = isAdmin || sameContractor;
+           const uCtx = getActiveUserContext();
+      const assignedScope = String(getCurrentUserContractorScope() || uCtx.contractor || "").trim().toUpperCase();
+      const isAllScope = assignedScope === "ALL" || (currentUser && currentUser.email === OWNER_EMAIL);
+      const sameContractor = assignedScope && target && String(target.contractor || "").trim().toUpperCase() === assignedScope;
+      const canAccessPdf = isAllScope || sameContractor;
         if (!canAccessPdf) {
           btn.style.opacity = "0.45";
           btn.style.cursor = "not-allowed";
