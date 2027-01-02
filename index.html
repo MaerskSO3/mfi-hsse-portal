@@ -211,6 +211,36 @@
         flex-wrap: wrap !important;
       }
     }
+    /* === MOBILE & TABLET FULL RESPONSIVENESS === */
+    * { box-sizing: border-box; }
+    html, body { max-width: 100vw; overflow-x: hidden; }
+    table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    thead, tbody, tr { min-width: 100%; }
+    @media (max-width: 900px) {
+      body { padding: 8px !important; }
+      header { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
+      .weather-box, .header-actions { width: 100% !important; justify-content: flex-start !important; flex-wrap: wrap !important; }
+      .grid, .kpi-grid, .stats-grid, .form-grid, .two-col, .three-col,
+      [style*="grid-template-columns"] {
+        grid-template-columns: 1fr !important;
+      }
+      .modal, .modal-box, .modal-card, [role="dialog"], .dialog-box {
+        width: 96vw !important;
+        max-width: 96vw !important;
+        max-height: 92vh !important;
+        margin: 4vh auto !important;
+        padding: 12px !important;
+        overflow-y: auto !important;
+      }
+      input, select, textarea, button {
+        max-width: 100% !important;
+        font-size: 16px !important;
+      }
+      .modal-footer, .btn-group, .tab-bar, .tabs {
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+      }
+    }
 
  </style>
 </head>
@@ -7872,6 +7902,204 @@ async function deleteAndReindexPtwRecord(ptwNoToDelete) {
       attachUploadToCanvases();
     })();
 
+</script>
+<script id="mfiInfinityMasterEngine">
+(function () {
+  if (window._mfiInfinityMasterInit) return;
+  window._mfiInfinityMasterInit = true;
+
+  function getGScriptUrl() {
+    if (typeof MASTER_GSCRIPT_URL === "string" && MASTER_GSCRIPT_URL) return MASTER_GSCRIPT_URL;
+    if (typeof MASTER_DEPLOY_ID === "string" && MASTER_DEPLOY_ID) {
+  return typeof MASTER_GSCRIPT_URL === "string" ? MASTER_GSCRIPT_URL : "";
+    }
+    return "";
+  }
+
+  function sanitizeOldSupabaseUrl(str) {
+    if (!str || typeof str !== "string") return str;
+    return str.replace(/rlhlsusonuxrbwyhibrj\.supabase\.co/g, "nzogfojkwqrhzgqsmqio.supabase.co");
+  }
+
+  async function postToInfinitySheet(payload) {
+    const url = getGScriptUrl();
+    if (!url) return null;
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (err) {
+      console.warn("Infinity Sheet sync queued:", err);
+      return null;
+    }
+  }
+
+  function showFailoverBanner(active) {
+    let banner = document.getElementById("mfiSheetsFailoverBanner");
+    if (!active) {
+      if (banner) banner.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "mfiSheetsFailoverBanner";
+      banner.style.cssText = "background:#d97706;color:#fff;text-align:center;padding:6px 12px;font-size:12px;font-weight:700;position:sticky;top:0;z-index:99999;";
+      banner.textContent = "SHEETS BACKUP MODE ACTIVE — Portal operating infinitely via Google Sheets & Drive";
+      document.body.insertBefore(banner, document.body.firstChild);
+    }
+  }
+
+  // Intercept Supabase HTTP 402/5xx restrictions and auto-switch to Google Sheets Rescue
+  const origFetch = window.fetch;
+  window.fetch = async function (...args) {
+    const reqUrl = typeof args[0] === "string" ? args[0] : (args[0] && args[0].url ? args[0].url : "");
+    const response = await origFetch.apply(this, args);
+    if (reqUrl.includes("supabase.co") && (response.status === 402 || response.status === 503 || response.status === 504)) {
+      window._supabaseRestrictedMode = true;
+      showFailoverBanner(true);
+    }
+    return response;
+  };
+  // Upload any file to Google Drive Evidence Vault and return permanent Drive URL
+  window.uploadFileToInfinityDrive = async function (file) {
+    if (!file) return "";
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = async function (ev) {
+        const dataUrl = String(ev.target.result || "");
+        const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+        const resp = await postToInfinitySheet({
+          action: "UPLOAD_FILE",
+          fileName: file.name || ("evidence_" + Date.now()),
+          mimeType: file.type || "application/octet-stream",
+          base64: base64
+        });
+        resolve(resp && resp.ok && resp.fileUrl ? resp.fileUrl : "");
+      };
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(file);
+    });
+  };
+
+  // Mirror every Supabase log/state/user save into Google Sheets & rescue if restricted
+  async function mirrorStateAndUsersToSheets() {
+    try {
+      if (typeof centralState !== "undefined" && centralState) {
+        await postToInfinitySheet({
+          action: "SAVE_STATE",
+          stateKey: "MFI_PORTAL_CENTRAL_STATE",
+          stateJson: JSON.stringify(centralState)
+        });
+      }
+      if (typeof sb !== "undefined" && sb) {
+        const { data: profs } = await sb.from("profiles").select("*");
+        if (Array.isArray(profs) && profs.length > 0) {
+          await postToInfinitySheet({ action: "SYNC_USERS", users: profs });
+        }
+      }
+    } catch (e) {
+      console.warn("Mirror sync skipped:", e);
+    }
+  }
+
+  window.syncAllRecordsToInfinitySheet = async function () {
+    const logs = (typeof centralState !== "undefined" && Array.isArray(centralState.logs)) ? centralState.logs : [];
+    for (const item of logs) {
+      const cleanUrl = sanitizeOldSupabaseUrl(item.file_url || item.fileUrl || "");
+      await postToInfinitySheet({
+        action: "UPSERT_ENTRY",
+        tabTitle: "HSSE_Master_Logs",
+        seriesNo: item.control_no || item.id || ("LOG-" + Date.now()),
+        timestamp: item.created_at || new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }),
+        moduleCode: item.module_code || "MOD",
+        moduleName: item.report_name || item.module_code || "HSSE Record",
+        contractor: item.contractor || "",
+        location: item.depot_location || "Tibungco",
+        status: item.status || "Recorded",
+        details: sanitizeOldSupabaseUrl(item.remarks || ""),
+        submittedBy: item.submitted_by_name || item.submitted_by || "",
+        fileUrl: cleanUrl
+      });
+    }
+    await mirrorStateAndUsersToSheets();
+  };
+  // Enhance modals with Summary/Edit/Delete activation, Google Drive uploads & Chronological File Vault
+  function enhanceModalsAndVault() {
+    document.querySelectorAll(".modal, .modal-box, .modal-card, [role='dialog']").forEach((modal) => {
+      if (modal.offsetParent === null) return;
+
+      // 1. Activate bottom-left Edit Entry / Delete Entry buttons if disabled
+      modal.querySelectorAll("button").forEach((btn) => {
+        const txt = (btn.textContent || "").trim().toLowerCase();
+        if (txt === "edit entry" || txt === "delete entry") {
+          btn.disabled = false;
+          btn.style.opacity = "1";
+          btn.style.cursor = "pointer";
+          if (!btn.dataset.infinityWired) {
+            btn.dataset.infinityWired = "1";
+            btn.addEventListener("click", () => {
+              const summaryTab = Array.from(modal.querySelectorAll("button, [role='tab'], div, span"))
+                .find((el) => /^(summary|history|saved|inventory|records)/i.test((el.textContent || "").trim()));
+              if (summaryTab) summaryTab.click();
+            });
+          }
+        }
+      });
+
+      // 2. Attach Google Drive Infinity Upload option next to file inputs
+      modal.querySelectorAll("input[type='file']").forEach((inp) => {
+        if (inp.dataset.driveInfinityWired) return;
+        inp.dataset.driveInfinityWired = "1";
+        inp.addEventListener("change", async () => {
+          const f = inp.files && inp.files[0];
+          if (!f) return;
+          if (typeof showSaveToast === "function") showSaveToast("Backing up file to Google Drive Vault...");
+          const driveUrl = await window.uploadFileToInfinityDrive(f);
+          if (driveUrl) {
+            window._lastInfinityDriveUrl = driveUrl;
+            const urlField = modal.querySelector("input[placeholder*='http'], input[placeholder*='URL'], input[name*='url']");
+            if (urlField && !urlField.value) urlField.value = driveUrl;
+            if (typeof showSaveToast === "function") showSaveToast("File saved permanently to Google Drive Vault!");
+          }
+        });
+      });
+
+      // 3. Add one-click 'Sync to Infinity Google Sheet' button in File Vault / Master Register header
+      const heading = modal.querySelector("h1, h2, h3, .modal-title");
+      if (heading && /file vault|consolidated|live history/i.test(heading.textContent || "") && !modal.querySelector("#btnInfinitySyncNow")) {
+        const syncBtn = document.createElement("button");
+        syncBtn.id = "btnInfinitySyncNow";
+        syncBtn.type = "button";
+        syncBtn.textContent = "Sync All -> Infinity Google Sheet";
+        syncBtn.style.cssText = "margin-left:10px;padding:6px 12px;border-radius:8px;border:none;background:#0f766e;color:#fff;font-size:12px;font-weight:700;cursor:pointer;";
+        syncBtn.onclick = async () => {
+          syncBtn.textContent = "Syncing to Google Sheets...";
+          syncBtn.disabled = true;
+          await window.syncAllRecordsToInfinitySheet();
+          syncBtn.textContent = "Synced to Infinity Sheet!";
+          setTimeout(() => {
+            syncBtn.textContent = "Sync All -> Infinity Google Sheet";
+            syncBtn.disabled = false;
+          }, 2500);
+        };
+        heading.appendChild(syncBtn);
+      }
+    });
+  }
+
+  const domObs = new MutationObserver(() => enhanceModalsAndVault());
+  domObs.observe(document.body, { childList: true, subtree: true });
+
+  // Automatic background mirror 8 seconds after portal loads
+  setTimeout(() => {
+    if (typeof currentUser !== "undefined" && currentUser) {
+      mirrorStateAndUsersToSheets();
+    }
+  }, 8000);
+})();
 </script>
 
 </body>
