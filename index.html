@@ -2499,7 +2499,7 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
        <button type="button" class="btn btn-amber" style="padding:2px 6px;font-size:10px" onclick="editClinicItem('${section}',${idx})">Edit</button>
        <button type="button" class="btn btn-sky" style="padding:2px 6px;font-size:10px" onclick="dispenseClinicItem('${section}',${idx})">Dispense 1</button>
        <button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="deleteClinicItem('${section}',${idx})">Delete</button></td></tr>`).join("") :
-          : '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:14px">No items in inventory yet. Click "+ Add Stock" to encode.</td></tr>'}
+       `<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:14px">No items in inventory yet. Click "+ Add Stock" to encode.</td></tr>` }
         </tbody></table>`;
       }
       document.getElementById("modalBody").innerHTML = html;
