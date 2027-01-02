@@ -2429,8 +2429,12 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         <button type="button" class="btn btn-sky" style="width:100%;padding:9px" onclick="saveBpVitalEntry()">Save Personnel BP Record</button>`;
       } else {
         const list = (centralState.bpRecords || []).filter(b => filter === "ALL" || b.vendor === filter);
-        html += `<table><thead><tr><th>Date</th><th>Vendor</th><th>Name</th><th>BP</th><th>Pulse</th><th>Attendant</th></tr></thead><tbody>
-          ${list.length ? list.map(b=>`<tr><td>${b.date}</td><td>${b.vendor}</td><td style="color:#fff;font-weight:700">${b.name}</td><td style="color:#38bdf8;font-weight:700">${b.bp}</td><td>${b.pulse||"-"}</td><td>${b.by||"-"}</td></tr>`).join("") : '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:12px">No BP records encoded yet.</td></tr>'}
+         html += `<table><thead><tr><th>Date</th><th>Vendor</th><th>Name</th><th>BP</th><th>Pulse</th><th>Attendant</th><th>Action</th></tr></thead><tbody>
+     ${list.length ? list.map((b, idx) => `<tr><td>${b.date}</td><td>${b.vendor}</td><td style="color:#fff;font-weight:700">${b.name}</td><td style="color:#38bdf8;font-weight:700">${b.bp}</td><td>${b.pulse||"-"}</td><td>${b.by||"-"}</td><td style="display:flex;gap:4px">
+       <button type="button" class="btn btn-amber" style="padding:2px 6px;font-size:10px" onclick="editBpRecord('${b.seriesNo || ""}',${idx})">Edit</button>
+       <button type="button" class="btn btn-red" style="padding:2px 6px;font-size:10px" onclick="deleteBpRecord('${b.seriesNo || ""}',${idx})">Delete</button></td></tr>`).join("") :
+     `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:14px">No BP records encoded yet.</td></tr>`}
+
         </tbody></table>`;
       }
       document.getElementById("modalBody").innerHTML = html;
@@ -2463,6 +2467,44 @@ async function handleDepotPtwSelect(vendor, depotKey, action) {
         location: "Depot 1 & 2", status: "Complied", submittedBy: currentUser.email, fileUrl: MASTER_GSHEET_URL, audit
       });
 
+      await syncAllDataFromCloud();
+      openBpMonitoringModal("summary", "ALL");
+    }
+    async function editBpRecord(seriesNo, fallbackIdx) {
+      const arr = centralState.bpRecords || [];
+      const rec = (seriesNo && arr.find(x => x.seriesNo === seriesNo)) || arr[fallbackIdx];
+      if (!rec) return;
+      const newName = prompt("Edit Personnel Full Name:", rec.name || "");
+      if (newName === null || !newName.trim()) return;
+      const newBp = prompt("Edit Blood Pressure (mmHg):", rec.bp || "");
+      if (newBp === null || !newBp.trim()) return;
+      const newPulse = prompt("Edit Pulse Rate (bpm):", rec.pulse || "");
+      if (newPulse === null) return;
+      const newBy = prompt("Edit Conducted By (Nurse / First-Aider):", rec.by || "");
+      if (newBy === null) return;
+      rec.name = newName.trim();
+      rec.bp = newBp.trim();
+      rec.pulse = newPulse.trim();
+      rec.by = newBy.trim();
+      const sNo = rec.seriesNo || commitNextSeriesNo("MED-BP");
+      const details = `${sNo} | BP: ${rec.bp} | ${rec.name} (${rec.vendor})`;
+      await recordAuditLog("UPDATE_ENTRY", "BP Monitoring (08)", sNo, details);
+      await saveCentralStateToCloud();
+      await sb.from("hsse_logs").insert([{ control_no: "MFI-DVO-HSSE-MED-02", module_code: "08", report_name: `BP Edited [${rec.vendor}] - ${rec.name} (${rec.bp})`, depot_location: "Depot 1 & 2", status: "Complied", remarks: `SERIES_NO=${sNo} | ${details}`, submitted_by: currentUser.id }]);
+      pushToGoogleSheet({ action: "UPSERT_ENTRY", seriesNo: sNo, timestamp: getManilaTimestamp(), moduleCode: "08", moduleName: "Occupational Health", workbookCode: "MFI-DVO-HSSE-MED-02", tabTitle: "Daily BP Monitoring", docTitle: `BP Monitoring - ${rec.name}`, details, location: "Depot 1 & 2", status: "Complied", submittedBy: currentUser.email, fileUrl: MASTER_GSCRIPT_URL });
+      await syncAllDataFromCloud();
+      openBpMonitoringModal("summary", "ALL");
+    }
+
+    async function deleteBpRecord(seriesNo, fallbackIdx) {
+      const arr = centralState.bpRecords || [];
+      const idx = seriesNo ? arr.findIndex(x => x.seriesNo === seriesNo) : fallbackIdx;
+      const rec = arr[idx];
+      if (!rec || !confirm(`Delete BP record for "${rec.name}" (${rec.bp})?`)) return;
+      arr.splice(idx, 1);
+      const sNo = rec.seriesNo || commitNextSeriesNo("MED-BP-DEL");
+      await recordAuditLog("DELETE_ENTRY", "BP Monitoring (08)", sNo, `Deleted BP: ${rec.name}`);
+      await saveCentralStateToCloud();
       await syncAllDataFromCloud();
       openBpMonitoringModal("summary", "ALL");
     }
